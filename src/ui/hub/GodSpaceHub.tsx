@@ -3,7 +3,7 @@ import {
   AlertTriangle,
   Award,
   Compass,
-  Cpu,
+  Package,
   HeartPulse,
   Radio,
   ShoppingBag,
@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import {
   BLOODLINE_MAP,
-  CHIP_MAP,
+  PASSIVE_ITEM_MAP,
   CONSUMABLE_MAP,
   SIDE_QUEST_RANKS,
   VALIDATED_DUNGEONS,
@@ -43,8 +43,8 @@ export function GodSpaceHub() {
   const equipBloodline = useGameStore((s) => s.equipBloodline);
   const buyWeapon = useGameStore((s) => s.buyWeapon);
   const equipWeapon = useGameStore((s) => s.equipWeapon);
-  const buyChip = useGameStore((s) => s.buyChip);
-  const equipChip = useGameStore((s) => s.equipChip);
+  const buyPassiveItem = useGameStore((s) => s.buyPassiveItem);
+  const equipPassiveItem = useGameStore((s) => s.equipPassiveItem);
   const buyConsumable = useGameStore((s) => s.buyConsumable);
   const hireAdvisor = useGameStore((s) => s.hireAdvisor);
   const unlockGeneLockTier2 = useGameStore((s) => s.unlockGeneLockTier2);
@@ -62,8 +62,8 @@ export function GodSpaceHub() {
   const equippedBloodline = BLOODLINE_MAP.get(save.equippedBloodlineId);
   const primaryWep = WEAPON_MAP.get(save.equippedWeaponIds[0]);
   const secondaryWep = save.equippedWeaponIds[1] ? WEAPON_MAP.get(save.equippedWeaponIds[1]) : null;
-  const chip0 = save.equippedChipIds[0] ? CHIP_MAP.get(save.equippedChipIds[0]) : null;
-  const chip1 = save.equippedChipIds[1] ? CHIP_MAP.get(save.equippedChipIds[1]) : null;
+  const passiveItem0 = save.equippedPassiveItemIds[0] ? PASSIVE_ITEM_MAP.get(save.equippedPassiveItemIds[0]) : null;
+  const passiveItem1 = save.equippedPassiveItemIds[1] ? PASSIVE_ITEM_MAP.get(save.equippedPassiveItemIds[1]) : null;
 
   const switchTab = (next: HubTab) => {
     audioManager.playUiSound('click');
@@ -256,7 +256,7 @@ export function GodSpaceHub() {
                   <ItemEmblem id={equippedBloodline.id} className="w-4 h-4" />
                 </div>
                 <div className="min-w-0">
-                  <div className="text-[10px] font-mono-tech text-slate-500 uppercase">血统</div>
+                  <div className="text-[10px] font-mono-tech text-slate-500 uppercase">强化</div>
                   <div className="text-xs font-bold text-white truncate">
                     {equippedBloodline.name}
                   </div>
@@ -265,6 +265,7 @@ export function GodSpaceHub() {
             )}
 
             <div className="space-y-1">
+              <div className="text-[10px] font-mono-tech text-slate-400 mb-1">常驻道具</div>
               {[
                 { label: '主手', wep: primaryWep },
                 { label: '副手', wep: secondaryWep },
@@ -294,20 +295,21 @@ export function GodSpaceHub() {
               ))}
             </div>
 
-            {/* 2 Tactical Chip Slots */}
+            {/* Passive Item Slots */}
             <div className="space-y-1">
+              <div className="text-[10px] font-mono-tech text-slate-400 mb-1">常驻道具</div>
               {[
-                { label: '芯片1', chip: chip0 },
-                { label: '芯片2', chip: chip1 },
+                { label: '道具1', passiveItem: passiveItem0 },
+                { label: '道具2', passiveItem: passiveItem1 },
               ].map((entry) => (
                 <div
                   key={entry.label}
                   className="flex items-center justify-between gap-2 px-2 py-1 bg-slate-950/75 border border-cyan-900/50"
                 >
                   <div className="flex items-center gap-1.5 min-w-0">
-                    <Cpu className="w-3 h-3 text-cyan-400 shrink-0" />
+                    <Package className="w-3 h-3 text-cyan-400 shrink-0" />
                     <span className="text-[11px] font-semibold text-cyan-100 truncate">
-                      {entry.chip ? entry.chip.name : '— 空芯片槽 —'}
+                      {entry.passiveItem ? entry.passiveItem.name : '— 空道具槽 —'}
                     </span>
                   </div>
                 </div>
@@ -317,7 +319,7 @@ export function GodSpaceHub() {
             {/* 4-Slot Consumables Quick Grid */}
             <div>
               <div className="flex items-center justify-between text-[10px] font-mono-tech text-slate-400 mb-1">
-                <span>战术底牌栏</span>
+                <span>道具快捷栏</span>
                 <span>[1-4]</span>
               </div>
               <div className="grid grid-cols-4 gap-1.5">
@@ -391,8 +393,8 @@ export function GodSpaceHub() {
               onEquipBloodline={equipBloodline}
               onBuyWeapon={buyWeapon}
               onEquipWeapon={equipWeapon}
-              onBuyChip={buyChip}
-              onEquipChip={equipChip}
+              onBuyPassiveItem={buyPassiveItem}
+              onEquipPassiveItem={equipPassiveItem}
               onBuyConsumable={buyConsumable}
               onHireAdvisor={hireAdvisor}
               onUnlockGeneLockTier2={unlockGeneLockTier2}

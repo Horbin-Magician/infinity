@@ -1,6 +1,6 @@
-import type { ChipDef } from './schemas';
+import type { PassiveItemDef } from './schemas';
 
-export const CHIPS: ChipDef[] = [
+export const PASSIVE_ITEMS: PassiveItemDef[] = [
   {
     id: 'occult_enchant_module',
     name: '灵能附魔模块',
@@ -33,7 +33,7 @@ export const CHIPS: ChipDef[] = [
   },
   {
     id: 'adrenaline_overclock',
-    name: '神经超频芯片',
+    name: '神经超频装置',
     branch: 'bloodline',
     cost: { points: 900 },
     effectTag: 'gene_overclock',

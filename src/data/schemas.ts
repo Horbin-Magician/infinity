@@ -86,7 +86,7 @@ export const WeaponDefSchema = z.object({
 });
 export type WeaponDef = z.infer<typeof WeaponDefSchema>;
 
-export const ChipEffectTagSchema = z.enum([
+export const PassiveItemEffectTagSchema = z.enum([
   'weapon_occult_35',
   'melee_shield_charge',
   'noise_reduce_45',
@@ -94,18 +94,18 @@ export const ChipEffectTagSchema = z.enum([
   'spirit_sanity_guard',
   'boss_pierce_15',
 ]);
-export type ChipEffectTag = z.infer<typeof ChipEffectTagSchema>;
+export type PassiveItemEffectTag = z.infer<typeof PassiveItemEffectTagSchema>;
 
-export const ChipDefSchema = z.object({
+export const PassiveItemDefSchema = z.object({
   id: z.string().regex(/^[a-z0-9_]+$/),
   name: z.string().min(1),
   branch: SystemBranchSchema,
   cost: GodCostSchema,
-  effectTag: ChipEffectTagSchema,
+  effectTag: PassiveItemEffectTagSchema,
   summary: z.string().min(1),
   description: z.string(),
 });
-export type ChipDef = z.infer<typeof ChipDefSchema>;
+export type PassiveItemDef = z.infer<typeof PassiveItemDefSchema>;
 
 export const ConsumableDefSchema = z.object({
   id: z.string().regex(/^[a-z0-9_]+$/),
@@ -319,7 +319,17 @@ export const EquippedConsumableSlotSchema = z
   })
   .nullable();
 
-export const SaveDataV1Schema = z.object({
+// Accept the former chip fields when loading version-1 saves. New saves only
+// serialize the unified item system's fields.
+export const SaveDataV1Schema = z.preprocess((input) => {
+  if (typeof input !== 'object' || input === null || Array.isArray(input)) return input;
+  const legacy = input as Record<string, unknown>;
+  return {
+    ...legacy,
+    equippedPassiveItemIds: legacy.equippedPassiveItemIds ?? legacy.equippedChipIds,
+    ownedPassiveItemIds: legacy.ownedPassiveItemIds ?? legacy.ownedChipIds,
+  };
+}, z.object({
   version: z.literal(1),
   updatedAt: z.string(),
   reincarnatorName: z.string().min(1),
@@ -336,8 +346,8 @@ export const SaveDataV1Schema = z.object({
   unlockedBloodlineIds: z.array(z.string()).min(1),
   equippedWeaponIds: z.tuple([z.string(), z.string().nullable()]),
   ownedWeaponIds: z.array(z.string()).min(1),
-  equippedChipIds: z.tuple([z.string().nullable(), z.string().nullable()]).default([null, null]),
-  ownedChipIds: z.array(z.string()).default([]),
+  equippedPassiveItemIds: z.tuple([z.string().nullable(), z.string().nullable()]).default([null, null]),
+  ownedPassiveItemIds: z.array(z.string()).default([]),
   advisorHired: z.boolean().default(false),
   geneLockTier: z.union([z.literal(1), z.literal(2)]).default(1),
   equippedConsumables: z.tuple([
@@ -350,7 +360,7 @@ export const SaveDataV1Schema = z.object({
   activeTraumas: z.array(TraumaIdSchema),
   unlockedDungeonIds: z.array(z.string()).min(1),
   completedSideQuestIds: z.array(z.string()),
-});
+}));
 export type SaveDataV1 = z.infer<typeof SaveDataV1Schema>;
 
 /**

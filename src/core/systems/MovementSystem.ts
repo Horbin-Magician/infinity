@@ -4,7 +4,7 @@ import type { InputState } from '../InputState';
 import { normalize } from '../math/vec2';
 import type { GridNav } from '../nav/GridNav';
 import type { PlayerState } from '../types';
-import { hasChipEffect } from './ChipEffects';
+import { hasPassiveItemEffect } from './PassiveItemEffects';
 
 const BASE_MOVE_SPEED = 4.6;
 const SNEAK_SPEED_MULT = 0.55;
@@ -115,10 +115,10 @@ export function updatePlayerMovement(
     }
   }
 
-  // Spirit natural regen for Maoshan bloodline & Spirit Conduit chip
+  // Spirit natural regen for Maoshan bloodline & Spirit Conduit passiveItem
   let spiritRegen = 0;
   if (bloodline.passiveEffects.includes('spirit_regen')) spiritRegen += 6.5;
-  if (hasChipEffect(player, 'spirit_sanity_guard')) spiritRegen += 3.5;
+  if (hasPassiveItemEffect(player, 'spirit_sanity_guard')) spiritRegen += 3.5;
   if (spiritRegen > 0 && player.spirit < player.maxSpirit) {
     player.spirit = Math.min(player.maxSpirit, player.spirit + spiritRegen * playerDt);
   }
@@ -176,7 +176,7 @@ export function updatePlayerMovement(
     moveSpeed *= 0.65;
   }
   if (player.isSneaking) {
-    const sneakMult = hasChipEffect(player, 'noise_reduce_45')
+    const sneakMult = hasPassiveItemEffect(player, 'noise_reduce_45')
       ? SNEAK_SPEED_MULT * 1.2
       : SNEAK_SPEED_MULT;
     moveSpeed *= sneakMult;
@@ -208,7 +208,7 @@ export function updatePlayerMovement(
     if (player.footstepTimer <= 0) {
       player.footstepTimer = player.isSneaking ? 0.68 : 0.36;
       const baseNoise = player.isSneaking ? 2.2 : 6.4;
-      const noiseRadius = hasChipEffect(player, 'noise_reduce_45') ? baseNoise * 0.55 : baseNoise;
+      const noiseRadius = hasPassiveItemEffect(player, 'noise_reduce_45') ? baseNoise * 0.55 : baseNoise;
       events.emit('sound_ripple', {
         x: player.x,
         z: player.z,

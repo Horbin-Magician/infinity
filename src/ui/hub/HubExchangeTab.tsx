@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { Cpu, Dna, Radio, Shield, Swords, Zap } from 'lucide-react';
+import { Package, Dna, Radio, Shield, Swords, Zap } from 'lucide-react';
 import {
   VALIDATED_BLOODLINES,
-  VALIDATED_CHIPS,
+  VALIDATED_PASSIVE_ITEMS,
   VALIDATED_CONSUMABLES,
   VALIDATED_WEAPONS,
   type SaveDataV1,
@@ -22,7 +22,7 @@ import {
 } from '../components/GamePrimitives';
 import { audioManager } from '../store';
 
-type ExchangeFilter = 'all' | 'bloodlines' | 'weapons' | 'chips' | 'consumables';
+type ExchangeFilter = 'all' | 'bloodlines' | 'weapons' | 'items';
 
 interface HubExchangeTabProps {
   save: SaveDataV1;
@@ -30,8 +30,8 @@ interface HubExchangeTabProps {
   onEquipBloodline: (id: string) => void;
   onBuyWeapon: (id: string) => void;
   onEquipWeapon: (id: string, slot: 0 | 1) => void;
-  onBuyChip: (id: string) => void;
-  onEquipChip: (id: string | null, slot: 0 | 1) => void;
+  onBuyPassiveItem: (id: string) => void;
+  onEquipPassiveItem: (id: string | null, slot: 0 | 1) => void;
   onBuyConsumable: (id: string) => void;
   onHireAdvisor: () => void;
   onUnlockGeneLockTier2: () => void;
@@ -43,8 +43,8 @@ export function HubExchangeTab({
   onEquipBloodline,
   onBuyWeapon,
   onEquipWeapon,
-  onBuyChip,
-  onEquipChip,
+  onBuyPassiveItem,
+  onEquipPassiveItem,
   onBuyConsumable,
   onHireAdvisor,
   onUnlockGeneLockTier2,
@@ -59,10 +59,9 @@ export function HubExchangeTab({
           {(
             [
               { id: 'all', label: '全部清单' },
-              { id: 'bloodlines', label: '血统强化' },
-              { id: 'weapons', label: '跨体系武器' },
-              { id: 'chips', label: '战术芯片' },
-              { id: 'consumables', label: '战术底牌' },
+              { id: 'bloodlines', label: '强化' },
+              { id: 'weapons', label: '武器' },
+              { id: 'items', label: '道具' },
             ] as const
           ).map((f) => (
             <button
@@ -173,118 +172,12 @@ export function HubExchangeTab({
           </div>
         )}
 
-        {/* TACTICAL CHIPS (2 SLOTS) */}
-        {(filter === 'all' || filter === 'chips') && (
-          <div>
-            <h3 className="text-xs font-mono-tech tracking-[0.2em] uppercase text-cyan-300 font-bold flex items-center gap-2 mb-3">
-              <Cpu className="w-4 h-4" />
-              <span>CROSS-SYSTEM TACTICAL CHIPS // 跨体系战术芯片（2 槽位）</span>
-            </h3>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              {VALIDATED_CHIPS.map((chip) => {
-                const owned = save.ownedChipIds.includes(chip.id);
-                const inSlot0 = save.equippedChipIds[0] === chip.id;
-                const inSlot1 = save.equippedChipIds[1] === chip.id;
-                const affordable = canAffordCost(save, chip.cost);
-                const meta = BRANCH_META[chip.branch];
-
-                return (
-                  <div
-                    key={chip.id}
-                    className={`relative clip-chamfer-sm border overflow-hidden flex flex-col justify-between bg-slate-950/80 ${
-                      inSlot0 || inSlot1
-                        ? meta.glowBorder
-                        : 'border-slate-800 hover:border-slate-700'
-                    }`}
-                  >
-                    <div className={`h-1 w-full ${meta.stripeCls}`} />
-                    <div className="p-3.5 flex-1 flex flex-col justify-between gap-2.5">
-                      <div>
-                        <div className="flex items-start justify-between gap-2 mb-1.5">
-                          <div className="flex items-center gap-2">
-                            <div
-                              className={`w-8 h-8 flex items-center justify-center border ${meta.badgeCls}`}
-                            >
-                              <Cpu className="w-4 h-4" />
-                            </div>
-                            <div>
-                              <div className="font-bold text-sm text-white leading-tight">
-                                {chip.name}
-                              </div>
-                              <div className="text-[10px] font-mono-tech text-slate-400">
-                                {meta.label}联动芯片
-                              </div>
-                            </div>
-                          </div>
-                          {(inSlot0 || inSlot1) && (
-                            <span className="text-[10px] font-mono-tech font-bold px-2 py-0.5 bg-cyan-500/25 border border-cyan-400/60 text-cyan-200">
-                              槽位 #{inSlot0 ? 1 : 2}
-                            </span>
-                          )}
-                        </div>
-                        <div className="text-xs font-semibold text-cyan-200/95 mb-1">
-                          {chip.summary}
-                        </div>
-                        <p className="text-[11px] text-slate-400 leading-snug">
-                          {chip.description}
-                        </p>
-                      </div>
-
-                      <div className="flex items-center justify-between gap-2 pt-2.5 border-t border-slate-800/80">
-                        <span className="text-xs font-mono-tech font-bold text-amber-300">
-                          {owned ? '已入库' : formatGodCost(chip.cost)}
-                        </span>
-                        {owned ? (
-                          <div className="flex gap-1.5">
-                            <button
-                              onClick={() => onEquipChip(inSlot0 ? null : chip.id, 0)}
-                              className={`clip-chamfer-sm text-xs px-2.5 py-1 font-bold cursor-pointer transition ${
-                                inSlot0
-                                  ? 'bg-cyan-400 text-slate-950'
-                                  : 'bg-slate-800 hover:bg-slate-700 text-slate-200'
-                              }`}
-                            >
-                              {inSlot0 ? '卸下#1' : '装槽#1'}
-                            </button>
-                            <button
-                              onClick={() => onEquipChip(inSlot1 ? null : chip.id, 1)}
-                              className={`clip-chamfer-sm text-xs px-2.5 py-1 font-bold cursor-pointer transition ${
-                                inSlot1
-                                  ? 'bg-cyan-400 text-slate-950'
-                                  : 'bg-slate-800 hover:bg-slate-700 text-slate-200'
-                              }`}
-                            >
-                              {inSlot1 ? '卸下#2' : '装槽#2'}
-                            </button>
-                          </div>
-                        ) : (
-                          <button
-                            disabled={!affordable}
-                            onClick={() => onBuyChip(chip.id)}
-                            className={`clip-chamfer-sm text-xs px-3.5 py-1.5 font-black transition ${
-                              affordable
-                                ? 'bg-amber-400 hover:bg-amber-300 text-slate-950 cursor-pointer'
-                                : 'bg-slate-900 border border-slate-800 text-slate-600 cursor-not-allowed'
-                            }`}
-                          >
-                            兑换芯片
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        )}
-
         {/* BLOODLINES */}
         {(filter === 'all' || filter === 'bloodlines') && (
           <div>
             <h3 className="text-xs font-mono-tech tracking-[0.2em] uppercase text-rose-300 font-bold flex items-center gap-2 mb-3">
               <Dna className="w-4 h-4" />
-              <span>GENETIC & OCCULT BLOODLINES // 血统强化</span>
+              <span>ENHANCEMENTS // 强化</span>
             </h3>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               {VALIDATED_BLOODLINES.map((b) => {
@@ -392,7 +285,7 @@ export function HubExchangeTab({
           <div>
             <h3 className="text-xs font-mono-tech tracking-[0.2em] uppercase text-sky-300 font-bold flex items-center gap-2 mb-3">
               <Swords className="w-4 h-4" />
-              <span>CROSS-SYSTEM ARSENAL // 跨体系武器与法器</span>
+              <span>WEAPONS // 武器</span>
             </h3>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               {VALIDATED_WEAPONS.map((w) => {
@@ -527,12 +420,118 @@ export function HubExchangeTab({
           </div>
         )}
 
+        {/* PASSIVE ITEMS (2 SLOTS) */}
+        {(filter === 'all' || filter === 'items') && (
+          <div>
+            <h3 className="text-xs font-mono-tech tracking-[0.2em] uppercase text-cyan-300 font-bold flex items-center gap-2 mb-3">
+              <Package className="w-4 h-4" />
+              <span>PASSIVE ITEMS // 常驻道具（2 槽位）</span>
+            </h3>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {VALIDATED_PASSIVE_ITEMS.map((passiveItem) => {
+                const owned = save.ownedPassiveItemIds.includes(passiveItem.id);
+                const inSlot0 = save.equippedPassiveItemIds[0] === passiveItem.id;
+                const inSlot1 = save.equippedPassiveItemIds[1] === passiveItem.id;
+                const affordable = canAffordCost(save, passiveItem.cost);
+                const meta = BRANCH_META[passiveItem.branch];
+
+                return (
+                  <div
+                    key={passiveItem.id}
+                    className={`relative clip-chamfer-sm border overflow-hidden flex flex-col justify-between bg-slate-950/80 ${
+                      inSlot0 || inSlot1
+                        ? meta.glowBorder
+                        : 'border-slate-800 hover:border-slate-700'
+                    }`}
+                  >
+                    <div className={`h-1 w-full ${meta.stripeCls}`} />
+                    <div className="p-3.5 flex-1 flex flex-col justify-between gap-2.5">
+                      <div>
+                        <div className="flex items-start justify-between gap-2 mb-1.5">
+                          <div className="flex items-center gap-2">
+                            <div
+                              className={`w-8 h-8 flex items-center justify-center border ${meta.badgeCls}`}
+                            >
+                              <Package className="w-4 h-4" />
+                            </div>
+                            <div>
+                              <div className="font-bold text-sm text-white leading-tight">
+                                {passiveItem.name}
+                              </div>
+                              <div className="text-[10px] font-mono-tech text-slate-400">
+                                {meta.label}常驻道具
+                              </div>
+                            </div>
+                          </div>
+                          {(inSlot0 || inSlot1) && (
+                            <span className="text-[10px] font-mono-tech font-bold px-2 py-0.5 bg-cyan-500/25 border border-cyan-400/60 text-cyan-200">
+                              槽位 #{inSlot0 ? 1 : 2}
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-xs font-semibold text-cyan-200/95 mb-1">
+                          {passiveItem.summary}
+                        </div>
+                        <p className="text-[11px] text-slate-400 leading-snug">
+                          {passiveItem.description}
+                        </p>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2 pt-2.5 border-t border-slate-800/80">
+                        <span className="text-xs font-mono-tech font-bold text-amber-300">
+                          {owned ? '已入库' : formatGodCost(passiveItem.cost)}
+                        </span>
+                        {owned ? (
+                          <div className="flex gap-1.5">
+                            <button
+                              onClick={() => onEquipPassiveItem(inSlot0 ? null : passiveItem.id, 0)}
+                              className={`clip-chamfer-sm text-xs px-2.5 py-1 font-bold cursor-pointer transition ${
+                                inSlot0
+                                  ? 'bg-cyan-400 text-slate-950'
+                                  : 'bg-slate-800 hover:bg-slate-700 text-slate-200'
+                              }`}
+                            >
+                              {inSlot0 ? '卸下#1' : '装槽#1'}
+                            </button>
+                            <button
+                              onClick={() => onEquipPassiveItem(inSlot1 ? null : passiveItem.id, 1)}
+                              className={`clip-chamfer-sm text-xs px-2.5 py-1 font-bold cursor-pointer transition ${
+                                inSlot1
+                                  ? 'bg-cyan-400 text-slate-950'
+                                  : 'bg-slate-800 hover:bg-slate-700 text-slate-200'
+                              }`}
+                            >
+                              {inSlot1 ? '卸下#2' : '装槽#2'}
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            disabled={!affordable}
+                            onClick={() => onBuyPassiveItem(passiveItem.id)}
+                            className={`clip-chamfer-sm text-xs px-3.5 py-1.5 font-black transition ${
+                              affordable
+                                ? 'bg-amber-400 hover:bg-amber-300 text-slate-950 cursor-pointer'
+                                : 'bg-slate-900 border border-slate-800 text-slate-600 cursor-not-allowed'
+                            }`}
+                          >
+                            兑换道具
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
         {/* CONSUMABLES */}
-        {(filter === 'all' || filter === 'consumables') && (
+        {(filter === 'all' || filter === 'items') && (
           <div>
             <h3 className="text-xs font-mono-tech tracking-[0.2em] uppercase text-emerald-300 font-bold flex items-center gap-2 mb-3">
               <Shield className="w-4 h-4" />
-              <span>TACTICAL CONSUMABLES // 一次性底牌道具</span>
+              <span>CONSUMABLE ITEMS // 消耗道具</span>
             </h3>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               {VALIDATED_CONSUMABLES.map((c) => {
@@ -572,7 +571,7 @@ export function HubExchangeTab({
                                 {c.name}
                               </div>
                               <div className="text-[10px] font-mono-tech text-slate-400 mt-0.5">
-                                {isPassive ? '被动保命底牌' : `上限 ×${c.maxStack}`}
+                                {isPassive ? '被动保命道具' : `上限 ×${c.maxStack}`}
                               </div>
                             </div>
                           </div>

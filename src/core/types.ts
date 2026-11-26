@@ -88,7 +88,7 @@ export interface PlayerState {
 
   footstepTimer: number;
   bloodlineId: string;
-  chipIds: string[];
+  passiveItemIds: string[];
   traumas: TraumaId[];
   newTraumasThisRun: TraumaId[];
 }
@@ -284,7 +284,7 @@ export interface WorldSnapshot {
     sonarActiveSec: number;
     isAiming: boolean;
     isBlocking: boolean;
-    chipIds: string[];
+    passiveItemIds: string[];
     traumas: TraumaId[];
     newTraumasThisRun: TraumaId[];
   } | null;

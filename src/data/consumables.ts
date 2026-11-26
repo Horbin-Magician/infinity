@@ -66,7 +66,7 @@ export const CONSUMABLES: ConsumableDef[] = [
     effectValue: 2.0,
     duration: 2.0,
     visualKey: 'item_paper_doll',
-    description: '【被动底牌】携带于快捷栏时，受到致命伤或触发即死规则杀自动碎裂抵伤并无敌 2 秒。',
+    description: '【被动道具】携带于快捷栏时，受到致命伤或触发即死规则杀自动碎裂抵伤并无敌 2 秒。',
   },
   {
     id: 'energy_shield',

@@ -1,7 +1,7 @@
 import { getBloodline } from '@/data/index';
 import type { EventBus } from '../EventBus';
 import type { PlayerState } from '../types';
-import { hasChipEffect } from './ChipEffects';
+import { hasPassiveItemEffect } from './PassiveItemEffects';
 
 export const GENE_LOCK_DURATION_T1 = 6.0;
 export const GENE_LOCK_DURATION_T2 = 8.0;
@@ -14,7 +14,7 @@ export function addGeneCharge(player: PlayerState, rawAmount: number): void {
   if (bloodline.passiveEffects.includes('gene_charge_20')) {
     mult += 0.2;
   }
-  if (hasChipEffect(player, 'gene_overclock')) {
+  if (hasPassiveItemEffect(player, 'gene_overclock')) {
     mult += 0.25;
   }
   // Low HP (< 40%) doubles charge gain per GDD
@@ -55,7 +55,7 @@ export function updateGeneLock(player: PlayerState, rawDt: number, events: Event
   if (player.geneActiveTimer > 0) {
     player.geneActiveTimer = Math.max(0, player.geneActiveTimer - rawDt);
     if (player.geneActiveTimer === 0) {
-      const backlash = hasChipEffect(player, 'gene_overclock')
+      const backlash = hasPassiveItemEffect(player, 'gene_overclock')
         ? GENE_LOCK_BACKLASH_DURATION * 0.5
         : GENE_LOCK_BACKLASH_DURATION;
       player.geneBacklashTimer = backlash;

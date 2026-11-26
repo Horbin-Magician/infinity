@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   buyBloodline,
-  buyChip,
+  buyPassiveItem,
   buyConsumable,
   buyWeapon,
-  equipChip,
+  equipPassiveItem,
   equipWeapon,
   getAvailableRankEquivalent,
   hireAdvisor,
@@ -14,7 +14,7 @@ import {
   unlockGeneLockTier2,
   withdrawOrSellSafeBoxItem,
 } from '@/core/systems/EconomySystem';
-import { createDefaultSave, SaveManager, type KeyValueStorage } from '@/core/save/SaveManager';
+import { createDefaultSave, SAVE_STORAGE_KEY, SaveManager, type KeyValueStorage } from '@/core/save/SaveManager';
 
 class MemoryStorage implements KeyValueStorage {
   private map = new Map<string, string>();
@@ -101,23 +101,52 @@ describe('Economy & Dual Currency System', () => {
     expect(goodImport.ok).toBe(true);
   });
 
-  it('buys/equips 2-slot tactical chips, hires advisor, unlocks Tier-2 Gene Lock, and operates SafeBox', () => {
+  it('migrates legacy equipment on load and import without losing inventory', () => {
+    const storage = new MemoryStorage();
+    const mgr = new SaveManager(storage);
+    const { equippedPassiveItemIds, ownedPassiveItemIds, ...base } = createDefaultSave();
+    const legacy = {
+      ...base,
+      points: 4321,
+      ownedChipIds: ['occult_enchant_module', 'blood_capacitor'],
+      equippedChipIds: ['occult_enchant_module', 'blood_capacitor'],
+    };
+    storage.setItem(SAVE_STORAGE_KEY, JSON.stringify(legacy));
+    const loaded = mgr.load();
+    expect(loaded.points).toBe(4321);
+    expect(loaded.ownedPassiveItemIds).toEqual(legacy.ownedChipIds);
+    expect(loaded.equippedPassiveItemIds).toEqual(legacy.equippedChipIds);
+    expect(loaded.equippedConsumables).toEqual(base.equippedConsumables);
+    expect(mgr.importJson(JSON.stringify(legacy)).ok).toBe(true);
+    const exported = JSON.parse(mgr.exportJson(mgr.load()));
+    expect(exported.equippedPassiveItemIds).toEqual(legacy.equippedChipIds);
+    expect(exported).not.toHaveProperty('equippedChipIds');
+    expect(exported).not.toHaveProperty('ownedChipIds');
+
+    // Current inventory wins when both old and new fields are present.
+    const current = { ...legacy, equippedPassiveItemIds, ownedPassiveItemIds };
+    expect(mgr.importJson(JSON.stringify(current)).ok).toBe(true);
+    expect(mgr.load().equippedPassiveItemIds).toEqual([null, null]);
+    expect(mgr.load().ownedPassiveItemIds).toEqual([]);
+  });
+
+  it('buys/equips passive items, hires advisor, unlocks Tier-2 Gene Lock, and operates SafeBox', () => {
     let save = createDefaultSave();
     save.points = 6000;
     save.sideQuests.C = 2;
     save.sideQuests.D = 2;
 
-    const c1 = buyChip(save, 'occult_enchant_module');
+    const c1 = buyPassiveItem(save, 'occult_enchant_module');
     expect(c1.ok).toBe(true);
-    expect(c1.save.equippedChipIds).toEqual(['occult_enchant_module', null]);
+    expect(c1.save.equippedPassiveItemIds).toEqual(['occult_enchant_module', null]);
 
-    const c2 = buyChip(c1.save, 'blood_capacitor');
+    const c2 = buyPassiveItem(c1.save, 'blood_capacitor');
     expect(c2.ok).toBe(true);
-    expect(c2.save.equippedChipIds).toEqual(['occult_enchant_module', 'blood_capacitor']);
+    expect(c2.save.equippedPassiveItemIds).toEqual(['occult_enchant_module', 'blood_capacitor']);
 
-    const unequip = equipChip(c2.save, null, 0);
+    const unequip = equipPassiveItem(c2.save, null, 0);
     expect(unequip.ok).toBe(true);
-    expect(unequip.save.equippedChipIds).toEqual([null, 'blood_capacitor']);
+    expect(unequip.save.equippedPassiveItemIds).toEqual([null, 'blood_capacitor']);
 
     const adv = hireAdvisor(unequip.save);
     expect(adv.ok).toBe(true);

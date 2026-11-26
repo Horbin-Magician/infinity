@@ -120,7 +120,7 @@ export function HubRepairTab({
               主神储物戒 · {SAFE_BOX_CAPACITY} 格绝密安全箱
             </h3>
           </div>
-          <span className="text-[11px] text-slate-400">可存取底牌或典当战利品</span>
+          <span className="text-[11px] text-slate-400">可存取道具或典当战利品</span>
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
@@ -177,7 +177,7 @@ export function HubRepairTab({
         <div className="pt-2 border-t border-slate-800/80">
           <div className="text-[10px] font-mono-tech text-slate-400 mb-2 flex items-center gap-1.5">
             <ArrowDownToLine className="w-3 h-3 text-sky-400" />
-            <span>从底牌快捷栏存入储物戒（点击存入 ×1）：</span>
+            <span>从道具快捷栏存入储物戒（点击存入 ×1）：</span>
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
             {([0, 1, 2, 3] as const).map((slotIdx) => {

@@ -22,8 +22,8 @@ interface GameUIStore {
   equipBloodline: (id: string) => void;
   buyWeapon: (id: string) => void;
   equipWeapon: (id: string, slot: 0 | 1) => void;
-  buyChip: (id: string) => void;
-  equipChip: (id: string | null, slot: 0 | 1) => void;
+  buyPassiveItem: (id: string) => void;
+  equipPassiveItem: (id: string | null, slot: 0 | 1) => void;
   buyConsumable: (id: string) => void;
   hireAdvisor: () => void;
   unlockGeneLockTier2: () => void;
@@ -110,15 +110,15 @@ export const useGameStore = create<GameUIStore>((set) => ({
     set({ snapshot: gameWorld.getSnapshot() });
   },
 
-  buyChip: (id) => {
-    const ok = gameWorld.commandBuyChip(id);
+  buyPassiveItem: (id) => {
+    const ok = gameWorld.commandBuyPassiveItem(id);
     audioManager.playUiSound(ok ? 'buy' : 'error');
     set({ snapshot: gameWorld.getSnapshot() });
   },
 
-  equipChip: (id, slot) => {
+  equipPassiveItem: (id, slot) => {
     audioManager.playUiSound('equip');
-    gameWorld.commandEquipChip(id, slot);
+    gameWorld.commandEquipPassiveItem(id, slot);
     set({ snapshot: gameWorld.getSnapshot() });
   },
 

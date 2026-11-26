@@ -24,11 +24,11 @@ import { GridNav } from './nav/GridNav';
 import { createDefaultSave, SaveManager, type KeyValueStorage } from './save/SaveManager';
 import {
   buyBloodline,
-  buyChip,
+  buyPassiveItem,
   buyConsumable,
   buyWeapon,
   equipBloodline,
-  equipChip,
+  equipPassiveItem,
   equipWeapon,
   hireAdvisor,
   mergeSideQuests,
@@ -38,7 +38,7 @@ import {
   unlockGeneLockTier2,
   withdrawOrSellSafeBoxItem,
 } from './systems/EconomySystem';
-import { hasChipEffect } from './systems/ChipEffects';
+import { hasPassiveItemEffect } from './systems/PassiveItemEffects';
 import {
   isInPerfectReloadWindow,
   updateCombat,
@@ -219,8 +219,8 @@ export class GameWorld {
     return res.ok;
   }
 
-  commandBuyChip(chipId: string): boolean {
-    const res = buyChip(this.save, chipId);
+  commandBuyPassiveItem(passiveItemId: string): boolean {
+    const res = buyPassiveItem(this.save, passiveItemId);
     this.save = res.ok ? this.saveManager.save(res.save) : res.save;
     this.events.emit('toast', {
       level: res.ok ? 'success' : 'warning',
@@ -229,8 +229,8 @@ export class GameWorld {
     return res.ok;
   }
 
-  commandEquipChip(chipId: string | null, slot: 0 | 1): boolean {
-    const res = equipChip(this.save, chipId, slot);
+  commandEquipPassiveItem(passiveItemId: string | null, slot: 0 | 1): boolean {
+    const res = equipPassiveItem(this.save, passiveItemId, slot);
     this.save = res.ok ? this.saveManager.save(res.save) : res.save;
     this.events.emit('toast', {
       level: res.ok ? 'info' : 'warning',
@@ -349,9 +349,9 @@ export class GameWorld {
     this.lastRunResult = null;
     this.runElapsedSec = 0;
 
-    // Build player from SaveDataV1 + Bloodline + Chips + Traumas
+    // Build player from SaveDataV1 + Bloodline + PassiveItems + Traumas
     const bloodline = getBloodline(this.save.equippedBloodlineId);
-    const chipIds = this.save.equippedChipIds.filter((c): c is string => c !== null);
+    const passiveItemIds = this.save.equippedPassiveItemIds.filter((c): c is string => c !== null);
     const spawnPos = this.nav.gridToWorldCenter(def.playerSpawn.gridX, def.playerSpawn.gridZ);
 
     let maxHp = 100 + bloodline.maxHpBonus;
@@ -365,7 +365,7 @@ export class GameWorld {
     }
 
     let maxSpirit = 40 + bloodline.maxSpiritBonus;
-    if (hasChipEffect({ chipIds }, 'spirit_sanity_guard')) {
+    if (hasPassiveItemEffect({ passiveItemIds }, 'spirit_sanity_guard')) {
       maxSpirit += 35;
     }
 
@@ -438,7 +438,7 @@ export class GameWorld {
       geneTier2SaveUsed: false,
       footstepTimer: 0,
       bloodlineId: bloodline.id,
-      chipIds,
+      passiveItemIds,
       traumas: [...this.save.activeTraumas],
       newTraumasThisRun: [],
     };
@@ -990,7 +990,7 @@ export class GameWorld {
             sonarActiveSec: Number(this.player.sonarActiveTimer.toFixed(1)),
             isAiming: this.player.isAiming,
             isBlocking: this.player.isBlocking,
-            chipIds: [...this.player.chipIds],
+            passiveItemIds: [...this.player.passiveItemIds],
             traumas: [...this.player.traumas],
             newTraumasThisRun: [...this.player.newTraumasThisRun],
           }

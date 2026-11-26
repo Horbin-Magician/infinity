@@ -3,7 +3,7 @@ import type { EventBus } from '../EventBus';
 import { angleDiff, dist, normalize } from '../math/vec2';
 import type { GridNav } from '../nav/GridNav';
 import type { EnemyEntity, FlareEntity, PlayerState } from '../types';
-import { hasChipEffect } from './ChipEffects';
+import { hasPassiveItemEffect } from './PassiveItemEffects';
 import { applyDamageToPlayer, type CombatContext } from './CombatSystem';
 import { addGeneCharge } from './GeneLockSystem';
 
@@ -99,10 +99,10 @@ export function updateEnemies(
     // Visibility check against player's flashlight cone / flares / Eye of Heaven / Sonar
     enemy.visibleToPlayer = isPointVisibleToPlayer(player, flares, nav, enemy.x, enemy.z);
 
-    // Sanity drain from nearby occult entities (mitigated 35% by Spirit Conduit chip)
+    // Sanity drain from nearby occult entities (mitigated 35% by Spirit Conduit passiveItem)
     const distToPlayer = dist(enemy.x, enemy.z, player.x, player.z);
     if (def.sanityDrainPerSec > 0 && distToPlayer <= 6.5 && enemy.visibleToPlayer) {
-      const sanityMult = hasChipEffect(player, 'spirit_sanity_guard') ? 0.65 : 1.0;
+      const sanityMult = hasPassiveItemEffect(player, 'spirit_sanity_guard') ? 0.65 : 1.0;
       player.sanity = Math.max(0, player.sanity - def.sanityDrainPerSec * sanityMult * worldDt);
     }
 

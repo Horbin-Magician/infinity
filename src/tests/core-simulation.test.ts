@@ -174,10 +174,10 @@ describe('Headless GameWorld Simulation', () => {
     expect(world.save.safeBoxItemIds).toContain('T-01 原液样本');
   });
 
-  it('triggers cross-system chips: Occult Enchant pierces wraith resistance & Blood Capacitor charges shield', () => {
+  it('triggers passive items: Occult Enchant pierces wraith resistance & Blood Capacitor charges shield', () => {
     const world = new GameWorld({ storage: null, seed: 19 });
-    world.save.ownedChipIds.push('occult_enchant_module', 'blood_capacitor');
-    world.save.equippedChipIds = ['occult_enchant_module', 'blood_capacitor'];
+    world.save.ownedPassiveItemIds.push('occult_enchant_module', 'blood_capacitor');
+    world.save.equippedPassiveItemIds = ['occult_enchant_module', 'blood_capacitor'];
     world.save.ownedWeaponIds.push('fire_axe');
     world.save.equippedWeaponIds = ['pistol_9mm', 'fire_axe'];
     world.startDungeon('huaiyin_manor');
@@ -188,7 +188,7 @@ describe('Headless GameWorld Simulation', () => {
     wraith.z = player.z;
     const hpBefore = wraith.hp;
 
-    // 9mm pistol with Occult Enchant chip (35% occult -> much higher than pure physical ~7)
+    // 9mm pistol with Occult Enchant item (35% occult -> much higher than pure physical ~7)
     const inp = createEmptyInput();
     inp.aimX = wraith.x;
     inp.aimZ = wraith.z;

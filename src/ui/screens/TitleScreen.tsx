@@ -157,7 +157,7 @@ export function TitleScreen() {
           </div>
           <div className="flex items-center gap-1.5">
             <KeyCap size="xs">1-4</KeyCap>
-            <span className="text-slate-400">底牌</span>
+            <span className="text-slate-400">道具</span>
           </div>
         </div>
       </footer>

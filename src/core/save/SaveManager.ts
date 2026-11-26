@@ -22,8 +22,8 @@ export function createDefaultSave(reincarnatorName = '轮回者-07'): SaveDataV1
     unlockedBloodlineIds: ['mortal'],
     equippedWeaponIds: ['pistol_9mm', 'fire_axe'],
     ownedWeaponIds: ['pistol_9mm', 'fire_axe'],
-    equippedChipIds: [null, null],
-    ownedChipIds: [],
+    equippedPassiveItemIds: [null, null],
+    ownedPassiveItemIds: [],
     advisorHired: false,
     geneLockTier: 1,
     equippedConsumables: [

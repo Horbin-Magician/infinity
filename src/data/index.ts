@@ -1,6 +1,6 @@
 import {
   BloodlineDefSchema,
-  ChipDefSchema,
+  PassiveItemDefSchema,
   ConsumableDefSchema,
   DungeonDefSchema,
   EnemyDefSchema,
@@ -8,7 +8,7 @@ import {
   TraumaDefSchema,
   WeaponDefSchema,
   type BloodlineDef,
-  type ChipDef,
+  type PassiveItemDef,
   type ConsumableDef,
   type DungeonDef,
   type EnemyDef,
@@ -19,7 +19,7 @@ import {
   type WeaponDef,
 } from './schemas';
 import { BLOODLINES } from './bloodlines';
-import { CHIPS } from './chips';
+import { PASSIVE_ITEMS } from './passiveItems';
 import { WEAPONS } from './weapons';
 import { CONSUMABLES } from './consumables';
 import { ENEMIES } from './enemies';
@@ -31,7 +31,7 @@ import { EXPRESS_DUNGEON } from './dungeons/express';
 export const VALIDATED_BLOODLINES: readonly BloodlineDef[] = BLOODLINES.map((item) =>
   BloodlineDefSchema.parse(item)
 );
-export const VALIDATED_CHIPS: readonly ChipDef[] = CHIPS.map((item) => ChipDefSchema.parse(item));
+export const VALIDATED_PASSIVE_ITEMS: readonly PassiveItemDef[] = PASSIVE_ITEMS.map((item) => PassiveItemDefSchema.parse(item));
 export const VALIDATED_WEAPONS: readonly WeaponDef[] = WEAPONS.map((item) =>
   WeaponDefSchema.parse(item)
 );
@@ -54,8 +54,8 @@ export const VALIDATED_DUNGEONS: readonly DungeonDef[] = [
 export const BLOODLINE_MAP: ReadonlyMap<string, BloodlineDef> = new Map(
   VALIDATED_BLOODLINES.map((b) => [b.id, b])
 );
-export const CHIP_MAP: ReadonlyMap<string, ChipDef> = new Map(
-  VALIDATED_CHIPS.map((c) => [c.id, c])
+export const PASSIVE_ITEM_MAP: ReadonlyMap<string, PassiveItemDef> = new Map(
+  VALIDATED_PASSIVE_ITEMS.map((c) => [c.id, c])
 );
 export const WEAPON_MAP: ReadonlyMap<string, WeaponDef> = new Map(
   VALIDATED_WEAPONS.map((w) => [w.id, w])

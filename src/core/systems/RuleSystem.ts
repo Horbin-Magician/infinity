@@ -2,7 +2,7 @@ import { getBloodline, type RuleId } from '@/data/index';
 import type { EventBus } from '../EventBus';
 import type { GridNav } from '../nav/GridNav';
 import type { PlayerState, RedCandleState } from '../types';
-import { hasChipEffect } from './ChipEffects';
+import { hasPassiveItemEffect } from './PassiveItemEffects';
 import { applyDamageToPlayer, grantTrauma, type CombatContext } from './CombatSystem';
 
 export interface RuleEngineState {
@@ -97,7 +97,7 @@ export function updateRuleSystem(
   // 3. Sanity Erosion Rule (Manor)
   if (state.activeRules.includes('sanity_erosion')) {
     const tile = nav.getTileAtWorld(player.x, player.z);
-    const sanityMult = hasChipEffect(player, 'spirit_sanity_guard') ? 0.65 : 1.0;
+    const sanityMult = hasPassiveItemEffect(player, 'spirit_sanity_guard') ? 0.65 : 1.0;
     if (tile === 'viral') {
       player.sanity = Math.max(0, player.sanity - 5 * sanityMult * worldDt);
     }

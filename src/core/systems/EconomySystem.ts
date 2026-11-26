@@ -1,6 +1,6 @@
 import {
   BLOODLINE_MAP,
-  CHIP_MAP,
+  PASSIVE_ITEM_MAP,
   CONSUMABLE_MAP,
   SIDE_QUEST_RANKS,
   TRAUMA_MAP,
@@ -121,9 +121,9 @@ export interface EconomyActionResult {
 
 export function buyBloodline(save: SaveDataV1, bloodlineId: string): EconomyActionResult {
   const def = BLOODLINE_MAP.get(bloodlineId);
-  if (!def) return { ok: false, save, message: '未知血统' };
+  if (!def) return { ok: false, save, message: '未知强化' };
   if (save.unlockedBloodlineIds.includes(bloodlineId)) {
-    return { ok: false, save, message: '已拥有该血统' };
+    return { ok: false, save, message: '已拥有该强化' };
   }
   const paid = payCost(save, def.cost);
   if (!paid) return { ok: false, save, message: '奖励点或支线剧情不足' };
@@ -140,13 +140,13 @@ export function buyBloodline(save: SaveDataV1, bloodlineId: string): EconomyActi
 
 export function equipBloodline(save: SaveDataV1, bloodlineId: string): EconomyActionResult {
   if (!save.unlockedBloodlineIds.includes(bloodlineId)) {
-    return { ok: false, save, message: '尚未解锁该血统' };
+    return { ok: false, save, message: '尚未解锁该强化' };
   }
   const def = BLOODLINE_MAP.get(bloodlineId);
   return {
     ok: true,
     save: { ...save, equippedBloodlineId: bloodlineId },
-    message: `已切换血统：${def?.name ?? bloodlineId}`,
+    message: `已切换强化：${def?.name ?? bloodlineId}`,
   };
 }
 
@@ -205,7 +205,7 @@ export function equipWeapon(
 
 export function buyConsumable(save: SaveDataV1, consumableId: string): EconomyActionResult {
   const def = CONSUMABLE_MAP.get(consumableId);
-  if (!def) return { ok: false, save, message: '未知消耗品' };
+  if (!def) return { ok: false, save, message: '未知道具' };
 
   const slots = save.equippedConsumables.map((s) => (s ? { ...s } : null)) as SaveDataV1['equippedConsumables'];
 
@@ -215,7 +215,7 @@ export function buyConsumable(save: SaveDataV1, consumableId: string): EconomyAc
     targetIdx = slots.findIndex((s) => s === null);
   }
   if (targetIdx === -1) {
-    return { ok: false, save, message: '底牌快捷栏已满或该物品已达堆叠上限' };
+    return { ok: false, save, message: '道具快捷栏已满或该物品已达堆叠上限' };
   }
 
   const paid = payCost(save, def.cost);
@@ -277,49 +277,49 @@ export function repairAllTraumas(save: SaveDataV1): EconomyActionResult {
   };
 }
 
-export function buyChip(save: SaveDataV1, chipId: string): EconomyActionResult {
-  const def = CHIP_MAP.get(chipId);
-  if (!def) return { ok: false, save, message: '未知战术芯片' };
-  if (save.ownedChipIds.includes(chipId)) {
-    return { ok: false, save, message: '已拥有该战术芯片' };
+export function buyPassiveItem(save: SaveDataV1, passiveItemId: string): EconomyActionResult {
+  const def = PASSIVE_ITEM_MAP.get(passiveItemId);
+  if (!def) return { ok: false, save, message: '未知常驻道具' };
+  if (save.ownedPassiveItemIds.includes(passiveItemId)) {
+    return { ok: false, save, message: '已拥有该常驻道具' };
   }
   const paid = payCost(save, def.cost);
   if (!paid) return { ok: false, save, message: '奖励点或支线剧情不足' };
-  const nextEquipped: [string | null, string | null] = [...paid.equippedChipIds];
-  if (nextEquipped[0] === null) nextEquipped[0] = chipId;
-  else if (nextEquipped[1] === null) nextEquipped[1] = chipId;
+  const nextEquipped: [string | null, string | null] = [...paid.equippedPassiveItemIds];
+  if (nextEquipped[0] === null) nextEquipped[0] = passiveItemId;
+  else if (nextEquipped[1] === null) nextEquipped[1] = passiveItemId;
   return {
     ok: true,
     save: {
       ...paid,
-      ownedChipIds: [...paid.ownedChipIds, chipId],
-      equippedChipIds: nextEquipped,
+      ownedPassiveItemIds: [...paid.ownedPassiveItemIds, passiveItemId],
+      equippedPassiveItemIds: nextEquipped,
     },
-    message: `已兑换战术芯片【${def.name}】！`,
+    message: `已兑换常驻道具【${def.name}】！`,
   };
 }
 
-export function equipChip(
+export function equipPassiveItem(
   save: SaveDataV1,
-  chipId: string | null,
+  passiveItemId: string | null,
   slot: 0 | 1
 ): EconomyActionResult {
-  if (chipId !== null && !save.ownedChipIds.includes(chipId)) {
-    return { ok: false, save, message: '尚未拥有该战术芯片' };
+  if (passiveItemId !== null && !save.ownedPassiveItemIds.includes(passiveItemId)) {
+    return { ok: false, save, message: '尚未拥有该常驻道具' };
   }
-  const next: [string | null, string | null] = [...save.equippedChipIds];
+  const next: [string | null, string | null] = [...save.equippedPassiveItemIds];
   const otherSlot = slot === 0 ? 1 : 0;
-  if (chipId !== null && next[otherSlot] === chipId) {
+  if (passiveItemId !== null && next[otherSlot] === passiveItemId) {
     next[otherSlot] = next[slot];
   }
-  next[slot] = chipId;
-  const def = chipId ? CHIP_MAP.get(chipId) : null;
+  next[slot] = passiveItemId;
+  const def = passiveItemId ? PASSIVE_ITEM_MAP.get(passiveItemId) : null;
   return {
     ok: true,
-    save: { ...save, equippedChipIds: next },
+    save: { ...save, equippedPassiveItemIds: next },
     message: def
-      ? `已将【${def.name}】载入芯片槽 #${slot + 1}`
-      : `已卸下芯片槽 #${slot + 1} 插件`,
+      ? `已将【${def.name}】载入道具槽 #${slot + 1}`
+      : `已卸下道具槽 #${slot + 1} 插件`,
   };
 }
 
@@ -357,7 +357,7 @@ export function storeConsumableToSafeBox(
 ): EconomyActionResult {
   const slot = save.equippedConsumables[slotIndex];
   if (!slot || slot.count <= 0) {
-    return { ok: false, save, message: '该底牌快捷栏为空' };
+    return { ok: false, save, message: '该道具快捷栏为空' };
   }
   if (save.safeBoxItemIds.length >= SAFE_BOX_CAPACITY) {
     return { ok: false, save, message: `主神储物戒已满（上限 ${SAFE_BOX_CAPACITY} 格）` };
@@ -406,7 +406,7 @@ export function withdrawOrSellSafeBoxItem(
       targetIdx = slots.findIndex((s) => s === null);
     }
     if (targetIdx === -1) {
-      return { ok: false, save, message: '底牌快捷栏已满，无法取出' };
+      return { ok: false, save, message: '道具快捷栏已满，无法取出' };
     }
     const existing = slots[targetIdx];
     if (existing) existing.count += 1;

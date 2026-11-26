@@ -95,7 +95,7 @@ export function GodWatchOverlay() {
             </span>
           </div>
           <div className="text-slate-400">
-            血统：<strong className="text-slate-100">{bloodline?.name}</strong> · 武器：
+            强化：<strong className="text-slate-100">{bloodline?.name}</strong> · 武器：
             <strong className="text-sky-200">{activeWep?.name}</strong>
           </div>
         </div>

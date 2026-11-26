@@ -3,7 +3,7 @@ import {
   ENEMY_MAP,
   getDamageMultiplier,
   VALIDATED_BLOODLINES,
-  VALIDATED_CHIPS,
+  VALIDATED_PASSIVE_ITEMS,
   VALIDATED_CONSUMABLES,
   VALIDATED_DUNGEONS,
   VALIDATED_ENEMIES,
@@ -16,7 +16,7 @@ import { GridNav } from '@/core/nav/GridNav';
 describe('Data Schemas & Content Integrity', () => {
   it('loads and validates all core content registries', () => {
     expect(VALIDATED_BLOODLINES.length).toBe(4);
-    expect(VALIDATED_CHIPS.length).toBe(6);
+    expect(VALIDATED_PASSIVE_ITEMS.length).toBe(6);
     expect(VALIDATED_WEAPONS.length).toBe(6);
     expect(VALIDATED_CONSUMABLES.length).toBe(6);
     expect(VALIDATED_ENEMIES.length).toBe(7);

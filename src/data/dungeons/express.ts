@@ -5,7 +5,7 @@ export const EXPRESS_DUNGEON: DungeonDef = {
   name: '零号列车',
   subtitle: '失控跨位面蒸汽快车 · 轮回团战',
   genreTag: '蒸汽朋克 · 敌对轮回者入侵',
-  difficultyLabel: '难度 B- · 推荐穿甲/芯片配装',
+  difficultyLabel: '难度 B- · 推荐穿甲武器/道具配装',
   briefingTeaser:
     '主神警报：目标蒸汽列车正冲向位面裂隙！请沿线性车厢突破至车头，解除 3 处【紧急制动锁】并接管驾驶台。警告：检测到敌对轮回小队信号同步降临！',
   wisdomHint:

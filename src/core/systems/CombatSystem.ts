@@ -20,7 +20,7 @@ import type {
   PlayerState,
   QuestRuntimeState,
 } from '../types';
-import { hasChipEffect } from './ChipEffects';
+import { hasPassiveItemEffect } from './PassiveItemEffects';
 import { addGeneCharge } from './GeneLockSystem';
 
 export interface CombatContext {
@@ -59,14 +59,14 @@ export function applyDamageToEnemy(
   const enemyDef = getEnemy(enemy.defId);
   const bloodline = getBloodline(ctx.player.bloodlineId);
   const geneActive = ctx.player.geneActiveTimer > 0;
-  const armorPiercing = geneActive || hasChipEffect(ctx.player, 'boss_pierce_15');
+  const armorPiercing = geneActive || hasPassiveItemEffect(ctx.player, 'boss_pierce_15');
 
   let dmg = baseDamage * ctx.player.runDamageMult;
   if (isMelee && bloodline.passiveEffects.includes('melee_damage_25')) {
     dmg *= 1.25;
   }
   if (
-    hasChipEffect(ctx.player, 'boss_pierce_15') &&
+    hasPassiveItemEffect(ctx.player, 'boss_pierce_15') &&
     (enemyDef.tier === 'elite' || enemyDef.tier === 'boss')
   ) {
     dmg *= 1.15;
@@ -81,13 +81,13 @@ export function applyDamageToEnemy(
     dmg *= 1.5;
   }
 
-  // Occult conversion from Maoshan passive (20% ranged) and/or Occult Enchant chip (35% all weapons)
+  // Occult conversion from Maoshan passive (20% ranged) and/or Occult Enchant passiveItem (35% all weapons)
   let occultConvertRatio = 0;
   if (damageType !== 'occult') {
     if (!isMelee && bloodline.passiveEffects.includes('ranged_occult_20')) {
       occultConvertRatio += 0.2;
     }
-    if (hasChipEffect(ctx.player, 'weapon_occult_35')) {
+    if (hasPassiveItemEffect(ctx.player, 'weapon_occult_35')) {
       occultConvertRatio += 0.35;
     }
   }
@@ -118,8 +118,8 @@ export function applyDamageToEnemy(
   enemy.x = pushed.x;
   enemy.z = pushed.z;
 
-  // Blood Capacitor chip: melee hits recharge optical/bio shield (+8 up to 60)
-  if (isMelee && hasChipEffect(ctx.player, 'melee_shield_charge')) {
+  // Blood Capacitor passiveItem: melee hits recharge optical/bio shield (+8 up to 60)
+  if (isMelee && hasPassiveItemEffect(ctx.player, 'melee_shield_charge')) {
     ctx.player.shield = Math.min(60, ctx.player.shield + 8);
     ctx.player.shieldTimer = Math.max(ctx.player.shieldTimer, 8);
   }
@@ -564,8 +564,8 @@ function performRangedAttack(
     });
   }
 
-  // Emit gunshot noise ripple & alert enemies (reduced by Acoustic Suppressor chip)
-  const effectiveNoise = hasChipEffect(player, 'noise_reduce_45')
+  // Emit gunshot noise ripple & alert enemies (reduced by Acoustic Suppressor passiveItem)
+  const effectiveNoise = hasPassiveItemEffect(player, 'noise_reduce_45')
     ? weapon.noiseRadius * 0.55
     : weapon.noiseRadius;
   events.emit('sound_ripple', {
@@ -573,7 +573,7 @@ function performRangedAttack(
     z: player.z,
     radius: effectiveNoise,
     source: 'player',
-    intensity: hasChipEffect(player, 'noise_reduce_45') ? 0.55 : 1.0,
+    intensity: hasPassiveItemEffect(player, 'noise_reduce_45') ? 0.55 : 1.0,
   });
   ctx.alertEnemiesAt(player.x, player.z, effectiveNoise);
 }
@@ -652,7 +652,7 @@ function useConsumableSlot(ctx: CombatContext, slotIndex: 0 | 1 | 2 | 3, input: 
   if (def.effectType === 'substitute_death') {
     events.emit('toast', {
       level: 'info',
-      text: '【替死纸人】为被动底牌，携带在快捷栏中即自动生效。',
+      text: '【替死纸人】为被动道具，携带在快捷栏中即自动生效。',
     });
     return;
   }
