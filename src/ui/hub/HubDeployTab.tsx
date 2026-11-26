@@ -1,12 +1,4 @@
-import {
-  Biohazard,
-  Check,
-  ChevronRight,
-  Clock,
-  Flame,
-  Radio,
-  TrainFront,
-} from 'lucide-react';
+import { Biohazard, Check, ChevronRight, Clock, Flame, Radio, TrainFront } from 'lucide-react';
 import { RULE_MAP, VALIDATED_DUNGEONS, type SaveDataV1 } from '@/data/index';
 import { RANK_STYLE } from '../components/GamePrimitives';
 import { audioManager } from '../store';
@@ -70,9 +62,7 @@ export function HubDeployTab({
                 }}
                 onMouseEnter={() => audioManager.playUiSound('hover')}
                 className={`relative text-left clip-chamfer-sm border overflow-hidden transition cursor-pointer ${
-                  selected
-                    ? selectedCls
-                    : 'bg-slate-950/75 border-slate-800 hover:border-slate-600'
+                  selected ? selectedCls : 'bg-slate-950/75 border-slate-800 hover:border-slate-600'
                 }`}
               >
                 <div className={`h-1 w-full bg-gradient-to-r ${accentBar}`} />
@@ -107,6 +97,19 @@ export function HubDeployTab({
           })}
         </div>
 
+        <section className="expedition-brief">
+          <div className="expedition-brief-heading">
+            <div>
+              <h3>远征协议</h3>
+              <p>每次归来，都能走得更远。</p>
+            </div>
+            <span>已撤离 {save.expeditionRecord.extractions} 次</span>
+          </div>
+          <p className="expedition-brief-note">
+            首次远征为稳定窗口，此后随机出现位面异常。完成主线节点选择本局强化。
+          </p>
+        </section>
+
         {/* Selected Dungeon Tactical Briefing */}
         <div className="bg-slate-950/80 border border-slate-800 clip-chamfer-sm p-3 space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 pb-2">
@@ -119,9 +122,7 @@ export function HubDeployTab({
             </span>
           </div>
 
-          <p className="text-sm text-slate-200 leading-relaxed">
-            {selectedDungeon.briefingTeaser}
-          </p>
+          <p className="text-sm text-slate-200 leading-relaxed">{selectedDungeon.briefingTeaser}</p>
 
           {/* World Rules Grid */}
           <div>

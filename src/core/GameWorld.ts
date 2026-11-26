@@ -1,4 +1,14 @@
 import {
+  ANOMALIES,
+  AUGMENTS,
+  applyAugment,
+  createExpedition,
+  offerAugments,
+  type AugmentId,
+  type ExpeditionState,
+} from './systems/ExpeditionSystem';
+import { createEmptyInput } from './InputState';
+import {
   getBloodline,
   getDungeon,
   getEnemy,
@@ -74,6 +84,8 @@ export class GameWorld {
   private nextIdCounter = 1;
   private toastIdCounter = 1;
 
+  paused = false;
+  expedition: ExpeditionState | null = null;
   phase: GamePhase = 'title';
   save: SaveDataV1;
   watchOpen = false;
@@ -104,7 +116,7 @@ export class GameWorld {
   constructor(options?: { storage?: KeyValueStorage | null; seed?: number }) {
     this.saveManager = new SaveManager(options?.storage);
     this.save = this.saveManager.load();
-    this.rng = createRng(options?.seed ?? 20260701);
+    this.rng = createRng(options?.seed ?? Date.now());
 
     this.events.on('toast', (payload) => {
       this.toasts.push({
@@ -160,56 +172,80 @@ export class GameWorld {
   commandBuyBloodline(bloodlineId: string): boolean {
     const res = buyBloodline(this.save, bloodlineId);
     this.save = res.ok ? this.saveManager.save(res.save) : res.save;
-    this.events.emit('toast', { level: res.ok ? 'success' : 'warning', text: res.message });
+    this.events.emit('toast', {
+      level: res.ok ? 'success' : 'warning',
+      text: res.message,
+    });
     return res.ok;
   }
 
   commandEquipBloodline(bloodlineId: string): boolean {
     const res = equipBloodline(this.save, bloodlineId);
     this.save = res.ok ? this.saveManager.save(res.save) : res.save;
-    this.events.emit('toast', { level: res.ok ? 'info' : 'warning', text: res.message });
+    this.events.emit('toast', {
+      level: res.ok ? 'info' : 'warning',
+      text: res.message,
+    });
     return res.ok;
   }
 
   commandBuyWeapon(weaponId: string): boolean {
     const res = buyWeapon(this.save, weaponId);
     this.save = res.ok ? this.saveManager.save(res.save) : res.save;
-    this.events.emit('toast', { level: res.ok ? 'success' : 'warning', text: res.message });
+    this.events.emit('toast', {
+      level: res.ok ? 'success' : 'warning',
+      text: res.message,
+    });
     return res.ok;
   }
 
   commandEquipWeapon(weaponId: string, slot: 0 | 1): boolean {
     const res = equipWeapon(this.save, weaponId, slot);
     this.save = res.ok ? this.saveManager.save(res.save) : res.save;
-    this.events.emit('toast', { level: res.ok ? 'info' : 'warning', text: res.message });
+    this.events.emit('toast', {
+      level: res.ok ? 'info' : 'warning',
+      text: res.message,
+    });
     return res.ok;
   }
 
   commandBuyConsumable(consumableId: string): boolean {
     const res = buyConsumable(this.save, consumableId);
     this.save = res.ok ? this.saveManager.save(res.save) : res.save;
-    this.events.emit('toast', { level: res.ok ? 'success' : 'warning', text: res.message });
+    this.events.emit('toast', {
+      level: res.ok ? 'success' : 'warning',
+      text: res.message,
+    });
     return res.ok;
   }
 
   commandBuyChip(chipId: string): boolean {
     const res = buyChip(this.save, chipId);
     this.save = res.ok ? this.saveManager.save(res.save) : res.save;
-    this.events.emit('toast', { level: res.ok ? 'success' : 'warning', text: res.message });
+    this.events.emit('toast', {
+      level: res.ok ? 'success' : 'warning',
+      text: res.message,
+    });
     return res.ok;
   }
 
   commandEquipChip(chipId: string | null, slot: 0 | 1): boolean {
     const res = equipChip(this.save, chipId, slot);
     this.save = res.ok ? this.saveManager.save(res.save) : res.save;
-    this.events.emit('toast', { level: res.ok ? 'info' : 'warning', text: res.message });
+    this.events.emit('toast', {
+      level: res.ok ? 'info' : 'warning',
+      text: res.message,
+    });
     return res.ok;
   }
 
   commandHireAdvisor(): boolean {
     const res = hireAdvisor(this.save);
     this.save = res.ok ? this.saveManager.save(res.save) : res.save;
-    this.events.emit('toast', { level: res.ok ? 'success' : 'warning', text: res.message });
+    this.events.emit('toast', {
+      level: res.ok ? 'success' : 'warning',
+      text: res.message,
+    });
     return res.ok;
   }
 
@@ -219,21 +255,30 @@ export class GameWorld {
       this.save = this.saveManager.save(res.save);
       this.events.emit('god_pillar', { kind: 'repair' });
     }
-    this.events.emit('toast', { level: res.ok ? 'success' : 'warning', text: res.message });
+    this.events.emit('toast', {
+      level: res.ok ? 'success' : 'warning',
+      text: res.message,
+    });
     return res.ok;
   }
 
   commandStoreToSafeBox(slotIndex: 0 | 1 | 2 | 3): boolean {
     const res = storeConsumableToSafeBox(this.save, slotIndex);
     this.save = res.ok ? this.saveManager.save(res.save) : res.save;
-    this.events.emit('toast', { level: res.ok ? 'info' : 'warning', text: res.message });
+    this.events.emit('toast', {
+      level: res.ok ? 'info' : 'warning',
+      text: res.message,
+    });
     return res.ok;
   }
 
   commandWithdrawOrSellSafeBox(safeBoxIndex: number): boolean {
     const res = withdrawOrSellSafeBoxItem(this.save, safeBoxIndex);
     this.save = res.ok ? this.saveManager.save(res.save) : res.save;
-    this.events.emit('toast', { level: res.ok ? 'success' : 'warning', text: res.message });
+    this.events.emit('toast', {
+      level: res.ok ? 'success' : 'warning',
+      text: res.message,
+    });
     return res.ok;
   }
 
@@ -243,7 +288,10 @@ export class GameWorld {
       this.save = this.saveManager.save(res.save);
       this.events.emit('god_pillar', { kind: 'repair' });
     }
-    this.events.emit('toast', { level: res.ok ? 'success' : 'warning', text: res.message });
+    this.events.emit('toast', {
+      level: res.ok ? 'success' : 'warning',
+      text: res.message,
+    });
     return res.ok;
   }
 
@@ -253,7 +301,10 @@ export class GameWorld {
       this.save = this.saveManager.save(res.save);
       this.events.emit('god_pillar', { kind: 'repair' });
     }
-    this.events.emit('toast', { level: res.ok ? 'success' : 'warning', text: res.message });
+    this.events.emit('toast', {
+      level: res.ok ? 'success' : 'warning',
+      text: res.message,
+    });
     return res.ok;
   }
 
@@ -275,7 +326,17 @@ export class GameWorld {
   // --- Dungeon Lifecycle ---
 
   startDungeon(dungeonId: string): void {
-    const def = getDungeon(dungeonId);
+    if (this.phase === 'dungeon') return;
+    const seed = Math.floor(this.rng() * 0xffffffff);
+    this.expedition = createExpedition(seed, this.save.runCount === 0);
+    this.paused = false;
+    const anomaly = ANOMALIES[this.expedition.anomalyIndex]!;
+    const def = structuredClone(getDungeon(dungeonId));
+    def.timeLimitSec = Math.round(def.timeLimitSec * anomaly.time);
+    for (const item of def.interactables) {
+      if (item.kind === 'supply_crate')
+        item.lootAmmo = Math.round((item.lootAmmo ?? 18) * anomaly.ammo);
+    }
     this.dungeon = def;
     this.nav = new GridNav(def.layout, def.tileSize);
     this.enemies = [];
@@ -323,6 +384,9 @@ export class GameWorld {
       : null;
 
     this.player = {
+      runDamageMult: 1,
+      runSpeedMult: 1,
+      runReloadMult: 1,
       x: spawnPos.x,
       z: spawnPos.z,
       vx: 0,
@@ -407,10 +471,7 @@ export class GameWorld {
       for (let gx = 0; gx < this.nav.width; gx++) {
         if (this.nav.getTile(gx, gz) !== 'door') continue;
         // Skip duplicate vertical/horizontal adjacent door tile if already registered right above/left
-        if (
-          this.nav.getTile(gx - 1, gz) === 'door' ||
-          this.nav.getTile(gx, gz - 1) === 'door'
-        ) {
+        if (this.nav.getTile(gx - 1, gz) === 'door' || this.nav.getTile(gx, gz - 1) === 'door') {
           continue;
         }
         const pos = this.nav.gridToWorldCenter(gx, gz);
@@ -465,7 +526,28 @@ export class GameWorld {
     for (const sp of this.dungeon.spawns) {
       if (sp.spawnTrigger !== trigger) continue;
       const eDef = getEnemy(sp.enemyId);
-      const pos = this.nav.gridToWorldCenter(sp.gridX, sp.gridZ);
+      let pos = this.nav.gridToWorldCenter(sp.gridX, sp.gridZ);
+      // Keep hand-authored encounters in their rooms, vary only reachable nearby floor cells.
+      if (
+        trigger === 'initial' &&
+        (this.save.runCount > 0 || Math.hypot(pos.x - this.player!.x, pos.z - this.player!.z) < 9)
+      ) {
+        const candidates = [];
+        for (let dz = -2; dz <= 2; dz++)
+          for (let dx = -2; dx <= 2; dx++) {
+            const gx = sp.gridX + dx,
+              gz = sp.gridZ + dz;
+            const candidate = this.nav.gridToWorldCenter(gx, gz);
+            if (
+              this.nav.getTile(gx, gz) === 'floor' &&
+              this.nav.hasLineOfSight(pos.x, pos.z, candidate.x, candidate.z) &&
+              Math.hypot(candidate.x - this.player!.x, candidate.z - this.player!.z) >= 9
+            )
+              candidates.push(candidate);
+          }
+        if (candidates.length) pos = candidates[Math.floor(this.rng() * candidates.length)]!;
+      }
+      const hpMult = this.expedition ? ANOMALIES[this.expedition.anomalyIndex]!.hp : 1;
       this.enemies.push({
         id: `${sp.id}_${this.nextIdCounter++}`,
         defId: eDef.id,
@@ -475,8 +557,8 @@ export class GameWorld {
         vz: 0,
         facingAngle: Math.PI / 2,
         radius: eDef.radius,
-        hp: eDef.maxHp,
-        maxHp: eDef.maxHp,
+        hp: Math.round(eDef.maxHp * hpMult),
+        maxHp: Math.round(eDef.maxHp * hpMult),
         state: trigger === 'extraction' ? 'chase' : 'idle',
         alertTargetX: this.player?.x ?? pos.x,
         alertTargetZ: this.player?.z ?? pos.z,
@@ -519,7 +601,11 @@ export class GameWorld {
       },
       onPlayerActionForRules: (action) => {
         if (action === 'fire' && this.rules) {
-          const res = checkRedCandleActionViolation(this.rules, this.createCombatContext(), this.events);
+          const res = checkRedCandleActionViolation(
+            this.rules,
+            this.createCombatContext(),
+            this.events
+          );
           if (res.playerDied) {
             this.finishRun('died');
           }
@@ -529,10 +615,33 @@ export class GameWorld {
     };
   }
 
+  hasPendingChoice(): boolean {
+    return Boolean(this.expedition?.augmentChoices.length);
+  }
+
+  togglePause(force?: boolean): void {
+    if (this.phase !== 'dungeon') return;
+    this.paused = force ?? !this.paused;
+    if (this.paused) this.watchOpen = false;
+  }
+
+  chooseAugment(id: AugmentId): void {
+    if (this.phase !== 'dungeon' || !this.player || !this.expedition) return;
+    if (!applyAugment(this.player, this.expedition, id)) return;
+    if (id === 'feed')
+      for (const weapon of this.player.weapons) {
+        if (weapon) weapon.reserveAmmo += getWeapon(weapon.weaponId).magazineSize * 2;
+      }
+    this.events.emit('toast', {
+      level: 'success',
+      text: `本局强化：${AUGMENTS.find((a) => a.id === id)!.name}`,
+    });
+  }
+
   // --- Main Fixed-Step Tick ---
 
   tick(rawDt: number, input: InputState): void {
-    const dt = Math.min(rawDt, 0.05);
+    const dt = Math.max(0, Math.min(rawDt, 0.05));
 
     // Tick toast lifetimes regardless of phase
     for (let i = this.toasts.length - 1; i >= 0; i--) {
@@ -555,12 +664,17 @@ export class GameWorld {
     }
 
     // Pause simulation while reading a lore note modal
-    if (this.activeNoteModal) {
+    if (this.activeNoteModal || this.paused || this.hasPendingChoice()) {
       clearOneShotInputs(input);
       return;
     }
 
     this.runElapsedSec += dt;
+    // The watch remains slow motion, but no held combat input leaks through its UI.
+    if (this.watchOpen) {
+      clearOneShotInputs(input);
+      input = { ...createEmptyInput(), aimX: input.aimX, aimZ: input.aimZ };
+    }
 
     // Gene Lock activation (G)
     if (input.geneLockPressed) {
@@ -607,7 +721,11 @@ export class GameWorld {
       );
     }
 
-    if (this.phase !== 'dungeon') {
+    if (this.expedition && this.quest.mainObjectiveProgress > this.expedition.milestones) {
+      this.expedition.milestones = this.quest.mainObjectiveProgress;
+      offerAugments(this.expedition);
+    }
+    if (this.phase !== 'dungeon' || this.activeNoteModal || this.hasPendingChoice()) {
       clearOneShotInputs(input);
       return;
     }
@@ -708,11 +826,13 @@ export class GameWorld {
     if (outcome === 'extracted') {
       if (nextPoints >= 0) nextDebtStrikes = 0;
       this.events.emit('god_pillar', { kind: 'extract' });
-    } else if (wasDebtMode) {
+    } else if (wasDebtMode && nextPoints < 0) {
       nextDebtStrikes += 1;
       if (nextDebtStrikes >= 2) {
         reincarnationReset = true;
       }
+    } else if (nextPoints >= 0) {
+      nextDebtStrikes = 0;
     }
 
     const earnedSideQuests = mainCompleted
@@ -727,17 +847,26 @@ export class GameWorld {
     );
 
     const nextSafeBox = Array.from(
-      new Set([...this.save.safeBoxItemIds, ...this.quest.pendingSafeBoxLoots])
+      new Set([
+        ...this.save.safeBoxItemIds,
+        ...(mainCompleted ? this.quest.pendingSafeBoxLoots : []),
+      ])
     ).slice(0, 4);
+
+    const expeditionRecord = {
+      extractions: this.save.expeditionRecord.extractions + (mainCompleted ? 1 : 0),
+    };
 
     if (reincarnationReset) {
       const fresh = createDefaultSave(this.save.reincarnatorName);
       fresh.completedSideQuestIds = mergedCompletedSq;
+      fresh.expeditionRecord = expeditionRecord;
       this.save = this.saveManager.save(fresh);
     } else {
       this.save = this.saveManager.save({
         ...this.save,
         runCount: this.save.runCount + 1,
+        expeditionRecord,
         points: nextPoints,
         debtStrikes: nextDebtStrikes,
         sideQuests: mergeSideQuests(this.save.sideQuests, earnedSideQuests),
@@ -749,6 +878,8 @@ export class GameWorld {
     }
 
     this.lastRunResult = {
+      seed: this.expedition?.seed ?? 0,
+      anomalyName: ANOMALIES[this.expedition?.anomalyIndex ?? 0]!.name,
       outcome,
       dungeonId: this.dungeon.id,
       dungeonName: this.dungeon.name,
@@ -768,6 +899,7 @@ export class GameWorld {
 
     this.watchOpen = false;
     this.activeNoteModal = null;
+    this.paused = false;
     this.phase = 'result';
   }
 
@@ -791,7 +923,7 @@ export class GameWorld {
   getSnapshot(): WorldSnapshot {
     const nearby =
       this.player && this.quest
-        ? findNearbyInteractable(this.player, this.interactables, this.quest)
+        ? findNearbyInteractable(this.player, this.interactables, this.quest, this.nav ?? undefined)
         : null;
 
     const bossEntity = this.enemies.find((e) => getEnemy(e.defId).tier === 'boss');
@@ -804,6 +936,8 @@ export class GameWorld {
       : null;
 
     return {
+      paused: this.paused,
+      expedition: this.expedition ? structuredClone(this.expedition) : null,
       phase: this.phase,
       save: this.save,
       debtModeActive: this.isDebtMode(),
@@ -844,8 +978,7 @@ export class GameWorld {
             consumables: this.player.consumables.map((s) =>
               s ? { ...s } : null
             ) as PlayerState['consumables'],
-            useItemProgress:
-              this.player.useItemTimer > 0 ? 1 - this.player.useItemTimer / 1.2 : 0,
+            useItemProgress: this.player.useItemTimer > 0 ? 1 - this.player.useItemTimer / 1.2 : 0,
             geneCharge: Math.round(this.player.geneCharge),
             geneLockTier: this.player.geneLockTier,
             geneActiveSec: Number(this.player.geneActiveTimer.toFixed(1)),
@@ -885,11 +1018,17 @@ export class GameWorld {
       activeBoss,
       activeNoteModal: this.activeNoteModal,
       lastRunResult: this.lastRunResult,
-      toasts: this.toasts.map((t) => ({ id: t.id, level: t.level, text: t.text })),
+      toasts: this.toasts.map((t) => ({
+        id: t.id,
+        level: t.level,
+        text: t.text,
+      })),
     };
   }
 
   private clearDungeonRuntime(): void {
+    this.paused = false;
+    this.expedition = null;
     this.dungeon = null;
     this.nav = null;
     this.player = null;

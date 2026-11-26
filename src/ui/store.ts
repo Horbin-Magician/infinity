@@ -4,7 +4,7 @@ import type { WorldSnapshot } from '@/core/types';
 import type { TraumaId } from '@/data/schemas';
 import { AudioManager } from '@/render/AudioManager';
 
-export const gameWorld = new GameWorld();
+export const gameWorld = new GameWorld(import.meta.env.MODE === 'review' ? { storage: null, seed: 42 } : undefined);
 export const audioManager = new AudioManager();
 audioManager.bindEvents(gameWorld.events);
 
@@ -64,6 +64,7 @@ export const useGameStore = create<GameUIStore>((set) => ({
   startDungeon: (dungeonId: string) => {
     audioManager.playUiSound('confirm');
     gameWorld.startDungeon(dungeonId);
+    gameWorld.togglePause(true);
     set({ snapshot: gameWorld.getSnapshot() });
   },
 

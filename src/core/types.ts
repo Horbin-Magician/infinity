@@ -1,3 +1,4 @@
+import type { ExpeditionState } from './systems/ExpeditionSystem';
 import type {
   InteractableKind,
   RuleId,
@@ -21,6 +22,9 @@ export interface ConsumableSlotRuntime {
 }
 
 export interface PlayerState {
+  runDamageMult: number;
+  runSpeedMult: number;
+  runReloadMult: number;
   x: number;
   z: number;
   vx: number;
@@ -206,6 +210,8 @@ export interface QuestRuntimeState {
 }
 
 export interface RunResult {
+  anomalyName: string;
+  seed: number;
   outcome: 'extracted' | 'died' | 'timeout';
   dungeonId: string;
   dungeonName: string;
@@ -230,6 +236,8 @@ export interface RunResult {
 }
 
 export interface WorldSnapshot {
+  paused: boolean;
+  expedition: ExpeditionState | null;
   phase: GamePhase;
   save: SaveDataV1;
   debtModeActive: boolean;

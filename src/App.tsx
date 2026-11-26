@@ -1,3 +1,4 @@
+import { ExpeditionOverlay } from '@/ui/hud/ExpeditionOverlay';
 import { useEffect, useRef, useState } from 'react';
 import { createEmptyInput, type InputState } from '@/core/InputState';
 import { ThreeViewport } from '@/render/ThreeViewport';
@@ -16,6 +17,8 @@ export function App() {
   const [cursorPos, setCursorPos] = useState<{ x: number; y: number } | null>(null);
 
   const phase = useGameStore((s) => s.snapshot.phase);
+  const paused = useGameStore((s) => s.snapshot.paused);
+  const pendingChoice = useGameStore((s) => Boolean(s.snapshot.expedition?.augmentChoices.length));
   const watchOpen = useGameStore((s) => s.snapshot.watchOpen);
   const activeNoteModal = useGameStore((s) => s.snapshot.activeNoteModal);
   const syncSnapshot = useGameStore((s) => s.syncSnapshot);
@@ -23,7 +26,8 @@ export function App() {
   const closeNoteModal = useGameStore((s) => s.closeNoteModal);
   const toggleMute = useGameStore((s) => s.toggleMute);
 
-  const isInActiveCombat = phase === 'dungeon' && !watchOpen && !activeNoteModal;
+  const isInActiveCombat =
+    phase === 'dungeon' && !watchOpen && !activeNoteModal && !paused && !pendingChoice;
 
   useEffect(() => {
     const container = containerRef.current;
@@ -35,12 +39,25 @@ export function App() {
     const updateMoveAxes = () => {
       const keys = keysDownRef.current;
       const input = inputRef.current;
-      input.moveX = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) -
+      input.moveX =
+        (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) -
         (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
-      input.moveZ = (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0) -
+      input.moveZ =
+        (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0) -
         (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0);
       input.sneak = keys.has('ShiftLeft') || keys.has('ShiftRight') || keys.has('ControlLeft');
     };
+
+    const resetInput = () => {
+      keysDownRef.current.clear();
+      const { aimX, aimZ } = inputRef.current;
+      inputRef.current = { ...createEmptyInput(), aimX, aimZ };
+    };
+    const blocked = () =>
+      gameWorld.paused ||
+      gameWorld.hasPendingChoice() ||
+      Boolean(gameWorld.activeNoteModal) ||
+      gameWorld.watchOpen;
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLInputElement) {
@@ -49,6 +66,8 @@ export function App() {
       audioManager.unlock();
 
       if (e.code === 'Tab' && gameWorld.phase === 'dungeon') {
+        if (gameWorld.paused || gameWorld.hasPendingChoice()) return;
+        resetInput();
         e.preventDefault();
         if (!e.repeat) {
           toggleWatch();
@@ -56,13 +75,19 @@ export function App() {
         return;
       }
 
-      if (e.code === 'Escape') {
+      if (e.code === 'Escape' && !e.repeat) {
+        resetInput();
         if (gameWorld.activeNoteModal) {
           closeNoteModal();
           return;
         }
         if (gameWorld.watchOpen) {
           toggleWatch(false);
+          return;
+        }
+        if (gameWorld.phase === 'dungeon') {
+          gameWorld.togglePause();
+          syncSnapshot();
           return;
         }
       }
@@ -81,7 +106,7 @@ export function App() {
       keysDownRef.current.add(e.code);
       updateMoveAxes();
 
-      if (gameWorld.phase !== 'dungeon' || gameWorld.watchOpen || gameWorld.activeNoteModal) {
+      if (gameWorld.phase !== 'dungeon' || blocked()) {
         return;
       }
 
@@ -126,7 +151,12 @@ export function App() {
 
     const onMouseDown = (e: MouseEvent) => {
       audioManager.unlock();
-      if (gameWorld.phase !== 'dungeon' || gameWorld.watchOpen || gameWorld.activeNoteModal) {
+      if (
+        e.target instanceof Element &&
+        e.target.closest('button, input, textarea, select, [role="dialog"]')
+      )
+        return;
+      if (gameWorld.phase !== 'dungeon' || blocked()) {
         return;
       }
       if (e.button === 0) {
@@ -153,17 +183,29 @@ export function App() {
     };
 
     const onWheel = () => {
-      if (gameWorld.phase === 'dungeon' && !gameWorld.watchOpen && !gameWorld.activeNoteModal) {
+      if (gameWorld.phase === 'dungeon' && !blocked()) {
         inputRef.current.switchWeaponPressed = true;
       }
     };
 
     const onBlur = () => {
-      keysDownRef.current.clear();
-      inputRef.current.fireDown = false;
-      inputRef.current.secondaryDown = false;
-      updateMoveAxes();
+      resetInput();
+      if (gameWorld.phase === 'dungeon') {
+        gameWorld.togglePause(true);
+        syncSnapshot();
+      }
     };
+    const onVisibility = () => {
+      if (document.hidden) onBlur();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (gameWorld.phase === 'dungeon') {
+        e.preventDefault();
+        e.returnValue = '';
+      }
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
 
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
@@ -178,6 +220,7 @@ export function App() {
     let lastTime = performance.now();
     let snapshotAccum = 0;
     let lastPhase = gameWorld.phase;
+    let wasBlocked = false;
 
     const frame = (now: number) => {
       const rawDt = Math.min((now - lastTime) / 1000, 0.05);
@@ -191,11 +234,16 @@ export function App() {
         }
       }
 
+      const isBlocked = blocked();
+      if (isBlocked || wasBlocked) resetInput();
+      wasBlocked = isBlocked;
       gameWorld.tick(rawDt, inputRef.current);
       viewport.render(gameWorld, rawDt);
 
       // Update dynamic adaptive BGM tension state
-      const hasBoss = gameWorld.enemies.some((e) => e.defId === 'tyrant_zero' || e.defId === 'ghost_bride' || e.defId === 'rival_wolf_k');
+      const hasBoss = gameWorld.enemies.some(
+        (e) => e.defId === 'tyrant_zero' || e.defId === 'ghost_bride' || e.defId === 'rival_wolf_k'
+      );
       const lowHpTension =
         gameWorld.player && gameWorld.player.hp / gameWorld.player.maxHp < 0.35 ? 0.45 : 0;
       const extractionTension = gameWorld.quest?.extractionActive ? 0.75 : 0;
@@ -230,12 +278,16 @@ export function App() {
       window.removeEventListener('contextmenu', onContextMenu);
       window.removeEventListener('wheel', onWheel);
       window.removeEventListener('blur', onBlur);
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('beforeunload', onBeforeUnload);
       viewport.dispose();
     };
   }, [closeNoteModal, syncSnapshot, toggleMute, toggleWatch]);
 
   return (
-    <div className={`relative w-full h-full overflow-hidden bg-[#04070d] ${isInActiveCombat ? 'cursor-none' : ''}`}>
+    <div
+      className={`relative w-full h-full overflow-hidden bg-[#04070d] ${isInActiveCombat ? 'cursor-none' : ''}`}
+    >
       {/* Three.js 3D WebGL Canvas */}
       <div ref={containerRef} className="fixed inset-0 z-0" />
 
@@ -246,6 +298,7 @@ export function App() {
         <>
           <DungeonHUD />
           <GodWatchOverlay />
+          <ExpeditionOverlay />
         </>
       )}
       {phase === 'result' && <RunResultScreen />}

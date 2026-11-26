@@ -21,7 +21,8 @@ export interface QuestCallbacks {
 export function findNearbyInteractable(
   player: PlayerState,
   interactables: readonly InteractableEntity[],
-  quest: QuestRuntimeState
+  quest: QuestRuntimeState,
+  nav?: GridNav
 ): {
   entity: InteractableEntity;
   locked: boolean;
@@ -40,6 +41,7 @@ export function findNearbyInteractable(
       continue;
     }
     const d = dist(player.x, player.z, item.x, item.z);
+    if (nav && item.kind !== 'door' && !nav.hasLineOfSight(player.x, player.z, item.x, item.z)) continue;
     if (d <= bestDist) {
       bestDist = d;
       best = item;
@@ -100,7 +102,7 @@ export function performInteract(
   events: EventBus,
   callbacks: QuestCallbacks
 ): boolean {
-  const nearby = findNearbyInteractable(player, interactables, quest);
+  const nearby = findNearbyInteractable(player, interactables, quest, nav);
   if (!nearby) return false;
 
   const item = nearby.entity;

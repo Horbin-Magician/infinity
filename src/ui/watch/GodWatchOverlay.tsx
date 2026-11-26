@@ -10,12 +10,12 @@ import {
 } from 'lucide-react';
 import { BLOODLINE_MAP, getDungeon, RULE_MAP, WEAPON_MAP } from '@/data/index';
 import { CornerBrackets, KeyCap, RANK_STYLE } from '../components/GamePrimitives';
-import { useGameStore } from '../store';
+import { gameWorld, useGameStore } from '../store';
 
 export function GodWatchOverlay() {
   const snapshot = useGameStore((s) => s.snapshot);
   const toggleWatch = useGameStore((s) => s.toggleWatch);
-  const abortRun = useGameStore((s) => s.abortRun);
+  const syncSnapshot = useGameStore((s) => s.syncSnapshot);
 
   if (!snapshot.watchOpen || !snapshot.dungeonId || !snapshot.quest || !snapshot.player) {
     return null;
@@ -243,10 +243,10 @@ export function GodWatchOverlay() {
                 <span>紧急脱离将按阵亡扣费结算</span>
               </div>
               <button
-                onClick={abortRun}
+                onClick={() => { gameWorld.togglePause(true); syncSnapshot(); }}
                 className="clip-chamfer-sm shrink-0 px-3.5 py-1.5 bg-rose-950 hover:bg-rose-700 border border-rose-400/70 text-rose-100 text-xs font-bold cursor-pointer transition"
               >
-                强制拉回
+                打开暂停菜单
               </button>
             </div>
           </div>

@@ -324,6 +324,11 @@ export const SaveDataV1Schema = z.object({
   updatedAt: z.string(),
   reincarnatorName: z.string().min(1),
   runCount: z.number().int().min(0),
+  expeditionRecord: z
+    .object({
+      extractions: z.number().int().min(0).default(0),
+    })
+    .default({ extractions: 0 }),
   points: z.number().int(),
   debtStrikes: z.number().int().min(0),
   sideQuests: SideQuestCurrencySchema,
@@ -331,9 +336,7 @@ export const SaveDataV1Schema = z.object({
   unlockedBloodlineIds: z.array(z.string()).min(1),
   equippedWeaponIds: z.tuple([z.string(), z.string().nullable()]),
   ownedWeaponIds: z.array(z.string()).min(1),
-  equippedChipIds: z
-    .tuple([z.string().nullable(), z.string().nullable()])
-    .default([null, null]),
+  equippedChipIds: z.tuple([z.string().nullable(), z.string().nullable()]).default([null, null]),
   ownedChipIds: z.array(z.string()).default([]),
   advisorHired: z.boolean().default(false),
   geneLockTier: z.union([z.literal(1), z.literal(2)]).default(1),

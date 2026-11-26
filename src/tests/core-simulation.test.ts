@@ -139,6 +139,8 @@ describe('Headless GameWorld Simulation', () => {
       inp.interactPressed = true;
       world.tick(0.02, inp);
       world.closeNoteModal();
+      const choice = world.expedition?.augmentChoices[0];
+      if (choice) world.chooseAugment(choice);
     };
 
     // Complete Side Quest A: Security Terminal -> T-01 Sample
@@ -247,6 +249,8 @@ describe('Headless GameWorld Simulation', () => {
       inp.interactPressed = true;
       world.tick(0.02, inp);
       world.closeNoteModal();
+      const choice = world.expedition?.augmentChoices[0];
+      if (choice) world.chooseAugment(choice);
     };
 
     interactAt('letter_1');

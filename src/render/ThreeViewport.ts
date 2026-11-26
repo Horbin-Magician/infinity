@@ -23,7 +23,7 @@ export class ThreeViewport {
   private readonly aimHitVec = new THREE.Vector3();
 
   private hubDiorama: THREE.Group;
-  private builtDungeonId: string | null = null;
+  private builtDungeon: DungeonDef | null = null;
   private dungeonRoot: THREE.Group | null = null;
   private dungeonTextures: THREE.Texture[] = [];
   private fogPass: FogOfWarPass | null = null;
@@ -118,7 +118,7 @@ export class ThreeViewport {
     this.elapsed += dt;
 
     if (world.phase === 'dungeon' && world.dungeon && world.nav && world.player) {
-      if (this.builtDungeonId !== world.dungeon.id || !this.dungeonRoot) {
+      if (this.builtDungeon !== world.dungeon || !this.dungeonRoot) {
         this.buildDungeonScene(world.dungeon, world);
       }
       this.syncDungeonScene(world, dt);
@@ -148,7 +148,7 @@ export class ThreeViewport {
 
   private buildDungeonScene(def: DungeonDef, world: GameWorld): void {
     this.clearDungeonScene();
-    this.builtDungeonId = def.id;
+    this.builtDungeon = def;
 
     this.dungeonScene.background = new THREE.Color(def.theme.fogColor);
     this.dungeonScene.fog = new THREE.FogExp2(def.theme.fogColor, 0.02);
@@ -660,7 +660,7 @@ export class ThreeViewport {
     this.playerCloseLight = null;
     this.ambientLight = null;
     this.hemiLight = null;
-    this.builtDungeonId = null;
+    this.builtDungeon = null;
   }
 
   private handleResize(): void {

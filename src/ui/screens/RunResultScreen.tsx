@@ -50,7 +50,7 @@ export function RunResultScreen() {
       <div className="pointer-events-none fixed inset-0 bg-crt-lines opacity-30" />
 
       <div
-        className={`relative w-full max-w-3xl clip-chamfer-lg p-6 md:p-8 backdrop-blur-xl ${
+        className={`relative w-full max-w-3xl max-h-[95vh] overflow-y-auto clip-chamfer-lg p-6 md:p-8 backdrop-blur-xl ${
           isVictory ? 'hud-panel bg-tac-grid' : 'hud-panel-danger bg-tac-grid'
         }`}
       >
@@ -81,7 +81,8 @@ export function RunResultScreen() {
                       : '生命体征归零 · 主神复活'}
                 </h2>
                 <div className="text-xs font-mono-tech text-slate-400 mt-0.5">
-                  目标位面：<span className="text-slate-100 font-bold">《{r.dungeonName}》</span>
+                  目标位面：
+                  <span className="text-slate-100 font-bold">《{r.dungeonName}》</span>
                 </div>
               </div>
             </div>
@@ -100,6 +101,10 @@ export function RunResultScreen() {
           </div>
         </div>
 
+        <div className="expedition-result-strip">
+          <span>{r.anomalyName}</span>
+          <span>位面编号 {r.seed.toString(16).toUpperCase()}</span>
+        </div>
         {/* Two-column Mission Summary + Reward Ledger */}
         <div className="grid grid-cols-1 md:grid-cols-12 gap-5 my-6">
           {/* Left: Combat Telemetry */}

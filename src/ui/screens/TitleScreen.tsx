@@ -24,7 +24,7 @@ export function TitleScreen() {
       <header className="relative z-10 w-full flex items-center justify-between text-[11px] font-mono-tech tracking-[0.22em] text-sky-300/75 uppercase">
         <div className="flex items-center gap-3">
           <span className="inline-block w-2 h-2 bg-sky-400 shadow-[0_0_10px_#38bdf8] animate-pulse" />
-          <span>MAIN GOD TERMINAL // BUILD 0.1.0</span>
+          <span>MAIN GOD TERMINAL // BUILD 0.2.0</span>
         </div>
         <div className="hidden sm:flex items-center gap-2 text-emerald-300/80">
           <Radio className="w-3.5 h-3.5 animate-pulse" />

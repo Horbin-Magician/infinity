@@ -100,7 +100,7 @@ export function DungeonHUD() {
       }),
       gameWorld.events.on('reload', (e) => {
         if (e.state === 'perfect') {
-          pushCallout('⚡ 完美换弹 · 瞬间装填 +20% 伤害', 'gold');
+          pushCallout('⚡ 完美换弹 · 瞬间装填', 'gold');
         }
       }),
       gameWorld.events.on('enemy_death', (e) => {
@@ -306,7 +306,7 @@ export function DungeonHUD() {
         </div>
 
         {/* TOP-CENTER: BOSS BAR, RED CANDLE ALERT, EXTRACTION, ROOM BANNER, TOASTS */}
-        <div className="flex-1 max-w-xl flex flex-col items-center gap-2">
+        <div className="dungeon-center-feed flex-1 max-w-xl flex flex-col items-center gap-2">
           {/* Red Candle Horror Alert */}
           {redCandle.phase !== 'calm' && (
             <div

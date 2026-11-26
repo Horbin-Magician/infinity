@@ -58,6 +58,8 @@ describe('Economy & Dual Currency System', () => {
   it('buys weapons, swaps slots, stocks consumables, and repairs traumas', () => {
     let save = createDefaultSave();
     save.points = 2000;
+    // Buying auto-equips into an empty secondary slot.
+    save.equippedWeaponIds[1] = null;
     save.activeTraumas = ['fracture', 'bio_infection'];
 
     const wRes = buyWeapon(save, 'shotgun_pump');
