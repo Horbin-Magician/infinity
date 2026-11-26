@@ -44,69 +44,74 @@ export const useGameStore = create<GameUIStore>((set) => ({
     }),
 
   enterHub: (fresh = false) => {
-    audioManager.unlock();
+    audioManager.playUiSound('confirm');
     gameWorld.enterHub(fresh);
     set({ snapshot: gameWorld.getSnapshot() });
   },
 
   returnToHub: () => {
+    audioManager.playUiSound('confirm');
     gameWorld.returnToHub();
     set({ snapshot: gameWorld.getSnapshot() });
   },
 
   startDungeon: (dungeonId: string) => {
-    audioManager.unlock();
+    audioManager.playUiSound('confirm');
     gameWorld.startDungeon(dungeonId);
     set({ snapshot: gameWorld.getSnapshot() });
   },
 
   toggleWatch: (force) => {
+    audioManager.playUiSound('watch');
     gameWorld.toggleWatch(force);
     set({ snapshot: gameWorld.getSnapshot() });
   },
 
   closeNoteModal: () => {
+    audioManager.playUiSound('click');
     gameWorld.closeNoteModal();
     set({ snapshot: gameWorld.getSnapshot() });
   },
 
   buyBloodline: (id) => {
-    audioManager.unlock();
-    gameWorld.commandBuyBloodline(id);
+    const ok = gameWorld.commandBuyBloodline(id);
+    audioManager.playUiSound(ok ? 'buy' : 'error');
     set({ snapshot: gameWorld.getSnapshot() });
   },
 
   equipBloodline: (id) => {
+    audioManager.playUiSound('equip');
     gameWorld.commandEquipBloodline(id);
     set({ snapshot: gameWorld.getSnapshot() });
   },
 
   buyWeapon: (id) => {
-    audioManager.unlock();
-    gameWorld.commandBuyWeapon(id);
+    const ok = gameWorld.commandBuyWeapon(id);
+    audioManager.playUiSound(ok ? 'buy' : 'error');
     set({ snapshot: gameWorld.getSnapshot() });
   },
 
   equipWeapon: (id, slot) => {
+    audioManager.playUiSound('equip');
     gameWorld.commandEquipWeapon(id, slot);
     set({ snapshot: gameWorld.getSnapshot() });
   },
 
   buyConsumable: (id) => {
-    audioManager.unlock();
-    gameWorld.commandBuyConsumable(id);
+    const ok = gameWorld.commandBuyConsumable(id);
+    audioManager.playUiSound(ok ? 'buy' : 'error');
     set({ snapshot: gameWorld.getSnapshot() });
   },
 
   repairTrauma: (id) => {
-    audioManager.unlock();
-    gameWorld.commandRepairTrauma(id);
+    const ok = gameWorld.commandRepairTrauma(id);
+    audioManager.playUiSound(ok ? 'buy' : 'error');
     set({ snapshot: gameWorld.getSnapshot() });
   },
 
   repairAllTraumas: () => {
-    audioManager.unlock();
-    gameWorld.commandRepairAllTraumas();
+    const ok = gameWorld.commandRepairAllTraumas();
+    audioManager.playUiSound(ok ? 'buy' : 'error');
     set({ snapshot: gameWorld.getSnapshot() });
   },
 

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createEmptyInput, type InputState } from '@/core/InputState';
 import { ThreeViewport } from '@/render/ThreeViewport';
 import { DungeonHUD } from '@/ui/hud/DungeonHUD';
+import { TacticalCrosshair } from '@/ui/hud/TacticalCrosshair';
 import { GodSpaceHub } from '@/ui/hub/GodSpaceHub';
 import { RunResultScreen } from '@/ui/screens/RunResultScreen';
 import { TitleScreen } from '@/ui/screens/TitleScreen';
@@ -219,21 +220,8 @@ export function App() {
       )}
       {phase === 'result' && <RunResultScreen />}
 
-      {/* Custom Tactical Crosshair during Dungeon Combat */}
-      {isInActiveCombat && cursorPos && (
-        <div
-          className="fixed z-50 pointer-events-none -translate-x-1/2 -translate-y-1/2"
-          style={{ left: cursorPos.x, top: cursorPos.y }}
-        >
-          <div className="relative w-7 h-7 flex items-center justify-center">
-            <div className="w-1 h-1 rounded-full bg-sky-300 shadow-[0_0_8px_#38bdf8]" />
-            <div className="absolute top-0 left-1/2 -translate-x-1/2 w-0.5 h-2 bg-sky-300/85" />
-            <div className="absolute bottom-0 left-1/2 -translate-x-1/2 w-0.5 h-2 bg-sky-300/85" />
-            <div className="absolute left-0 top-1/2 -translate-y-1/2 h-0.5 w-2 bg-sky-300/85" />
-            <div className="absolute right-0 top-1/2 -translate-y-1/2 h-0.5 w-2 bg-sky-300/85" />
-          </div>
-        </div>
-      )}
+      {/* Dynamic Reactive Tactical Crosshair during Dungeon Combat */}
+      {isInActiveCombat && <TacticalCrosshair cursorPos={cursorPos} />}
     </div>
   );
 }

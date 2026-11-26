@@ -27,6 +27,28 @@ export class AudioManager {
     return this.muted;
   }
 
+  playUiSound(kind: 'hover' | 'click' | 'confirm' | 'buy' | 'equip' | 'error' | 'watch'): void {
+    this.unlock();
+    if (kind === 'hover') {
+      this.playTone(920, 1080, 0.025, 'sine', 0.03);
+    } else if (kind === 'click') {
+      this.playTone(540, 760, 0.045, 'triangle', 0.07);
+    } else if (kind === 'confirm') {
+      this.playTone(440, 660, 0.08, 'triangle', 0.09);
+      this.playTone(660, 990, 0.11, 'sine', 0.07);
+    } else if (kind === 'buy') {
+      this.playTone(523.25, 783.99, 0.09, 'triangle', 0.11);
+      this.playTone(783.99, 1046.5, 0.14, 'sine', 0.09);
+    } else if (kind === 'equip') {
+      this.playNoiseBurst(0.05, 900, 0.09);
+      this.playTone(320, 480, 0.07, 'square', 0.06);
+    } else if (kind === 'error') {
+      this.playTone(190, 120, 0.12, 'sawtooth', 0.11);
+    } else if (kind === 'watch') {
+      this.playTone(680, 340, 0.14, 'sine', 0.09);
+    }
+  }
+
   bindEvents(events: EventBus): void {
     this.dispose();
     this.unsubscribers.push(
