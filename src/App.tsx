@@ -286,10 +286,10 @@ export function App() {
 
   return (
     <div
-      className={`relative w-full h-full overflow-hidden bg-[#04070d] ${isInActiveCombat ? 'cursor-none' : ''}`}
+      className={`relative w-full h-full overflow-hidden bg-[#04070d] ${phase === 'hub' ? 'game-shell--hub' : ''} ${isInActiveCombat ? 'cursor-none' : ''}`}
     >
       {/* Three.js 3D WebGL Canvas */}
-      <div ref={containerRef} className="fixed inset-0 z-0" />
+      <div ref={containerRef} className={phase === 'hub' ? 'hub-viewport' : 'fixed inset-0 z-0'} />
 
       {/* UI Overlays by Phase */}
       {phase === 'title' && <TitleScreen />}

@@ -142,7 +142,10 @@ export class ThreeViewport {
 
     // Gentle orbital camera framing the Main God Sphere and standing hero
     const camAngle = Math.sin(this.elapsed * 0.16) * 0.3;
-    this.camera.position.set(Math.sin(camAngle) * 13.5, 6.2, Math.cos(camAngle) * 13.5);
+    // Keep both the orbital rings and the hero inside the dedicated hub scene,
+    // including narrow desktop columns. Other phases retain the cinematic framing.
+    const distance = world.phase === 'hub' ? Math.max(15.5, 12 / this.camera.aspect) : 13.5;
+    this.camera.position.set(Math.sin(camAngle) * distance, 6.2, Math.cos(camAngle) * distance);
     this.camera.lookAt(0, 3.5, 0);
   }
 

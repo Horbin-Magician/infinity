@@ -7,15 +7,19 @@ import '@/index.css';
 
 if (import.meta.env.MODE !== 'review')
   throw new Error('Run npm run dev:review to open UI fixtures.');
-gameWorld.startDungeon('abyss_hive');
-const run = gameWorld.expedition!;
 const scenario = new URLSearchParams(location.search).get('state') ?? 'augment';
-if (scenario === 'augment') {
-  run.augmentChoices = ['power', 'vital', 'mind'];
-} else if (scenario === 'result') {
-  gameWorld.finishRun('extracted');
+if (scenario === 'hub') {
+  gameWorld.enterHub();
 } else {
-  gameWorld.togglePause(true);
+  gameWorld.startDungeon('abyss_hive');
+  const run = gameWorld.expedition!;
+  if (scenario === 'augment') {
+    run.augmentChoices = ['power', 'vital', 'mind'];
+  } else if (scenario === 'result') {
+    gameWorld.finishRun('extracted');
+  } else {
+    gameWorld.togglePause(true);
+  }
 }
 useGameStore.getState().syncSnapshot();
 createRoot(document.getElementById('root')!).render(<App />);
