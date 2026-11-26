@@ -6,6 +6,8 @@ import { createProceduralEnvMap } from '@/render/models/materials';
 import { createWeaponMount } from '@/render/models/weapons';
 import { InteractableKindSchema } from '@/data/schemas';
 import { buildArchitecture } from '@/render/models/architecture';
+import { GameWorld } from '@/core/GameWorld';
+import { ActorDeath } from '@/render/models/ActorDeath';
 import { GridNav } from '@/core/nav/GridNav';
 if (import.meta.env.MODE !== 'review') throw new Error('Use npm run dev:review');
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -42,6 +44,7 @@ const controls = new OrbitControls(camera, renderer.domElement);
 controls.target.set(0, 0.5, 0);
 controls.update();
 const registry = new MeshRegistry();
+await registry.preloadManifest();
 const set = new URLSearchParams(location.search).get('set') ?? 'characters';
 const items: Array<[string, THREE.Object3D]> = [];
 if (set === 'characters') {
@@ -86,10 +89,25 @@ if (focus !== null) {
 }
 
 if (items.length === 1) {
-  camera.position.set(3.5, 3.1, 4.7);
-  controls.target.set(0, 1.0, 0);
+  const boss = items[0]?.[1].userData.importedActor?.visualKey === 'enemy_tyrant';
+  camera.position.set(boss ? 4.2 : 3.5, boss ? 3.8 : 3.1, boss ? 5.7 : 4.7);
+  controls.target.set(0, boss ? 1.25 : 1.0, 0);
   controls.update();
 }
+const toolbar = document.createElement('div');
+toolbar.style.cssText = 'position:absolute;right:24px;top:24px;z-index:2;display:flex;gap:10px;align-items:center';
+const animationSelect = document.createElement('select');
+for (const clip of ['Idle_Gun','Idle','Walk_Gun','Run_Gun','Walk','Run_Arms','Slash','Punch','HitReact','Death']) {
+  const option = document.createElement('option'); option.value = option.textContent = clip; animationSelect.add(option);
+}
+toolbar.append(animationSelect);
+const toggle = document.createElement('button'); toggle.textContent = '暂停动作'; toolbar.append(toggle);
+let frozen = false;
+toggle.onclick = () => { frozen = !frozen; toggle.textContent = frozen ? '播放动作' : '暂停动作'; };
+document.body.append(toolbar);
+const stats = document.createElement('pre');
+stats.style.cssText = 'position:absolute;left:24px;bottom:20px;color:#abc1c8;font:12px monospace;pointer-events:none';
+document.body.append(stats);
 const labels: Array<{ el: HTMLElement; position: THREE.Vector3 }> = [];
 items.forEach(([name, model], i) => {
   const cols = items.length === 1 ? 1 : set === 'weapons' || set === 'architecture' ? 3 : 4;
@@ -130,9 +148,50 @@ window.addEventListener('resize', () => {
   camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
 });
+const previewWorld = new GameWorld({ storage: null, seed: 42 });
+previewWorld.startDungeon('abyss_hive');
+const previewEnemy = { ...previewWorld.enemies[0]! };
+const deathPreviews = new Map<THREE.Object3D, ActorDeath>();
+const restorePose: Array<() => void> = [];
+animationSelect.onchange = () => {
+  restorePose.splice(0).forEach((restore) => restore());
+  deathPreviews.clear();
+  if (animationSelect.value !== 'Death') return;
+  for (const [, model] of items) {
+    if (!model.userData.enemyAnim) continue;
+    model.traverse((o) => {
+      const position = o.position.clone(), rotation = o.rotation.clone(), scale = o.scale.clone();
+      restorePose.push(() => { o.position.copy(position); o.rotation.copy(rotation); o.scale.copy(scale); });
+      if (o instanceof THREE.Mesh) for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
+        const opacity=m.opacity, transparent=m.transparent, castShadow=o.castShadow;
+        restorePose.push(() => { m.opacity=opacity; m.transparent=transparent; m.needsUpdate=true; o.castShadow=castShadow; });
+      }
+    });
+    deathPreviews.set(model, new ActorDeath(model as THREE.Group));
+  }
+};
+let previewElapsed=0;
+const clock = new THREE.Clock();
 renderer.setAnimationLoop(() => {
+  const dt = Math.min(clock.getDelta(), 0.05);
+  const step = frozen ? 0 : dt;
+  previewElapsed += step;
+  previewEnemy.vx = /Walk|Run/.test(animationSelect.value) ? (/Run/.test(animationSelect.value) ? 3 : 1.4) : 0;
+  previewEnemy.state = /Slash|Punch/.test(animationSelect.value) ? 'windup' : animationSelect.value === 'HitReact' ? 'stunned' : 'idle';
+  previewEnemy.stunTimer = previewEnemy.state === 'stunned' ? .2 : 0;
+  for (const [, model] of items) {
+    const death=deathPreviews.get(model);
+    if (death) { death.update(step); continue; }
+    if (model.userData.enemyAnim) registry.animateEnemy(model as THREE.Group,previewEnemy,previewElapsed,step);
+    const actor = model.userData.importedActor;
+    if (actor) { actor.play(animationSelect.value, 0.15, animationSelect.value === 'Death'); actor.updateDeath(frozen ? 0 : dt); }
+  }
   controls.update();
   renderer.render(scene, camera);
+  stats.textContent = `${renderer.info.render.triangles.toLocaleString()} triangles · ${renderer.info.render.calls} draw calls\n` + items.map(([name, m]) => {
+    const a = m.userData.importedActor;
+    return `${name}: ${a ? `${a.actions.size} clips / ${a.materials.length} materials / ${a.root.userData.animation}` : '程序模型'}`;
+  }).join('\n') + (registry.errors.length ? `\n${registry.errors.join('\n')}` : '');
   for (const { el, position } of labels) {
     const p = position.clone().project(camera);
     el.style.left = `${((p.x + 1) * innerWidth) / 2}px`;

@@ -285,60 +285,19 @@ export function createDungeonTextures(
     }
     drawNoise(wCtx, 256, 256, 0.04);
   } else {
-    // Abyss Hive: Sci-Fi industrial steel deck plates with diamond tread & warning accents
-    fCtx.fillStyle = floorPrimary;
-    fCtx.fillRect(0, 0, 256, 256);
-    fbCtx.fillStyle = '#707070';
-    fbCtx.fillRect(0, 0, 256, 256);
-
-    // Quadrant recessed tech panels
-    for (let qy = 0; qy < 2; qy++) {
-      for (let qx = 0; qx < 2; qx++) {
-        const x = qx * 128;
-        const y = qy * 128;
-        fCtx.fillStyle = floorAccent;
-        fCtx.globalAlpha = 0.5;
-        fCtx.fillRect(x + 8, y + 8, 112, 112);
-        fCtx.globalAlpha = 1;
-
-        fCtx.strokeStyle = '#090e14';
-        fCtx.lineWidth = 4;
-        fCtx.strokeRect(x + 2, y + 2, 124, 124);
-        fCtx.strokeStyle = 'rgba(56,189,248,0.16)';
-        fCtx.lineWidth = 1.5;
-        fCtx.strokeRect(x + 12, y + 12, 104, 104);
-
-        fbCtx.strokeStyle = '#202020';
-        fbCtx.lineWidth = 4;
-        fbCtx.strokeRect(x + 2, y + 2, 124, 124);
-
-        // Micro grating vents in center
-        fCtx.fillStyle = 'rgba(8,14,22,0.55)';
-        fbCtx.fillStyle = '#383838';
-        for (let g = 0; g < 5; g++) {
-          fCtx.fillRect(x + 28, y + 32 + g * 14, 72, 6);
-          fbCtx.fillRect(x + 28, y + 32 + g * 14, 72, 6);
-        }
-
-        // Corner bolts
-        fCtx.fillStyle = '#475569';
-        fbCtx.fillStyle = '#dadada';
-        for (const [bx, by] of [
-          [x + 18, y + 18],
-          [x + 110, y + 18],
-          [x + 18, y + 110],
-          [x + 110, y + 110],
-        ]) {
-          fCtx.beginPath();
-          fCtx.arc(bx!, by!, 3, 0, Math.PI * 2);
-          fCtx.fill();
-          fbCtx.beginPath();
-          fbCtx.arc(bx!, by!, 3, 0, Math.PI * 2);
-          fbCtx.fill();
-        }
-      }
+    // Matte service slabs: sparse seams let room markings carry the visual hierarchy.
+    fCtx.fillStyle = '#343d3d'; fCtx.fillRect(0, 0, 256, 256);
+    fbCtx.fillStyle = '#808080'; fbCtx.fillRect(0, 0, 256, 256);
+    for (let qy=0;qy<2;qy++) for(let qx=0;qx<2;qx++) {
+      const x=qx*128,y=qy*128;
+      fCtx.fillStyle=(qx+qy)%2===0?'#374142':'#303a3b';fCtx.fillRect(x+2,y+2,124,124);
+      fCtx.strokeStyle='#1d2729';fCtx.lineWidth=2;fCtx.strokeRect(x+1,y+1,126,126);
+      fbCtx.strokeStyle='#555555';fbCtx.lineWidth=2;fbCtx.strokeRect(x+1,y+1,126,126);
+      fCtx.fillStyle='#626b68';
+      for(const [dx,dy] of [[8,8],[120,120]]){fCtx.beginPath();fCtx.arc(x+dx!,y+dy!,1.3,0,Math.PI*2);fCtx.fill();}
     }
-    drawNoise(fCtx, 256, 256, 0.035);
+    drawNoise(fCtx,256,256,0.045);
+    drawNoise(fbCtx,256,256,0.025);
 
     // Sci-Fi armored laboratory bulkhead wall with horizontal conduit & subtle cyan strip
     wCtx.fillStyle = wallColor;
@@ -440,14 +399,14 @@ export function createDungeonTextures(
       ? '#160d0f'
       : dungeonId === 'zero_express'
         ? '#1a130e'
-        : '#0d1520';
+        : '#29373c';
   cCtx.fillRect(0, 0, 128, 128);
   cCtx.strokeStyle =
     dungeonId === 'huaiyin_manor'
       ? '#5c2b29'
       : dungeonId === 'zero_express'
         ? '#784820'
-        : '#334e68';
+        : '#657278';
   cCtx.lineWidth = 6;
   cCtx.strokeRect(3, 3, 122, 122);
   cCtx.strokeStyle =
@@ -562,10 +521,16 @@ export function disposeModel(root: THREE.Object3D): void {
   const geometries = new Set<THREE.BufferGeometry>();
   const materials = new Set<THREE.Material>();
   const textures = new Set<THREE.Texture>();
+  const shadows = new Set<THREE.LightShadow>();
   const visit = (obj: THREE.Object3D) => {
-    if (obj.name.startsWith('glb_')) return;
+    if (obj.name.startsWith('glb_') && !obj.parent?.userData.importedActor) return;
+    if (typeof obj.userData.releaseModel === 'function') {
+      obj.userData.releaseModel();
+      delete obj.userData.releaseModel;
+    }
+    if (obj instanceof THREE.SpotLight || obj instanceof THREE.DirectionalLight || obj instanceof THREE.PointLight) shadows.add(obj.shadow);
     const renderable = obj as THREE.Mesh;
-    if (renderable.geometry) geometries.add(renderable.geometry);
+    if (renderable.geometry && !renderable.geometry.userData.shared) geometries.add(renderable.geometry);
     if (renderable.material) {
       for (const mat of Array.isArray(renderable.material)
         ? renderable.material
@@ -581,4 +546,5 @@ export function disposeModel(root: THREE.Object3D): void {
   geometries.forEach((g) => g.dispose());
   materials.forEach((m) => m.dispose());
   textures.forEach((t) => t.dispose());
+  shadows.forEach((shadow) => shadow.dispose());
 }

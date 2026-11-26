@@ -7,6 +7,27 @@ export function bevelBox(w: number, h: number, d: number): THREE.BufferGeometry 
   return new RoundedBoxGeometry(w, h, d, 1, Math.min(w, h, d) * 0.14);
 }
 
+/** Authored cross-sections: [height, depth radius, width radius, forward offset]. */
+export function contourHull(rings: Array<[number, number, number, number]>, segments = 16): THREE.BufferGeometry {
+  const vertices: number[] = [], uvs: number[] = [], indices: number[] = [];
+  rings.forEach(([y, rx, rz, cx], j) => {
+    for (let i = 0; i <= segments; i++) {
+      const a = i / segments * Math.PI * 2;
+      vertices.push(cx + Math.cos(a) * rx, y, Math.sin(a) * rz);
+      uvs.push(i / segments, j / (rings.length - 1));
+      if (j && i) {
+        const b = j * (segments + 1) + i, a0 = b - segments - 1;
+        indices.push(a0 - 1, b - 1, b, a0 - 1, b, a0);
+      }
+    }
+  });
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices); geo.computeVertexNormals();
+  return geo;
+}
+
 /** Tailored cloth in XY: tapered shoulders, folds, swept depth, irregular hem. */
 export function cloth(w: number, h: number, folds = 5, sweep = 0.12): THREE.BufferGeometry {
   const geo = new THREE.PlaneGeometry(w, h, 20, 12);

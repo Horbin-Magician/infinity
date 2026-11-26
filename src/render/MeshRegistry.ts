@@ -15,11 +15,15 @@ import {
   attachPlayerGameplayAttachments,
   buildProceduralPlayerParts,
 } from './models/player';
+import { addContactShadow, addPlayerEffects, updatePlayerEffects } from './models/characterEffects';
+import { ImportedActor, type ActorTemplate } from './models/ImportedActor';
+import { disposeModel } from './models/materials';
 import { setActiveWeaponModel } from './models/weapons';
 
 interface ModelManifestEntry {
   url: string;
   scale?: number;
+  height?: number;
   rotationY?: number;
   enabled?: boolean;
 }
@@ -36,86 +40,101 @@ interface ModelManifest {
  */
 export class MeshRegistry {
   private readonly loader = new GLTFLoader();
-  private manifestPromise: Promise<ModelManifest | null> | null = null;
-  private loadedTemplates = new Map<string, THREE.Object3D>();
-  private loadingKeys = new Set<string>();
+  private manifestPromise: Promise<void> | null = null;
+  private loadedTemplates = new Map<string, ActorTemplate>();
+  private pending = new Map<THREE.Group, string>();
+  readonly errors: string[] = [];
+  private disposed = false;
 
-  preloadManifest(): void {
-    if (typeof window === 'undefined' || this.manifestPromise) return;
+  preloadManifest(): Promise<void> {
+    if (this.disposed) return Promise.resolve();
+    if (this.manifestPromise) return this.manifestPromise;
+    if (typeof window === 'undefined') return Promise.resolve();
     this.manifestPromise = fetch('/assets/models/manifest.json')
-      .then((res) => (res.ok ? (res.json() as Promise<ModelManifest>) : null))
-      .then((manifest) => {
-        if (!manifest?.models) return null;
-        for (const [key, entry] of Object.entries(manifest.models)) {
-          if (entry.enabled && entry.url) {
-            this.loadGlbTemplate(key, entry);
+      .then(async (res) => {
+        if (!res.ok) throw new Error(`Model manifest: ${res.status}`);
+        const manifest = await res.json() as ModelManifest;
+        if (this.disposed) return;
+        await Promise.all(Object.entries(manifest.models).filter(([, e]) => e.enabled).map(async ([key, entry]) => {
+          try {
+            const gltf = await this.loader.loadAsync(entry.url);
+            this.loadedTemplates.set(key, { scene: gltf.scene, animations: gltf.animations, ...entry });
+            if (this.disposed) { this.dispose(); return; }
+            for (const [group, waitingKey] of this.pending) {
+              if (waitingKey === key) this.replaceVisual(group, key);
+            }
+          } catch (error) {
+            this.errors.push(`${key}: ${String(error)}`);
+            console.warn(`Model ${key} unavailable; retaining fallback`, error);
           }
-        }
-        return manifest;
+        }));
       })
-      .catch(() => null);
+      .catch((error) => { this.errors.push(String(error)); });
+    return this.manifestPromise;
   }
 
-  private loadGlbTemplate(visualKey: string, entry: ModelManifestEntry): void {
-    if (this.loadedTemplates.has(visualKey) || this.loadingKeys.has(visualKey)) return;
-    this.loadingKeys.add(visualKey);
-    this.loader.load(
-      entry.url,
-      (gltf) => {
-        const scene = gltf.scene;
-        const s = entry.scale ?? 1.0;
-        scene.scale.setScalar(s);
-        scene.rotation.y = entry.rotationY ?? 0;
-        scene.traverse((child) => {
-          if ((child as THREE.Mesh).isMesh) {
-            child.castShadow = true;
-            child.receiveShadow = true;
-          }
-        });
-        this.loadedTemplates.set(visualKey, scene);
-        this.loadingKeys.delete(visualKey);
-      },
-      undefined,
-      () => {
-        this.loadingKeys.delete(visualKey);
-      }
-    );
-  }
-
-  private tryAttachGlb(group: THREE.Group, visualKey: string): boolean {
-    const template = this.loadedTemplates.get(visualKey);
+  private replaceVisual(group: THREE.Group, key: string): boolean {
+    const template = this.loadedTemplates.get(key);
     if (!template) return false;
-    const clone = template.clone(true);
-    clone.name = `glb_${visualKey}`;
-    group.add(clone);
+    // Prepare fully before replacing a working fallback.
+    const actor = new ImportedActor(template, key);
+    const hp = group.getObjectByName('hp_bg');
+    if (hp) group.remove(hp);
+    // The registration cleanup is only called when the whole actor is released.
+    delete group.userData.releaseModel;
+    disposeModel(group);
+    group.clear();
+    delete group.userData.playerRig;
+    delete group.userData.enemyAnim;
+    group.userData.importedActor = actor;
+    group.userData.releaseModel = () => { this.pending.delete(group); actor.dispose(); };
+    group.add(actor.root);
+    addContactShadow(group, key === 'enemy_tyrant' ? 0.85 : 0.48);
+    if (hp) group.add(hp);
+    if (key === 'player') {
+      attachPlayerGameplayAttachments(group);
+      addPlayerEffects(group);
+      // Imported weapons are already attached to the animated hand bones.
+      const fallbackWeapon = group.children.find((child) => child.name === 'player_weapon');
+      if (fallbackWeapon) { fallbackWeapon.removeFromParent(); disposeModel(fallbackWeapon); }
+      actor.setWeapon(group.userData.weaponId ?? 'pistol_9mm');
+    }
+    this.pending.delete(group);
     return true;
+  }
+
+  private register(group: THREE.Group, key: string): void {
+    if (!this.replaceVisual(group, key)) {
+      this.pending.set(group, key);
+      group.userData.releaseModel = () => this.pending.delete(group);
+    }
   }
 
   createPlayerMesh(): THREE.Group {
     const group = new THREE.Group();
-    const hasGlb = this.tryAttachGlb(group, 'player');
-    if (!hasGlb) {
-      buildProceduralPlayerParts(group);
-    }
+    buildProceduralPlayerParts(group);
     attachPlayerGameplayAttachments(group);
+    this.register(group, 'player');
     return group;
   }
 
   syncPlayerWeaponVisual(playerGroup: THREE.Group, weaponId: string): void {
-    setActiveWeaponModel(playerGroup, weaponId);
+    playerGroup.userData.weaponId = weaponId;
+    const actor = playerGroup.userData.importedActor as ImportedActor | undefined;
+    if (actor) actor.setWeapon(weaponId);
+    else setActiveWeaponModel(playerGroup, weaponId);
   }
 
-  animatePlayer(playerGroup: THREE.Group, player: PlayerState | null, elapsed: number): void {
-    animatePlayerMesh(playerGroup, player, elapsed);
+  animatePlayer(playerGroup: THREE.Group, player: PlayerState | null, elapsed: number, dt = 1 / 60): void {
+    const actor = playerGroup.userData.importedActor as ImportedActor | undefined;
+    if (actor) { actor.updatePlayer(player, dt); updatePlayerEffects(playerGroup, player, elapsed); }
+    else animatePlayerMesh(playerGroup, player, elapsed);
   }
 
   createEnemyMesh(visualKey: string): THREE.Group {
     const group = new THREE.Group();
 
-    const hasGlb = this.tryAttachGlb(group, visualKey);
-    if (!hasGlb) {
-      buildProceduralEnemyMesh(group, visualKey);
-    }
+    buildProceduralEnemyMesh(group, visualKey);
 
     // Floating mini health bar background (shown only when damaged)
     const hpPivot = new THREE.Group();
@@ -139,12 +158,35 @@ export class MeshRegistry {
     hpFrame.add(hpFill);
 
     group.add(hpPivot);
+    this.register(group, visualKey);
 
     return group;
   }
 
-  animateEnemy(enemyGroup: THREE.Group, enemy: EnemyEntity, elapsed: number): void {
-    animateEnemyMesh(enemyGroup, enemy, elapsed);
+  animateEnemy(enemyGroup: THREE.Group, enemy: EnemyEntity, elapsed: number, dt = 1 / 60): void {
+    const actor = enemyGroup.userData.importedActor as ImportedActor | undefined;
+    if (actor) actor.updateEnemy(enemy, dt);
+    else animateEnemyMesh(enemyGroup, enemy, elapsed);
+  }
+
+  dispose(): void {
+    this.disposed = true;
+    this.pending.clear();
+    const geometries = new Set<THREE.BufferGeometry>();
+    const materials = new Set<THREE.Material>();
+    const textures = new Set<THREE.Texture>();
+    for (const template of this.loadedTemplates.values()) template.scene.traverse((obj) => {
+      if (!(obj instanceof THREE.Mesh)) return;
+      geometries.add(obj.geometry);
+      for (const material of Array.isArray(obj.material) ? obj.material : [obj.material]) {
+        materials.add(material);
+        for (const value of Object.values(material)) if (value instanceof THREE.Texture) textures.add(value);
+      }
+    });
+    geometries.forEach((g) => g.dispose());
+    materials.forEach((m) => m.dispose());
+    textures.forEach((t) => { t.dispose(); if (typeof t.image?.close === 'function') t.image.close(); });
+    this.loadedTemplates.clear();
   }
 
   createInteractableMesh(kind: InteractableKind, dungeonId?: string): THREE.Group {

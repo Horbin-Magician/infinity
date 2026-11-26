@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { finishObject } from './surfaceFinish';
 import { bevelBox } from './craft';
 import { enrichProp } from './propDetails';
 import type { InteractableKind } from '@/data/schemas';
@@ -737,6 +738,7 @@ export function buildInteractableMesh(kind: InteractableKind, dungeonId?: string
   }
 
   enrichProp(group, kind, dungeonId);
+  finishObject(group);
   return group;
 }
 

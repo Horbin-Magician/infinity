@@ -107,7 +107,7 @@ function wallKit(theme: string, width: number, variant: number): THREE.Group {
 }
 
 /** Instanced facade kits: extra craft costs a fixed number of draws, not one per wall. */
-export function buildArchitecture(nav: GridNav, theme: string): THREE.Group {
+export function buildArchitecture(nav: GridNav, theme: string, excludedFaces: ReadonlySet<string> = new Set()): THREE.Group {
   const root = new THREE.Group();
   root.name = 'dungeon_architecture';
   const transforms: THREE.Matrix4[][] = [[], []];
@@ -123,6 +123,7 @@ export function buildArchitecture(nav: GridNav, theme: string): THREE.Group {
       if (nav.getTile(gx, gz) !== 'wall') continue;
       const p = nav.gridToWorldCenter(gx, gz);
       for (const [dx, dz, angle] of directions) {
+        if (excludedFaces.has(`${gx},${gz},${dx},${dz}`)) continue;
         if (!nav.inBounds(gx + dx, gz + dz) || nav.getTile(gx + dx, gz + dz) === 'wall') continue;
         dummy.position.set(
           p.x + dx * (nav.tileSize / 2 + 0.012),
@@ -144,7 +145,8 @@ export function buildArchitecture(nav: GridNav, theme: string): THREE.Group {
       child.geometry.applyMatrix4(child.matrix);
       const inst = new THREE.InstancedMesh(child.geometry, child.material, matrices.length);
       matrices.forEach((m, i) => inst.setMatrixAt(i, m));
-      inst.castShadow = true;
+      // The enclosing wall already supplies the silhouette shadow.
+      inst.castShadow = false;
       inst.receiveShadow = true;
       root.add(inst);
     }

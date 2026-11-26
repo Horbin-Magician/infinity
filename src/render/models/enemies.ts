@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { bevelBox, cloth, skirt } from './craft';
+import { bevelBox, cloth, skirt, contourHull, tube } from './craft';
+import { finishObject } from './surfaceFinish';
 import { enrichEnemy } from './enemyDetails';
 import type { EnemyEntity } from '@/core/types';
 import { enableShadows } from './materials';
@@ -153,7 +154,7 @@ function buildShadowStalker(group: THREE.Group): void {
   });
 
   // Low predatory sinuous body
-  const thorax = new THREE.Mesh(new THREE.CapsuleGeometry(0.19, 0.42, 6, 10), fleshMat);
+  const thorax = new THREE.Mesh(contourHull([[-.42,0,0,0],[-.3,.12,.13,-.015],[-.12,.2,.2,0],[.12,.18,.16,.03],[.3,.1,.1,.015],[.36,0,0,0]]), fleshMat);
   thorax.rotation.z = Math.PI / 2;
   thorax.position.set(0.05, 0.38, 0);
   root.add(thorax);
@@ -182,7 +183,7 @@ function buildShadowStalker(group: THREE.Group): void {
   head.position.set(0.4, 0.42, 0);
   root.add(head);
 
-  const cranium = new THREE.Mesh(new THREE.ConeGeometry(0.17, 0.36, 8), chitinMat);
+  const cranium = new THREE.Mesh(contourHull([[-.18,0,0,0],[-.12,.14,.16,0],[.04,.12,.13,0],[.18,.045,.07,-.025],[.2,0,0,-.025]],12), chitinMat);
   cranium.rotation.z = -Math.PI / 2;
   cranium.scale.set(0.75, 1, 1.05);
   head.add(cranium);
@@ -211,15 +212,10 @@ function buildShadowStalker(group: THREE.Group): void {
     const limb = new THREE.Group();
     limb.position.set(lx, ly, lz);
 
-    const upper = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.036, 0.32, 6), fleshMat);
-    upper.rotation.x = side * 0.85;
-    upper.position.set(0.04, 0.06, side * 0.12);
-    limb.add(upper);
-
-    const lower = new THREE.Mesh(new THREE.ConeGeometry(0.038, 0.44, 6), chitinMat);
-    lower.rotation.x = Math.PI - side * 0.32;
-    lower.position.set(0.08, -0.14, side * 0.28);
-    limb.add(lower);
+    tube(limb, [[0,0,0],[.025,.10,side*.14],[.055,.08,side*.25]], .041, fleshMat);
+    tube(limb, [[.055,.08,side*.25],[.09,-.10,side*.32],[.17,-.34,side*.34]], .025, chitinMat);
+    const joint = new THREE.Mesh(new THREE.IcosahedronGeometry(.065,1), chitinMat);
+    joint.position.set(.055,.08,side*.25); limb.add(joint);
 
     root.add(limb);
     extraLimbs.push(limb);
@@ -376,10 +372,10 @@ function buildPaperWraith(group: THREE.Group): void {
   group.add(root);
 
   const paperMat = new THREE.MeshStandardMaterial({
-    color: 0xe2eef8,
+    color: 0xcac3a8,
     roughness: 0.85,
     emissive: 0x0f766e,
-    emissiveIntensity: 0.35,
+    emissiveIntensity: 0.08,
   });
   const trimMat = new THREE.MeshStandardMaterial({
     color: 0x991b1b,
@@ -411,7 +407,8 @@ function buildPaperWraith(group: THREE.Group): void {
   sash.position.y = 0.94;
   root.add(sash);
 
-  const sashTail = new THREE.Mesh(bevelBox(0.04, 0.55, 0.14), trimMat);
+  const sashTail = new THREE.Mesh(cloth(0.14, 0.55, 2, 0.04), trimMat);
+  sashTail.rotation.y = Math.PI / 2;
   sashTail.position.set(0.24, 0.68, 0);
   sashTail.rotation.z = -0.15;
   root.add(sashTail);
@@ -440,8 +437,8 @@ function buildPaperWraith(group: THREE.Group): void {
   root.add(head);
 
   const face = new THREE.Mesh(
-    new THREE.SphereGeometry(0.19, 14, 12),
-    new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.78 })
+    contourHull([[-.23,0,0,0],[-.17,.105,.09,.035],[-.06,.17,.15,.01],[.1,.17,.16,0],[.2,.12,.11,-.015],[.23,0,0,0]],12),
+    new THREE.MeshStandardMaterial({ color: 0xded5bb, roughness: 0.9 })
   );
   face.scale.set(0.95, 1.18, 0.92);
   head.add(face);
@@ -539,12 +536,13 @@ function buildGhostBrideBoss(group: THREE.Group): void {
   root.add(outerTrain);
 
   // Gold-embroidered cloud-shoulder capelet (云肩)
-  const cloudShoulder = new THREE.Mesh(new THREE.ConeGeometry(0.46, 0.34, 8), goldMat);
-  cloudShoulder.position.y = 1.54;
+  const cloudShoulder = new THREE.Mesh(skirt(0.13, 0.46, 0.26, 6), silkCrimson);
+  cloudShoulder.position.y = 1.73;
   root.add(cloudShoulder);
 
   // Crimson embroidered front stole (霞帔)
-  const stole = new THREE.Mesh(bevelBox(0.06, 1.05, 0.24), goldMat);
+  const stole = new THREE.Mesh(cloth(0.24, 1.05, 3, 0.035), silkCrimson);
+  stole.rotation.y = Math.PI / 2;
   stole.position.set(0.34, 1.02, 0);
   stole.rotation.z = -0.24;
   root.add(stole);
@@ -682,7 +680,7 @@ function buildSteamAutomaton(group: THREE.Group): void {
   root.add(leftLeg, rightLeg);
 
   // Heavy riveted boiler-barrel torso
-  const boiler = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.39, 0.82, 12), darkBronzeMat);
+  const boiler = new THREE.Mesh(contourHull([[-.41,0,0,0],[-.4,.27,.29,0],[-.32,.37,.38,0],[.18,.36,.38,0],[.32,.29,.33,-.02],[.41,.19,.23,-.04],[.42,0,0,-.04]],20), darkBronzeMat);
   boiler.position.y = 0.96;
   root.add(boiler);
 
@@ -733,7 +731,7 @@ function buildSteamAutomaton(group: THREE.Group): void {
   // Heavy articulated arms (left brass clamp, right steam-hammer gauntlet)
   const leftArm = new THREE.Group();
   leftArm.position.set(0.04, 1.2, -0.46);
-  const lShoulder = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 10), brassMat);
+  const lShoulder = new THREE.Mesh(contourHull([[-.13,0,0,0],[-.12,.13,.14,0],[.07,.16,.17,0],[.13,.10,.11,0],[.14,0,0,0]],8), brassMat);
   leftArm.add(lShoulder);
   const lArmBar = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.09, 0.48, 8), ironMat);
   lArmBar.rotation.z = Math.PI / 2 - 0.35;
@@ -746,7 +744,7 @@ function buildSteamAutomaton(group: THREE.Group): void {
 
   const rightArm = new THREE.Group();
   rightArm.position.set(0.04, 1.2, 0.46);
-  const rShoulder = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 10), brassMat);
+  const rShoulder = new THREE.Mesh(contourHull([[-.13,0,0,0],[-.12,.13,.14,0],[.07,.16,.17,0],[.13,.10,.11,0],[.14,0,0,0]],8), brassMat);
   rightArm.add(rShoulder);
   const rArmBar = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.1, 0.5, 8), ironMat);
   rArmBar.rotation.z = Math.PI / 2 - 0.3;
@@ -762,7 +760,7 @@ function buildSteamAutomaton(group: THREE.Group): void {
   head.position.y = 1.48;
   root.add(head);
 
-  const dome = new THREE.Mesh(new THREE.SphereGeometry(0.26, 14, 12), brassMat);
+  const dome = new THREE.Mesh(contourHull([[-.22,0,0,0],[-.21,.21,.22,0],[.08,.25,.25,0],[.19,.18,.20,-.025],[.24,.08,.10,-.04],[.25,0,0,-.04]],16), brassMat);
   head.add(dome);
 
   const crest = new THREE.Mesh(bevelBox(0.36, 0.12, 0.05), darkBronzeMat);
@@ -963,6 +961,7 @@ export function buildProceduralEnemyMesh(group: THREE.Group, visualKey: string):
       break;
   }
   enrichEnemy(group, visualKey);
+  finishObject(group, visualKey === 'enemy_wraith' ? 'paper' : undefined);
 }
 
 /**

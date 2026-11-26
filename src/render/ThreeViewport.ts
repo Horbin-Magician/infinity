@@ -1,3 +1,6 @@
+import { ActorDeath } from './models/ActorDeath';
+import { buildExtractionLandmark } from './models/extractionLandmark';
+import { buildRoomDressing } from './models/roomDressing';
 import { buildArchitecture } from './models/architecture';
 import * as THREE from 'three';
 import type { GameWorld } from '@/core/GameWorld';
@@ -45,13 +48,16 @@ export class ThreeViewport {
 
   private shakeMagnitude = 0;
   private elapsed = 0;
+  private gameplayElapsed = 0;
+  private keyLight: THREE.DirectionalLight | null = null;
+  private corpses: Array<{ mesh: THREE.Group; age: number; death: ActorDeath }> = [];
   private resizeObserver: ResizeObserver;
   private pillarUnsub: (() => void) | null = null;
 
   constructor(container: HTMLElement) {
     this.container = container;
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -124,6 +130,14 @@ export class ThreeViewport {
       }
       this.syncDungeonScene(world, dt);
       this.renderer.render(this.dungeonScene, this.camera);
+      if (import.meta.env.MODE === 'review') {
+        this.renderer.domElement.dataset.playerModel = this.playerMesh?.userData.importedActor ? 'skeletal' : 'procedural';
+        this.renderer.domElement.dataset.modelErrors = this.registry.errors.join('; ');
+        this.renderer.domElement.dataset.drawCalls = String(this.renderer.info.render.calls);
+        this.renderer.domElement.dataset.triangles = String(this.renderer.info.render.triangles);
+        this.renderer.domElement.dataset.resources = JSON.stringify(this.renderer.info.memory);
+        this.renderer.domElement.dataset.visibleEnemies = String([...this.enemyMeshes.values()].filter(m => m.visible).length);
+      }
     } else {
       this.renderHubScene(world, dt);
       this.renderer.render(this.hubScene, this.camera);
@@ -138,7 +152,7 @@ export class ThreeViewport {
     if (hubPlayer) {
       const primaryWeaponId = world.save.equippedWeaponIds[0] ?? 'pistol_9mm';
       this.registry.syncPlayerWeaponVisual(hubPlayer, primaryWeaponId);
-      this.registry.animatePlayer(hubPlayer, null, this.elapsed);
+      this.registry.animatePlayer(hubPlayer, null, this.elapsed, dt);
     }
 
     // Gentle orbital camera framing the Main God Sphere and standing hero
@@ -198,6 +212,9 @@ export class ThreeViewport {
     floorMesh.position.set(worldW / 2, 0, worldH / 2);
     floorMesh.receiveShadow = true;
     root.add(floorMesh);
+    const dressing = buildRoomDressing(def, nav);
+    root.add(dressing);
+    root.add(buildExtractionLandmark(nav, def.id));
 
     // 2. InstancedMesh for architectural Walls, Hazard zones, Extraction tiles
     const wallPositions: Array<{ x: number; z: number }> = [];
@@ -263,7 +280,7 @@ export class ThreeViewport {
     caps.castShadow = true;
     caps.receiveShadow = true;
     root.add(caps);
-    root.add(buildArchitecture(nav, def.id));
+    root.add(buildArchitecture(nav, def.id, new Set(dressing.userData.fixtureFaces as string[])));
 
     if (viralPositions.length > 0) {
       const vGeo = new THREE.PlaneGeometry(nav.tileSize * 0.98, nav.tileSize * 0.98);
@@ -289,7 +306,7 @@ export class ThreeViewport {
       const eMat = new THREE.MeshBasicMaterial({
         color: def.theme.accentLightColor,
         transparent: true,
-        opacity: 0.2,
+        opacity: 0.045,
         depthWrite: false,
       });
       const eInst = new THREE.InstancedMesh(eGeo, eMat, extractPositions.length);
@@ -329,6 +346,15 @@ export class ThreeViewport {
       }
     }
 
+    // Broad overhead key gives silhouettes, cloth and wall relief a readable value hierarchy.
+    this.keyLight = new THREE.DirectionalLight(def.id === 'huaiyin_manor' ? 0xe2c6ac : def.id === 'zero_express' ? 0xead5ac : 0xc4d3d5, 1.5);
+    this.keyLight.castShadow = true;
+    this.keyLight.shadow.mapSize.set(2048, 2048);
+    Object.assign(this.keyLight.shadow.camera, { left: -15, right: 15, top: 15, bottom: -15, near: 0.5, far: 40 });
+    this.keyLight.shadow.normalBias = 0.035;
+    this.keyLight.shadow.bias = -0.00015;
+    root.add(this.keyLight, this.keyLight.target);
+
     // 4. Player mesh & Tactical Flashlight SpotLight
     this.playerMesh = this.registry.createPlayerMesh();
     root.add(this.playerMesh);
@@ -343,11 +369,11 @@ export class ThreeViewport {
     root.add(this.flashlight);
     root.add(this.flashlightTarget);
 
-    this.playerCloseLight = new THREE.PointLight(0x93c5fd, 2.6, 5.8, 1.45);
+    this.playerCloseLight = new THREE.PointLight(def.id === 'abyss_hive' ? 0x93c5fd : 0xd7bda5, 2.6, 5.8, 1.45);
     root.add(this.playerCloseLight);
 
     // 5. Fog of War overlay pass
-    this.fogPass = new FogOfWarPass(nav);
+    this.fogPass = new FogOfWarPass(nav, def.id);
     root.add(this.fogPass.mesh);
 
     // 6. Theme-aware Interactable meshes
@@ -369,6 +395,8 @@ export class ThreeViewport {
     const nav = world.nav!;
     const def = world.dungeon!;
 
+    const animationDt = world.paused || world.activeNoteModal ? 0 : rawDt;
+    this.gameplayElapsed += animationDt * world.worldTimeScale;
     const redCandleDark = world.rules?.redCandle.phase === 'active';
     const geneActive = player.geneActiveTimer > 0;
 
@@ -387,6 +415,12 @@ export class ThreeViewport {
     for (const fl of this.flickeringLights) {
       const flicker = 0.72 + 0.28 * Math.sin(this.elapsed * 9 + fl.phase);
       fl.light.intensity = redCandleDark ? fl.baseIntensity * 0.08 : fl.baseIntensity * flicker;
+    }
+
+    if (this.keyLight) {
+      this.keyLight.position.set(player.x - 6, 15, player.z - 4);
+      this.keyLight.target.position.set(player.x, 0, player.z);
+      this.keyLight.intensity = redCandleDark ? 0.08 : 1.5;
     }
 
     // Sync Player Mesh, Articulated Animation & Flashlight
@@ -414,7 +448,7 @@ export class ThreeViewport {
 
       const activeWepRt = player.weapons[player.activeWeaponSlot] ?? player.weapons[0];
       this.registry.syncPlayerWeaponVisual(this.playerMesh, activeWepRt.weaponId);
-      this.registry.animatePlayer(this.playerMesh, player, this.elapsed);
+      this.registry.animatePlayer(this.playerMesh, player, this.gameplayElapsed, animationDt * world.playerTimeScale);
 
       const beam = this.playerMesh.getObjectByName('flashlight_beam') as THREE.Mesh | undefined;
       if (beam) {
@@ -475,7 +509,7 @@ export class ThreeViewport {
       }
 
       if (enemy.visibleToPlayer) {
-        this.registry.animateEnemy(mesh, enemy, this.elapsed);
+        this.registry.animateEnemy(mesh, enemy, this.gameplayElapsed, animationDt * world.worldTimeScale);
       }
 
       // Floating mini HP bar (always camera-facing on Y!)
@@ -496,9 +530,22 @@ export class ThreeViewport {
     }
     for (const [id, mesh] of this.enemyMeshes) {
       if (!activeEnemyIds.has(id)) {
-        this.dungeonRoot?.remove(mesh);
-        disposeModel(mesh);
+        if (mesh.visible) {
+          this.corpses.push({ mesh, age: 0, death: new ActorDeath(mesh) });
+        } else {
+          this.dungeonRoot?.remove(mesh);
+          disposeModel(mesh);
+        }
         this.enemyMeshes.delete(id);
+      }
+    }
+
+    for (let i = this.corpses.length - 1; i >= 0; i--) {
+      const corpse = this.corpses[i]!;
+      corpse.age += animationDt * world.worldTimeScale;
+      corpse.death.update(animationDt * world.worldTimeScale);
+      if (corpse.age >= 4 || this.corpses.length > 12) {
+        corpse.mesh.removeFromParent(); disposeModel(corpse.mesh); this.corpses.splice(i, 1);
       }
     }
 
@@ -660,6 +707,8 @@ export class ThreeViewport {
 
   private clearDungeonScene(): void {
     this.vfx.clear();
+    this.corpses = [];
+    this.keyLight = null;
     if (this.fogPass) {
       this.fogPass.dispose();
       this.fogPass = null;
@@ -700,6 +749,7 @@ export class ThreeViewport {
     this.resizeObserver.disconnect();
     this.clearDungeonScene();
     disposeModel(this.hubDiorama);
+    this.registry.dispose();
     this.envMap.dispose();
     this.vfx.dispose();
     this.hubVfx.dispose();

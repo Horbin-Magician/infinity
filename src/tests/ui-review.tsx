@@ -8,16 +8,22 @@ import '@/index.css';
 if (import.meta.env.MODE !== 'review')
   throw new Error('Run npm run dev:review to open UI fixtures.');
 const scenario = new URLSearchParams(location.search).get('state') ?? 'pause';
-if (scenario === 'hub') {
-  gameWorld.enterHub();
+if (scenario === 'art') {
+  const { mountArtReview } = await import('./art-review');
+  mountArtReview();
 } else {
-  const dungeon = new URLSearchParams(location.search).get('dungeon') ?? 'abyss_hive';
-  gameWorld.startDungeon(dungeon);
-  if (scenario === 'result') {
-    gameWorld.finishRun('extracted');
+  if (scenario === 'hub') {
+    gameWorld.enterHub();
   } else {
-    gameWorld.togglePause(true);
+    const dungeon =
+      new URLSearchParams(location.search).get('dungeon') ?? 'abyss_hive';
+    gameWorld.startDungeon(dungeon);
+    if (scenario === 'result') {
+      gameWorld.finishRun('extracted');
+    } else {
+      gameWorld.togglePause(true);
+    }
   }
+  useGameStore.getState().syncSnapshot();
+  createRoot(document.getElementById('root')!).render(<App />);
 }
-useGameStore.getState().syncSnapshot();
-createRoot(document.getElementById('root')!).render(<App />);

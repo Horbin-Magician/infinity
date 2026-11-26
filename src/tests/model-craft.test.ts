@@ -8,9 +8,12 @@ import {
 } from '@/render/models/player';
 import { buildInteractableMesh } from '@/render/models/interactables';
 import { setActiveWeaponModel } from '@/render/models/weapons';
+import { buildRoomDressing, buildWallFixture } from '@/render/models/roomDressing';
+import { buildExtractionLandmark } from '@/render/models/extractionLandmark';
 import { buildArchitecture } from '@/render/models/architecture';
 import { disposeModel } from '@/render/models/materials';
 import { VALIDATED_DUNGEONS, VALIDATED_ENEMIES } from '@/data';
+import { ActorDeath } from '@/render/models/ActorDeath';
 import { GridNav } from '@/core/nav/GridNav';
 import { GameWorld } from '@/core/GameWorld';
 
@@ -43,6 +46,21 @@ describe('Crafted model integration', () => {
       expect(new THREE.Box3().setFromObject(mesh).getSize(new THREE.Vector3()).y).toBeLessThan(4);
       if (def.visualKey === 'enemy_tyrant') expect(mesh.getObjectByName('weakspot')).toBeDefined();
       disposeModel(mesh);
+    }
+  });
+  it('keeps death poses frozen at zero delta and fades all owned materials without reviving fallbacks', () => {
+    for (const kind of ['enemy_stalker','enemy_wraith','enemy_bride','enemy_automaton']) {
+      const mesh=new THREE.Group();buildProceduralEnemyMesh(mesh,kind);
+      const unregister=vi.fn();mesh.userData.releaseModel=unregister;
+      const body=mesh.userData.enemyAnim.bodyRoot as THREE.Group;
+      const original=body.matrix.clone();
+      const death=new ActorDeath(mesh);death.update(0);body.updateMatrix();
+      expect(body.matrix.equals(original)).toBe(true);
+      expect(unregister).toHaveBeenCalledOnce();
+      death.update(.5);body.updateMatrix();expect(body.matrix.equals(original)).toBe(false);
+      death.update(3.5);
+      mesh.traverse(o=>{if(o instanceof THREE.Mesh)for(const m of Array.isArray(o.material)?o.material:[o.material])expect(m.opacity).toBe(0);});
+      expect(assertFiniteGeometry(mesh)).toBeGreaterThan(0);disposeModel(mesh);
     }
   });
   it('keeps weapon switching and the articulated hero intact', () => {
@@ -96,6 +114,38 @@ describe('Crafted model integration', () => {
       expect(renderedTriangles, dungeon.id).toBeLessThan(1000000);
       disposeModel(architecture);
     }
+  });
+  it('keeps room furniture behind wall boundaries and extraction floors below the feet', () => {
+    for (const dungeon of VALIDATED_DUNGEONS) {
+      const nav = new GridNav(dungeon.layout, dungeon.tileSize);
+      const before = [...nav.tiles];
+      const dressing = buildRoomDressing(dungeon, nav);
+      expect(nav.tiles).toEqual(before);
+      expect(dressing.children.filter((child) => child instanceof THREE.InstancedMesh).length).toBeLessThanOrEqual(12);
+      expect(dressing.userData.fixtureFaces.length).toBeGreaterThan(0);
+      for (let variant=0;variant<2;variant++) {
+        const fixture=buildWallFixture(dungeon.id,variant);
+        const box=new THREE.Box3().setFromObject(fixture);
+        expect(box.max.z).toBeLessThanOrEqual(0);
+        expect(box.max.x-box.min.x).toBeLessThan(nav.tileSize);
+        assertFiniteGeometry(fixture);disposeModel(fixture);
+      }
+      const platform=buildExtractionLandmark(nav,dungeon.id);
+      const box=new THREE.Box3().setFromObject(platform, true);
+      expect(box.max.y).toBeLessThan(0.08);
+      for (const x of [box.min.x,box.max.x]) for (const z of [box.min.z,box.max.z]) {
+        const p=nav.worldToGrid(x,z);expect(nav.getTile(p.gx,p.gz), `${dungeon.id}: ${x}, ${z} -> ${p.gx}, ${p.gz}`).toBe('extraction');
+      }
+      assertFiniteGeometry(platform);disposeModel(platform);disposeModel(dressing);
+    }
+  });
+  it('releases flashlight and key shadow targets with the scene', () => {
+    const group=new THREE.Group();
+    const light=new THREE.SpotLight();
+    light.shadow.map=new THREE.WebGLRenderTarget(8,8);
+    const dispose=vi.spyOn(light.shadow.map,'dispose');
+    group.add(light);disposeModel(group);
+    expect(dispose).toHaveBeenCalledOnce();
   });
   it('releases each owned resource once while preserving shared halos and GLB templates', () => {
     const root = new THREE.Group(),

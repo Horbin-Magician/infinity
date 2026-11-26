@@ -25,7 +25,7 @@ export class FogOfWarPass {
   private readonly scaleX: number;
   private readonly scaleZ: number;
 
-  constructor(nav: GridNav) {
+  constructor(nav: GridNav, private readonly theme = 'abyss_hive') {
     this.worldWidth = nav.width * nav.tileSize;
     this.worldHeight = nav.height * nav.tileSize;
 
@@ -68,14 +68,15 @@ export class FogOfWarPass {
     ctx.clearRect(0, 0, w, h);
 
     // 1. Base unexplored darkness
-    ctx.fillStyle = redCandleDark ? 'rgba(4, 2, 5, 0.96)' : 'rgba(3, 6, 10, 0.92)';
+    const shroud = this.theme === 'huaiyin_manor' ? '5,3,3' : this.theme === 'zero_express' ? '5,4,3' : '3,5,6';
+    ctx.fillStyle = redCandleDark ? 'rgba(4, 2, 5, 0.96)' : `rgba(${shroud},0.88)`;
     ctx.fillRect(0, 0, w, h);
 
     // 2. Explored tiles become semi-transparent dim shroud
     const tileW = nav.tileSize * this.scaleX + 0.8;
     const tileH = nav.tileSize * this.scaleZ + 0.8;
     ctx.globalCompositeOperation = 'destination-out';
-    ctx.fillStyle = redCandleDark ? 'rgba(0,0,0,0.22)' : 'rgba(0,0,0,0.36)';
+    ctx.fillStyle = redCandleDark ? 'rgba(0,0,0,0.22)' : 'rgba(0,0,0,0.46)';
     for (let gz = 0; gz < nav.height; gz++) {
       for (let gx = 0; gx < nav.width; gx++) {
         if (!nav.isExplored(gx, gz)) continue;
