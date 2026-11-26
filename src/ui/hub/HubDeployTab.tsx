@@ -106,7 +106,7 @@ export function HubDeployTab({
             <span>已撤离 {save.expeditionRecord.extractions} 次</span>
           </div>
           <p className="expedition-brief-note">
-            首次远征为稳定窗口，此后随机出现位面异常。完成主线节点选择本局强化。
+            首次远征为稳定窗口，此后随机出现位面异常。完成三个主线节点后返回撤离点启动坚守。
           </p>
         </section>
 

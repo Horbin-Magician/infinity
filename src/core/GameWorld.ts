@@ -1,10 +1,6 @@
 import {
   ANOMALIES,
-  AUGMENTS,
-  applyAugment,
   createExpedition,
-  offerAugments,
-  type AugmentId,
   type ExpeditionState,
 } from './systems/ExpeditionSystem';
 import { createEmptyInput } from './InputState';
@@ -384,9 +380,6 @@ export class GameWorld {
       : null;
 
     this.player = {
-      runDamageMult: 1,
-      runSpeedMult: 1,
-      runReloadMult: 1,
       x: spawnPos.x,
       z: spawnPos.z,
       vx: 0,
@@ -615,27 +608,10 @@ export class GameWorld {
     };
   }
 
-  hasPendingChoice(): boolean {
-    return Boolean(this.expedition?.augmentChoices.length);
-  }
-
   togglePause(force?: boolean): void {
     if (this.phase !== 'dungeon') return;
     this.paused = force ?? !this.paused;
     if (this.paused) this.watchOpen = false;
-  }
-
-  chooseAugment(id: AugmentId): void {
-    if (this.phase !== 'dungeon' || !this.player || !this.expedition) return;
-    if (!applyAugment(this.player, this.expedition, id)) return;
-    if (id === 'feed')
-      for (const weapon of this.player.weapons) {
-        if (weapon) weapon.reserveAmmo += getWeapon(weapon.weaponId).magazineSize * 2;
-      }
-    this.events.emit('toast', {
-      level: 'success',
-      text: `本局强化：${AUGMENTS.find((a) => a.id === id)!.name}`,
-    });
   }
 
   // --- Main Fixed-Step Tick ---
@@ -663,8 +639,8 @@ export class GameWorld {
       return;
     }
 
-    // Pause simulation while reading a lore note modal
-    if (this.activeNoteModal || this.paused || this.hasPendingChoice()) {
+    // Pause simulation while reading a lore note or using the pause menu
+    if (this.activeNoteModal || this.paused) {
       clearOneShotInputs(input);
       return;
     }
@@ -721,11 +697,7 @@ export class GameWorld {
       );
     }
 
-    if (this.expedition && this.quest.mainObjectiveProgress > this.expedition.milestones) {
-      this.expedition.milestones = this.quest.mainObjectiveProgress;
-      offerAugments(this.expedition);
-    }
-    if (this.phase !== 'dungeon' || this.activeNoteModal || this.hasPendingChoice()) {
+    if (this.phase !== 'dungeon' || this.activeNoteModal) {
       clearOneShotInputs(input);
       return;
     }

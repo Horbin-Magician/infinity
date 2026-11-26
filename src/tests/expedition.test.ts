@@ -2,12 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { GameWorld } from '@/core/GameWorld';
 import { createEmptyInput } from '@/core/InputState';
 import { createDefaultSave, SaveManager } from '@/core/save/SaveManager';
-import {
-  ANOMALIES,
-  applyAugment,
-  createExpedition,
-  offerAugments,
-} from '@/core/systems/ExpeditionSystem';
+import { ANOMALIES, createExpedition } from '@/core/systems/ExpeditionSystem';
 import { getDungeon, VALIDATED_DUNGEONS } from '@/data';
 import { findNearbyInteractable } from '@/core/systems/QuestSystem';
 import { GridNav } from '@/core/nav/GridNav';
@@ -26,7 +21,7 @@ function interact(w: GameWorld, id: string) {
   w.tick(0.016, input);
 }
 
-describe('Expedition decisions and settlement', () => {
+describe('Expedition progression and settlement', () => {
   it('migrates old saves without losing currency, equipment or progress', () => {
     const old = {
       ...createDefaultSave(),
@@ -42,26 +37,25 @@ describe('Expedition decisions and settlement', () => {
     }
   });
 
-  it('offers exactly one upgrade per objective, freezes enemies and timers during decisions', () => {
+  it('continues combat and timers immediately after completing an objective', () => {
     const w = world();
-    interact(w, 'gen_north');
-    expect(w.expedition!.augmentChoices).toHaveLength(3);
-    const before = JSON.stringify({
-      player: w.player,
-      enemies: w.enemies,
-      quest: w.quest,
-    });
+    w.player!.invulnTimer = 999;
+    const target = w.interactables.find((i) => i.id === 'gen_north')!;
+    w.player!.x = target.x;
+    w.player!.z = target.z;
+    const time = w.quest!.timeRemainingSec;
+    const ammo = w.player!.weapons[0].ammoInMag;
     const input = createEmptyInput();
+    input.interactPressed = true;
     input.fireDown = true;
-    input.moveX = 1;
-    w.tick(0.05, input);
-    expect(JSON.stringify({ player: w.player, enemies: w.enemies, quest: w.quest })).toBe(before);
-    const id = w.expedition!.augmentChoices[0]!;
-    w.chooseAugment(id);
-    w.chooseAugment(id);
-    expect(w.expedition!.augments).toEqual([id]);
+    w.tick(0.016, input);
+    expect(w.quest!.mainObjectiveProgress).toBe(1);
+    expect(w.quest!.timeRemainingSec).toBeCloseTo(time - 0.016);
+    expect(w.player!.weapons[0].ammoInMag).toBe(ammo - 1);
+    w.tick(0.05, createEmptyInput());
+    expect(w.quest!.timeRemainingSec).toBeCloseTo(time - 0.066);
     interact(w, 'gen_north');
-    expect(w.expedition!.augmentChoices).toHaveLength(0);
+    expect(w.quest!.mainObjectiveProgress).toBe(1);
   });
 
   it('imports retired threat and relic fields without resetting existing progress', () => {
@@ -98,7 +92,6 @@ describe('Expedition decisions and settlement', () => {
     expect(crate.completed).toBe(true);
     expect(w.quest!.pointsEarnedInRun).toBe(crate.lootPoints);
     expect(w.player!.weapons[0].reserveAmmo).toBe(beforeAmmo + crate.lootAmmo!);
-    expect(w.hasPendingChoice()).toBe(false);
     interact(w, crate.id);
     expect(w.quest!.pointsEarnedInRun).toBe(crate.lootPoints);
     expect(w.player!.weapons[0].reserveAmmo).toBe(beforeAmmo + crate.lootAmmo!);
@@ -136,28 +129,6 @@ describe('Expedition decisions and settlement', () => {
     expect(repaid.lastRunResult!.reincarnationReset).toBe(false);
     expect(repaid.save.points).toBe(190);
     expect(repaid.save.debtStrikes).toBe(0);
-  });
-
-  it('applies stacked upgrades to real damage, reload, health, speed', () => {
-    const w = world();
-    const p = w.player!,
-      run = w.expedition!;
-    for (const id of ['power', 'power', 'vital', 'stride', 'feed', 'mind'] as const) {
-      run.augmentChoices = [id];
-      w.chooseAugment(id);
-    }
-    expect(p.runDamageMult).toBeCloseTo(1.36);
-    expect(p.hp).toBe(130);
-    expect(p.maxStamina).toBe(125);
-    expect(p.runSpeedMult).toBeCloseTo(1.12);
-    expect(p.weapons[0].reserveAmmo).toBe(72);
-    expect(p.geneCharge).toBe(50);
-    p.weapons[0].ammoInMag = 0;
-    const reload = createEmptyInput();
-    reload.reloadPressed = true;
-    w.tick(0.016, reload);
-    expect(p.reloadDuration).toBeCloseTo(1.35 * 0.8);
-    expect(applyAugment(p, run, 'power')).toBe(false);
   });
 
   it('pauses completely and blocks held combat input through the slow-motion watch', () => {
@@ -201,17 +172,27 @@ describe('Expedition decisions and settlement', () => {
 
 describe('Replay generation and content integrity', () => {
   it.each(VALIDATED_DUNGEONS.map((d) => d.id))(
-    'completes objectives, upgrade choices and extraction in %s',
+    'completes consecutive objectives and extraction without interruptions in %s',
     (dungeonId) => {
       const w = new GameWorld({ storage: null, seed: 2026 });
       w.startDungeon(dungeonId);
       w.player!.invulnTimer = 999;
+      const initialMaxHp = w.player!.maxHp;
+      const initialMaxStamina = w.player!.maxStamina;
+      const initialReserveAmmo = w.player!.weapons[0].reserveAmmo;
+      let progress = 0;
       for (const item of w.interactables.filter((i) =>
         ['generator', 'copper_coin', 'brake_lock'].includes(i.kind)
       )) {
+        const time = w.quest!.timeRemainingSec;
         interact(w, item.id);
-        expect(w.expedition!.augmentChoices).toHaveLength(3);
-        w.chooseAugment(w.expedition!.augmentChoices[0]!);
+        expect(w.quest!.mainObjectiveProgress).toBe(++progress);
+        expect(w.quest!.timeRemainingSec).toBeLessThan(time);
+        expect(w.paused).toBe(false);
+        expect(w.activeNoteModal).toBeNull();
+        expect(w.player!.maxHp).toBe(initialMaxHp);
+        expect(w.player!.maxStamina).toBe(initialMaxStamina);
+        expect(w.player!.weapons[0].reserveAmmo).toBe(initialReserveAmmo);
       }
       expect(w.quest!.mainReadyToExtract).toBe(true);
       const extraction = w.interactables.find((i) => i.kind === 'extraction')!;
@@ -234,13 +215,10 @@ describe('Replay generation and content integrity', () => {
     }
   );
 
-  it('reproduces the same anomalies and upgrade offers for a given seed', () => {
+  it('reproduces the same anomaly for a given seed', () => {
     const a = createExpedition(9102, false),
       b = createExpedition(9102, false);
-    offerAugments(a);
-    offerAugments(b);
-    expect(a.augmentChoices).toEqual(b.augmentChoices);
-    expect(new Set(a.augmentChoices).size).toBe(3);
+    expect(a.anomalyIndex).toBe(b.anomalyIndex);
     expect(
       new Set(Array.from({ length: 100 }, (_, i) => createExpedition(i, false).anomalyIndex)).size
     ).toBe(ANOMALIES.length);

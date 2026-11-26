@@ -160,7 +160,7 @@ export function updatePlayerMovement(
 
   player.isSneaking = input.sneak && player.dashTimer <= 0;
 
-  let moveSpeed = BASE_MOVE_SPEED * bloodline.moveSpeedMult * player.runSpeedMult;
+  let moveSpeed = BASE_MOVE_SPEED * bloodline.moveSpeedMult;
   if (player.traumas.includes('fracture')) {
     moveSpeed *= 0.85;
   }

@@ -1,4 +1,4 @@
-/* Expedition interface: restrained watch glass and blue tactical choices. */
+/* Expedition interface: restrained watch glass and pause controls. */
 .expedition-brief {
   padding: 16px;
   background: #0b1724;
@@ -70,9 +70,6 @@
   padding: 28px 32px;
   color: #e6edf3;
 }
-.expedition-dialog-wide {
-  width: min(100%, 860px);
-}
 .expedition-dialog-top {
   display: flex;
   justify-content: space-between;
@@ -126,12 +123,6 @@
 .expedition-dialog .expedition-primary:hover {
   background: #d0eaf2;
 }
-.expedition-footnote {
-  color: #93a9bc;
-  font-size: 11px;
-  line-height: 1.8;
-  margin-top: 14px;
-}
 .expedition-abort {
   color: #93a9bc;
   font-size: 12px;
@@ -155,59 +146,6 @@
   color: #e6edf3;
   font-family: inherit;
   margin-right: 6px;
-}
-.augment-heading-icon {
-  color: #b4dce8;
-  margin-bottom: 18px;
-}
-.augment-choices {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 14px;
-  margin-top: 28px;
-}
-.augment-choices button {
-  display: flex;
-  flex-direction: column;
-  text-align: left;
-  padding: 22px;
-  border: 1px solid #476071;
-  background: #101e2b;
-  cursor: pointer;
-  transition:
-    border-color 0.15s,
-    transform 0.15s;
-}
-.augment-choices button:hover {
-  border-color: #b4dce8;
-  transform: translateY(-4px);
-}
-.augment-symbol {
-  font-size: 40px;
-  color: #b4dce8;
-  line-height: 1.3;
-  margin-bottom: 20px;
-}
-.augment-choices h3 {
-  font-size: 18px;
-  font-weight: 650;
-  margin-bottom: 12px;
-}
-.augment-choices p {
-  color: #a8bfce;
-  font-size: 13px;
-  line-height: 1.9;
-  flex: 1;
-}
-.augment-accept {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  color: #b4dce8;
-  font-size: 12px;
-  border-top: 1px solid #294052;
-  padding-top: 16px;
-  margin-top: 28px;
 }
 .abort-confirm {
   border-left: 2px solid #e58484;
@@ -246,24 +184,6 @@ button:focus-visible {
   }
   .expedition-scrim {
     padding: 12px;
-  }
-  .augment-choices {
-    grid-template-columns: 1fr;
-    gap: 8px;
-    margin-top: 16px;
-  }
-  .augment-choices button {
-    padding: 14px;
-  }
-  .augment-symbol {
-    display: none;
-  }
-  .augment-accept {
-    margin-top: 12px;
-    padding-top: 10px;
-  }
-  .augment-choices h3 {
-    margin-bottom: 6px;
   }
   .control-guide {
     grid-template-columns: 1fr;

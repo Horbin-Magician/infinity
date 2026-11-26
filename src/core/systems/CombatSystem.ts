@@ -61,7 +61,7 @@ export function applyDamageToEnemy(
   const geneActive = ctx.player.geneActiveTimer > 0;
   const armorPiercing = geneActive || hasPassiveItemEffect(ctx.player, 'boss_pierce_15');
 
-  let dmg = baseDamage * ctx.player.runDamageMult;
+  let dmg = baseDamage;
   if (isMelee && bloodline.passiveEffects.includes('melee_damage_25')) {
     dmg *= 1.25;
   }
@@ -346,7 +346,7 @@ export function updateCombat(
     activeRuntime.ammoInMag < weapon.magazineSize &&
     activeRuntime.reserveAmmo > 0
   ) {
-    player.reloadDuration = weapon.reloadTime * player.runReloadMult;
+    player.reloadDuration = weapon.reloadTime;
     player.reloadTimer = player.reloadDuration;
     player.perfectReloadUsed = false;
     events.emit('reload', { weaponId: weapon.id, state: 'start' });
@@ -500,7 +500,7 @@ function performRangedAttack(
   const { player, events } = ctx;
   if (runtime.ammoInMag <= 0) {
     if (runtime.reserveAmmo > 0) {
-      player.reloadDuration = weapon.reloadTime * player.runReloadMult;
+      player.reloadDuration = weapon.reloadTime;
       player.reloadTimer = player.reloadDuration;
       player.perfectReloadUsed = false;
       events.emit('reload', { weaponId: weapon.id, state: 'start' });

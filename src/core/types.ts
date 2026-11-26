@@ -22,9 +22,6 @@ export interface ConsumableSlotRuntime {
 }
 
 export interface PlayerState {
-  runDamageMult: number;
-  runSpeedMult: number;
-  runReloadMult: number;
   x: number;
   z: number;
   vx: number;

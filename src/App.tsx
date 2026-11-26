@@ -18,7 +18,6 @@ export function App() {
 
   const phase = useGameStore((s) => s.snapshot.phase);
   const paused = useGameStore((s) => s.snapshot.paused);
-  const pendingChoice = useGameStore((s) => Boolean(s.snapshot.expedition?.augmentChoices.length));
   const watchOpen = useGameStore((s) => s.snapshot.watchOpen);
   const activeNoteModal = useGameStore((s) => s.snapshot.activeNoteModal);
   const syncSnapshot = useGameStore((s) => s.syncSnapshot);
@@ -27,7 +26,7 @@ export function App() {
   const toggleMute = useGameStore((s) => s.toggleMute);
 
   const isInActiveCombat =
-    phase === 'dungeon' && !watchOpen && !activeNoteModal && !paused && !pendingChoice;
+    phase === 'dungeon' && !watchOpen && !activeNoteModal && !paused;
 
   useEffect(() => {
     const container = containerRef.current;
@@ -55,7 +54,6 @@ export function App() {
     };
     const blocked = () =>
       gameWorld.paused ||
-      gameWorld.hasPendingChoice() ||
       Boolean(gameWorld.activeNoteModal) ||
       gameWorld.watchOpen;
 
@@ -66,7 +64,7 @@ export function App() {
       audioManager.unlock();
 
       if (e.code === 'Tab' && gameWorld.phase === 'dungeon') {
-        if (gameWorld.paused || gameWorld.hasPendingChoice()) return;
+        if (gameWorld.paused) return;
         resetInput();
         e.preventDefault();
         if (!e.repeat) {
