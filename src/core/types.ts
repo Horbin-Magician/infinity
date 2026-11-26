@@ -1,0 +1,262 @@
+import type {
+  InteractableKind,
+  RuleId,
+  SaveDataV1,
+  SideQuestCurrency,
+  SideQuestRank,
+  TraumaId,
+} from '@/data/schemas';
+
+export type GamePhase = 'title' | 'hub' | 'dungeon' | 'result';
+
+export interface WeaponRuntimeState {
+  weaponId: string;
+  ammoInMag: number;
+  reserveAmmo: number;
+}
+
+export interface ConsumableSlotRuntime {
+  id: string;
+  count: number;
+}
+
+export interface PlayerState {
+  x: number;
+  z: number;
+  vx: number;
+  vz: number;
+  facingAngle: number;
+  radius: number;
+
+  hp: number;
+  maxHp: number;
+  shield: number;
+  shieldTimer: number;
+  stamina: number;
+  maxStamina: number;
+  spirit: number;
+  maxSpirit: number;
+  sanity: number;
+  maxSanity: number;
+  viralToxin: number; // 0..100
+
+  isSneaking: boolean;
+  isMoving: boolean;
+
+  dashTimer: number;
+  dashCooldown: number;
+  dashDirX: number;
+  dashDirZ: number;
+  invulnTimer: number;
+  dashKind: 'roll' | 'blood_mist' | 'spirit_step';
+
+  activeWeaponSlot: 0 | 1;
+  weapons: [WeaponRuntimeState, WeaponRuntimeState | null];
+  fireCooldown: number;
+  reloadTimer: number;
+  reloadDuration: number;
+  perfectReloadUsed: boolean;
+
+  consumables: [
+    ConsumableSlotRuntime | null,
+    ConsumableSlotRuntime | null,
+    ConsumableSlotRuntime | null,
+    ConsumableSlotRuntime | null,
+  ];
+  useItemTimer: number;
+  useItemSlot: number | null;
+
+  activeSkillCooldown: number;
+  eyeOfHeavenTimer: number;
+
+  geneCharge: number; // 0..100
+  geneActiveTimer: number;
+  geneBacklashTimer: number;
+
+  footstepTimer: number;
+  bloodlineId: string;
+  traumas: TraumaId[];
+  newTraumasThisRun: TraumaId[];
+}
+
+export interface EnemyEntity {
+  id: string;
+  defId: string;
+  x: number;
+  z: number;
+  vx: number;
+  vz: number;
+  facingAngle: number;
+  radius: number;
+  hp: number;
+  maxHp: number;
+  state: 'idle' | 'alert' | 'chase' | 'windup' | 'stunned';
+  alertTargetX: number;
+  alertTargetZ: number;
+  attackCooldown: number;
+  windupTimer: number;
+  stunTimer: number;
+  slowTimer: number;
+  path: Array<{ x: number; z: number }>;
+  repathTimer: number;
+  stepTimer: number;
+  specialCooldown: number;
+  visibleToPlayer: boolean;
+  nearMissAwarded: boolean;
+  hitFlashTimer: number;
+}
+
+export interface GrenadeEntity {
+  id: string;
+  x: number;
+  z: number;
+  startX: number;
+  startZ: number;
+  targetX: number;
+  targetZ: number;
+  fuseTimer: number;
+  maxFuse: number;
+  damage: number;
+  radius: number;
+}
+
+export interface FlareEntity {
+  id: string;
+  x: number;
+  z: number;
+  radius: number;
+  remainingSec: number;
+}
+
+export interface InteractableEntity {
+  id: string;
+  kind: InteractableKind;
+  label: string;
+  x: number;
+  z: number;
+  roomName: string;
+  completed: boolean;
+  requiresFlag?: string;
+  setsFlag?: string;
+  noteTitle?: string;
+  noteBody?: string;
+  lootPoints?: number;
+  lootAmmo?: number;
+}
+
+export interface LoreNoteEntry {
+  id: string;
+  title: string;
+  body: string;
+  roomName: string;
+}
+
+export interface RedCandleState {
+  phase: 'calm' | 'warning' | 'active';
+  timer: number;
+  violatedThisCycle: boolean;
+}
+
+export interface QuestRuntimeState {
+  mainObjectiveProgress: number;
+  mainObjectiveTarget: number;
+  mainReadyToExtract: boolean;
+  extractionActive: boolean;
+  extractionRemainingSec: number;
+  timeRemainingSec: number;
+  flags: Record<string, boolean>;
+  completedSideQuestIds: string[];
+  lettersCollected: number;
+  discoveredNotes: LoreNoteEntry[];
+  kills: number;
+  bossesKilled: string[];
+  pointsEarnedInRun: number;
+  sideQuestsEarnedInRun: SideQuestCurrency;
+  pendingSafeBoxLoots: string[];
+}
+
+export interface RunResult {
+  outcome: 'extracted' | 'died' | 'timeout';
+  dungeonId: string;
+  dungeonName: string;
+  mainQuestCompleted: boolean;
+  mainRewardPoints: number;
+  combatAndLootPoints: number;
+  sideQuestsCompleted: Array<{
+    id: string;
+    name: string;
+    points: number;
+    rank: SideQuestRank;
+    count: number;
+  }>;
+  deathPenaltyPoints: number;
+  debtMultiplier: number;
+  netPointsDelta: number;
+  newTraumas: TraumaId[];
+  kills: number;
+  durationSec: number;
+  triggeredDebtMode: boolean;
+  reincarnationReset: boolean;
+}
+
+export interface WorldSnapshot {
+  phase: GamePhase;
+  save: SaveDataV1;
+  debtModeActive: boolean;
+  watchOpen: boolean;
+  dungeonId: string | null;
+  dungeonName: string | null;
+  currentRoomName: string;
+  worldTimeScale: number;
+  playerTimeScale: number;
+  activeRules: RuleId[];
+  redCandle: RedCandleState;
+  player: {
+    hp: number;
+    maxHp: number;
+    shield: number;
+    stamina: number;
+    maxStamina: number;
+    spirit: number;
+    maxSpirit: number;
+    sanity: number;
+    maxSanity: number;
+    viralToxin: number;
+    isSneaking: boolean;
+    bloodlineId: string;
+    activeWeaponSlot: 0 | 1;
+    weapons: [WeaponRuntimeState, WeaponRuntimeState | null];
+    reloadProgress: number; // 0..1, 0 when not reloading
+    inPerfectReloadWindow: boolean;
+    consumables: [
+      ConsumableSlotRuntime | null,
+      ConsumableSlotRuntime | null,
+      ConsumableSlotRuntime | null,
+      ConsumableSlotRuntime | null,
+    ];
+    useItemProgress: number;
+    geneCharge: number;
+    geneActiveSec: number;
+    geneBacklashSec: number;
+    activeSkillCooldown: number;
+    eyeOfHeavenSec: number;
+    traumas: TraumaId[];
+    newTraumasThisRun: TraumaId[];
+  } | null;
+  quest: QuestRuntimeState | null;
+  nearbyInteractable: {
+    id: string;
+    label: string;
+    kind: InteractableKind;
+    locked: boolean;
+    hint: string;
+  } | null;
+  activeBoss: {
+    name: string;
+    hp: number;
+    maxHp: number;
+  } | null;
+  activeNoteModal: LoreNoteEntry | null;
+  lastRunResult: RunResult | null;
+  toasts: Array<{ id: number; level: 'info' | 'success' | 'warning' | 'danger'; text: string }>;
+}

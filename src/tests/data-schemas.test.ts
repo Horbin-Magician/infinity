@@ -1,0 +1,66 @@
+import { describe, expect, it } from 'vitest';
+import {
+  ENEMY_MAP,
+  getDamageMultiplier,
+  VALIDATED_BLOODLINES,
+  VALIDATED_CONSUMABLES,
+  VALIDATED_DUNGEONS,
+  VALIDATED_ENEMIES,
+  VALIDATED_RULES,
+  VALIDATED_TRAUMAS,
+  VALIDATED_WEAPONS,
+} from '@/data/index';
+import { GridNav } from '@/core/nav/GridNav';
+
+describe('Data Schemas & Content Integrity', () => {
+  it('loads and validates all core content registries', () => {
+    expect(VALIDATED_BLOODLINES.length).toBe(4);
+    expect(VALIDATED_WEAPONS.length).toBe(6);
+    expect(VALIDATED_CONSUMABLES.length).toBe(6);
+    expect(VALIDATED_ENEMIES.length).toBe(5);
+    expect(VALIDATED_RULES.length).toBe(6);
+    expect(VALIDATED_TRAUMAS.length).toBe(3);
+    expect(VALIDATED_DUNGEONS.length).toBe(2);
+  });
+
+  it('enforces the documented damage resistance matrix', () => {
+    const zombie = ENEMY_MAP.get('zombie_normal')!;
+    const tyrant = ENEMY_MAP.get('tyrant_zero')!;
+    const wraith = ENEMY_MAP.get('paper_wraith')!;
+
+    // Bio weak to fire (+30%)
+    expect(getDamageMultiplier('fire', zombie.resistances)).toBeCloseTo(1.3);
+    // Armored Tyrant resists 40% physical, weak to piercing (+25%)
+    expect(getDamageMultiplier('physical', tyrant.resistances)).toBeCloseTo(0.6);
+    expect(getDamageMultiplier('piercing', tyrant.resistances)).toBeCloseTo(1.25);
+    // Occult Paper Wraith resists 70% physical (takes 30%), weak to occult (150%) & fire (120%)
+    expect(getDamageMultiplier('physical', wraith.resistances)).toBeCloseTo(0.3);
+    expect(getDamageMultiplier('occult', wraith.resistances)).toBeCloseTo(1.5);
+    expect(getDamageMultiplier('fire', wraith.resistances)).toBeCloseTo(1.2);
+  });
+
+  it('ensures every dungeon has valid walkable spawns, interactables, and connected A* navigation', () => {
+    for (const dungeon of VALIDATED_DUNGEONS) {
+      const width = dungeon.layout[0]!.length;
+      for (const row of dungeon.layout) {
+        expect(row.length).toBe(width);
+      }
+
+      const nav = new GridNav(dungeon.layout, dungeon.tileSize);
+      expect(nav.isWalkable(dungeon.playerSpawn.gridX, dungeon.playerSpawn.gridZ)).toBe(true);
+      const start = nav.gridToWorldCenter(dungeon.playerSpawn.gridX, dungeon.playerSpawn.gridZ);
+
+      for (const item of dungeon.interactables) {
+        expect(nav.isWalkable(item.gridX, item.gridZ)).toBe(true);
+        const goal = nav.gridToWorldCenter(item.gridX, item.gridZ);
+        const path = nav.findPath(start.x, start.z, goal.x, goal.z);
+        expect(path.length).toBeGreaterThan(0);
+      }
+
+      for (const sp of dungeon.spawns) {
+        expect(nav.isWalkable(sp.gridX, sp.gridZ)).toBe(true);
+        expect(ENEMY_MAP.has(sp.enemyId)).toBe(true);
+      }
+    }
+  });
+});

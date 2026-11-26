@@ -1,0 +1,148 @@
+import type { DamageType, RuleId, TraumaId } from '@/data/schemas';
+
+export interface GameEventMap {
+  fire: {
+    x: number;
+    z: number;
+    endX: number;
+    endZ: number;
+    weaponId: string;
+    damageType: DamageType;
+    isCrit: boolean;
+  };
+  melee_swing: {
+    x: number;
+    z: number;
+    angle: number;
+    range: number;
+    arcDeg: number;
+    weaponId: string;
+    damageType: DamageType;
+  };
+  hit: {
+    x: number;
+    z: number;
+    amount: number;
+    damageType: DamageType;
+    isCrit: boolean;
+    resisted: boolean;
+    weakness: boolean;
+    target: 'player' | 'enemy';
+  };
+  enemy_death: {
+    id: string;
+    enemyDefId: string;
+    name: string;
+    x: number;
+    z: number;
+    rewardPoints: number;
+    isBoss: boolean;
+  };
+  sound_ripple: {
+    x: number;
+    z: number;
+    radius: number;
+    source: 'player' | 'enemy' | 'environment' | 'hallucination';
+    intensity: number;
+  };
+  explosion: {
+    x: number;
+    z: number;
+    radius: number;
+  };
+  flare_deployed: {
+    x: number;
+    z: number;
+    radius: number;
+  };
+  seal_cast: {
+    x: number;
+    z: number;
+    radius: number;
+  };
+  dash: {
+    x: number;
+    z: number;
+    toX: number;
+    toZ: number;
+    kind: 'roll' | 'blood_mist' | 'spirit_step';
+  };
+  reload: {
+    weaponId: string;
+    state: 'start' | 'perfect' | 'complete';
+  };
+  heal: {
+    x: number;
+    z: number;
+    amount: number;
+  };
+  gene_lock_start: {
+    x: number;
+    z: number;
+  };
+  gene_lock_end: {
+    backlashSec: number;
+  };
+  rule_warning: {
+    ruleId: RuleId;
+    message: string;
+    countdownSec: number;
+  };
+  rule_violation: {
+    ruleId: RuleId;
+    message: string;
+    mitigatedBySubstitute: boolean;
+  };
+  trauma_gained: {
+    traumaId: TraumaId;
+    name: string;
+  };
+  interact: {
+    id: string;
+    kind: string;
+    x: number;
+    z: number;
+    label: string;
+  };
+  extraction_start: {
+    holdSec: number;
+  };
+  god_pillar: {
+    kind: 'repair' | 'extract' | 'enter';
+  };
+  toast: {
+    level: 'info' | 'success' | 'warning' | 'danger';
+    text: string;
+  };
+}
+
+export type GameEventType = keyof GameEventMap;
+type Listener<K extends GameEventType> = (payload: GameEventMap[K]) => void;
+
+export class EventBus {
+  private listeners = new Map<GameEventType, Set<Listener<never>>>();
+
+  on<K extends GameEventType>(type: K, listener: Listener<K>): () => void {
+    let set = this.listeners.get(type);
+    if (!set) {
+      set = new Set();
+      this.listeners.set(type, set);
+    }
+    set.add(listener as Listener<never>);
+    return () => {
+      set?.delete(listener as Listener<never>);
+    };
+  }
+
+  emit<K extends GameEventType>(type: K, payload: GameEventMap[K]): void {
+    const set = this.listeners.get(type);
+    if (!set) return;
+    for (const listener of set) {
+      (listener as Listener<K>)(payload);
+    }
+  }
+
+  clear(): void {
+    this.listeners.clear();
+  }
+}
