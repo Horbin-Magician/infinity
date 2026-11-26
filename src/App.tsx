@@ -100,6 +100,8 @@ export function App() {
           input.switchWeaponPressed = true;
         } else if (e.code === 'KeyQ') {
           input.skillPressed = true;
+        } else if (e.code === 'KeyE') {
+          input.sonarPressed = true;
         } else if (e.code === 'Digit1') {
           input.consumableSlotPressed = 0;
         } else if (e.code === 'Digit2') {
@@ -130,12 +132,23 @@ export function App() {
       if (e.button === 0) {
         inputRef.current.fireDown = true;
         inputRef.current.firePressed = true;
+      } else if (e.button === 2) {
+        inputRef.current.secondaryDown = true;
+        inputRef.current.secondaryPressed = true;
       }
     };
 
     const onMouseUp = (e: MouseEvent) => {
       if (e.button === 0) {
         inputRef.current.fireDown = false;
+      } else if (e.button === 2) {
+        inputRef.current.secondaryDown = false;
+      }
+    };
+
+    const onContextMenu = (e: MouseEvent) => {
+      if (gameWorld.phase === 'dungeon') {
+        e.preventDefault();
       }
     };
 
@@ -148,6 +161,7 @@ export function App() {
     const onBlur = () => {
       keysDownRef.current.clear();
       inputRef.current.fireDown = false;
+      inputRef.current.secondaryDown = false;
       updateMoveAxes();
     };
 
@@ -156,6 +170,7 @@ export function App() {
     window.addEventListener('mousemove', onMouseMove);
     window.addEventListener('mousedown', onMouseDown);
     window.addEventListener('mouseup', onMouseUp);
+    window.addEventListener('contextmenu', onContextMenu);
     window.addEventListener('wheel', onWheel, { passive: true });
     window.addEventListener('blur', onBlur);
 
@@ -179,6 +194,20 @@ export function App() {
       gameWorld.tick(rawDt, inputRef.current);
       viewport.render(gameWorld, rawDt);
 
+      // Update dynamic adaptive BGM tension state
+      const hasBoss = gameWorld.enemies.some((e) => e.defId === 'tyrant_zero' || e.defId === 'ghost_bride' || e.defId === 'rival_wolf_k');
+      const lowHpTension =
+        gameWorld.player && gameWorld.player.hp / gameWorld.player.maxHp < 0.35 ? 0.45 : 0;
+      const extractionTension = gameWorld.quest?.extractionActive ? 0.75 : 0;
+      const bossTension = hasBoss ? 0.9 : 0;
+      audioManager.updateMusicState({
+        phase: gameWorld.phase,
+        dungeonId: gameWorld.dungeon?.id ?? null,
+        tension: Math.max(lowHpTension, extractionTension, bossTension),
+        redCandleActive: gameWorld.rules?.redCandle.phase === 'active',
+        geneLockActive: (gameWorld.player?.geneActiveTimer ?? 0) > 0,
+      });
+
       snapshotAccum += rawDt;
       if (snapshotAccum >= 0.05 || gameWorld.phase !== lastPhase) {
         snapshotAccum = 0;
@@ -198,6 +227,7 @@ export function App() {
       window.removeEventListener('mousemove', onMouseMove);
       window.removeEventListener('mousedown', onMouseDown);
       window.removeEventListener('mouseup', onMouseUp);
+      window.removeEventListener('contextmenu', onContextMenu);
       window.removeEventListener('wheel', onWheel);
       window.removeEventListener('blur', onBlur);
       viewport.dispose();

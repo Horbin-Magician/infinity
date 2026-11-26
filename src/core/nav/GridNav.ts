@@ -13,6 +13,7 @@ export class GridNav {
   readonly tileSize: number;
   readonly tiles: TileType[];
   readonly explored: Uint8Array;
+  private readonly closedDoors = new Set<number>();
 
   constructor(layout: string[], tileSize: number) {
     this.height = layout.length;
@@ -57,7 +58,23 @@ export class GridNav {
   }
 
   isWalkable(gx: number, gz: number): boolean {
-    return this.getTile(gx, gz) !== 'wall';
+    if (!this.inBounds(gx, gz)) return false;
+    const idx = gz * this.width + gx;
+    if (this.tiles[idx] === 'wall') return false;
+    if (this.closedDoors.has(idx)) return false;
+    return true;
+  }
+
+  setDoorClosed(gx: number, gz: number, closed: boolean): void {
+    if (!this.inBounds(gx, gz)) return;
+    const idx = gz * this.width + gx;
+    if (closed) this.closedDoors.add(idx);
+    else this.closedDoors.delete(idx);
+  }
+
+  isDoorClosed(gx: number, gz: number): boolean {
+    if (!this.inBounds(gx, gz)) return false;
+    return this.closedDoors.has(gz * this.width + gx);
   }
 
   worldToGrid(x: number, z: number): GridCoord {

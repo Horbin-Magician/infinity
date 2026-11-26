@@ -14,16 +14,19 @@ import { angleDiff, dist, pointToSegmentDistance } from '../math/vec2';
 import type { GridNav } from '../nav/GridNav';
 import type {
   EnemyEntity,
+  EnemyProjectileEntity,
   FlareEntity,
   GrenadeEntity,
   PlayerState,
   QuestRuntimeState,
 } from '../types';
+import { hasChipEffect } from './ChipEffects';
 import { addGeneCharge } from './GeneLockSystem';
 
 export interface CombatContext {
   player: PlayerState;
   enemies: EnemyEntity[];
+  enemyProjectiles: EnemyProjectileEntity[];
   grenades: GrenadeEntity[];
   flares: FlareEntity[];
   nav: GridNav;
@@ -56,24 +59,46 @@ export function applyDamageToEnemy(
   const enemyDef = getEnemy(enemy.defId);
   const bloodline = getBloodline(ctx.player.bloodlineId);
   const geneActive = ctx.player.geneActiveTimer > 0;
+  const armorPiercing = geneActive || hasChipEffect(ctx.player, 'boss_pierce_15');
 
   let dmg = baseDamage;
   if (isMelee && bloodline.passiveEffects.includes('melee_damage_25')) {
     dmg *= 1.25;
   }
+  if (
+    hasChipEffect(ctx.player, 'boss_pierce_15') &&
+    (enemyDef.tier === 'elite' || enemyDef.tier === 'boss')
+  ) {
+    dmg *= 1.15;
+  }
 
-  const critChance = geneActive ? 0.55 : 0.08;
+  let critChance = geneActive ? (ctx.player.geneLockTier >= 2 ? 0.75 : 0.55) : 0.08;
+  if (!isMelee && ctx.player.isAiming) {
+    critChance += 0.15;
+  }
   const isCrit = ctx.rng() < critChance;
   if (isCrit) {
     dmg *= 1.5;
   }
 
-  // Maoshan passive: ranged weapons convert 20% damage to occult
+  // Occult conversion from Maoshan passive (20% ranged) and/or Occult Enchant chip (35% all weapons)
+  let occultConvertRatio = 0;
+  if (damageType !== 'occult') {
+    if (!isMelee && bloodline.passiveEffects.includes('ranged_occult_20')) {
+      occultConvertRatio += 0.2;
+    }
+    if (hasChipEffect(ctx.player, 'weapon_occult_35')) {
+      occultConvertRatio += 0.35;
+    }
+  }
+  occultConvertRatio = Math.min(0.85, occultConvertRatio);
+
   let finalDamage = 0;
-  let effectiveMult = getDamageMultiplier(damageType, enemyDef.resistances, geneActive);
-  if (!isMelee && damageType !== 'occult' && bloodline.passiveEffects.includes('ranged_occult_20')) {
-    const occultMult = getDamageMultiplier('occult', enemyDef.resistances, geneActive);
-    finalDamage = dmg * 0.8 * effectiveMult + dmg * 0.2 * occultMult;
+  let effectiveMult = getDamageMultiplier(damageType, enemyDef.resistances, armorPiercing);
+  if (occultConvertRatio > 0) {
+    const occultMult = getDamageMultiplier('occult', enemyDef.resistances, armorPiercing);
+    finalDamage =
+      dmg * (1 - occultConvertRatio) * effectiveMult + dmg * occultConvertRatio * occultMult;
     effectiveMult = finalDamage / dmg;
   } else {
     finalDamage = dmg * effectiveMult;
@@ -92,6 +117,12 @@ export function applyDamageToEnemy(
   );
   enemy.x = pushed.x;
   enemy.z = pushed.z;
+
+  // Blood Capacitor chip: melee hits recharge optical/bio shield (+8 up to 60)
+  if (isMelee && hasChipEffect(ctx.player, 'melee_shield_charge')) {
+    ctx.player.shield = Math.min(60, ctx.player.shield + 8);
+    ctx.player.shieldTimer = Math.max(ctx.player.shieldTimer, 8);
+  }
 
   // Vampire lifesteal (12% on melee or close-range <= 4.5m)
   if (
@@ -146,18 +177,45 @@ export function applyDamageToPlayer(
   rawDamage: number,
   damageType: DamageType,
   sourceLabel: string,
-  ignoreInvuln = false
-): { died: boolean; mitigatedBySubstitute: boolean } {
+  ignoreInvuln = false,
+  attackerEnemy?: EnemyEntity
+): { died: boolean; mitigatedBySubstitute: boolean; parried: boolean } {
   const player = ctx.player;
-  if (player.hp <= 0) return { died: true, mitigatedBySubstitute: false };
+  if (player.hp <= 0) return { died: true, mitigatedBySubstitute: false, parried: false };
   if (!ignoreInvuln && player.invulnTimer > 0) {
-    return { died: false, mitigatedBySubstitute: false };
+    return { died: false, mitigatedBySubstitute: false, parried: false };
+  }
+
+  // Melee Perfect Parry window (Right-click timing, enhanced with Vibro Blade)
+  if (!ignoreInvuln && player.parryWindowTimer > 0 && player.isBlocking) {
+    player.parryWindowTimer = 0;
+    addGeneCharge(player, 18);
+    if (attackerEnemy) {
+      attackerEnemy.stunTimer = Math.max(attackerEnemy.stunTimer, 1.5);
+      attackerEnemy.state = 'stunned';
+      attackerEnemy.windupTimer = 0;
+    }
+    ctx.events.emit('parry', { x: player.x, z: player.z, reflected: false });
+    ctx.events.emit('toast', {
+      level: 'success',
+      text: `【精准弹反】化解了 ${sourceLabel} 的攻击！潜能 +18%`,
+    });
+    return { died: false, mitigatedBySubstitute: false, parried: true };
   }
 
   const bloodline = getBloodline(player.bloodlineId);
   let dmg = rawDamage;
   if (damageType === 'fire' && bloodline.passiveEffects.includes('fire_vuln_25')) {
     dmg *= 1.25;
+  }
+  // Melee Guard reduces incoming non-rule damage by 60%
+  if (!ignoreInvuln && player.isBlocking) {
+    dmg *= 0.4;
+    player.stamina = Math.max(0, player.stamina - 12);
+  }
+  // Tier 2 Gene Lock body hardening reduces all damage by 40%
+  if (player.geneActiveTimer > 0 && player.geneLockTier >= 2) {
+    dmg *= 0.6;
   }
   dmg = Math.round(dmg);
 
@@ -166,6 +224,23 @@ export function applyDamageToPlayer(
     const absorbed = Math.min(player.shield, dmg);
     player.shield -= absorbed;
     dmg -= absorbed;
+  }
+
+  // Tier 2 Gene Lock fatal-blow hardening save (once per activation)
+  if (
+    dmg >= player.hp &&
+    player.geneActiveTimer > 0 &&
+    player.geneLockTier >= 2 &&
+    !player.geneTier2SaveUsed
+  ) {
+    player.geneTier2SaveUsed = true;
+    player.hp = 1;
+    player.invulnTimer = 0.85;
+    ctx.events.emit('toast', {
+      level: 'warning',
+      text: '【二阶基因锁·肉体硬化】强行锁住 1 HP 抗下致命伤！',
+    });
+    return { died: false, mitigatedBySubstitute: false, parried: false };
   }
 
   // Check passive Paper Substitute death save!
@@ -183,7 +258,7 @@ export function applyDamageToPlayer(
         level: 'success',
         text: `【替死纸人】自动碎裂，替你挡下了来自 ${sourceLabel} 的致命一击！（无敌 2 秒）`,
       });
-      return { died: false, mitigatedBySubstitute: true };
+      return { died: false, mitigatedBySubstitute: true, parried: false };
     }
   }
 
@@ -207,7 +282,7 @@ export function applyDamageToPlayer(
     }
   }
 
-  return { died: player.hp <= 0, mitigatedBySubstitute: false };
+  return { died: player.hp <= 0, mitigatedBySubstitute: false, parried: false };
 }
 
 export function grantTrauma(player: PlayerState, traumaId: TraumaId, events: EventBus): void {
@@ -342,6 +417,74 @@ export function updateCombat(
   }
 }
 
+export function updateEnemyProjectiles(
+  ctx: CombatContext,
+  worldDt: number
+): { playerDied: boolean } {
+  const { player, enemies, nav, events } = ctx;
+  let playerDied = false;
+
+  for (let i = ctx.enemyProjectiles.length - 1; i >= 0; i--) {
+    const proj = ctx.enemyProjectiles[i]!;
+    proj.lifeTimer -= worldDt;
+    if (proj.lifeTimer <= 0) {
+      ctx.enemyProjectiles.splice(i, 1);
+      continue;
+    }
+
+    const nextX = proj.x + proj.vx * worldDt;
+    const nextZ = proj.z + proj.vz * worldDt;
+    const { gx, gz } = nav.worldToGrid(nextX, nextZ);
+    if (!nav.isWalkable(gx, gz)) {
+      ctx.enemyProjectiles.splice(i, 1);
+      continue;
+    }
+    proj.x = nextX;
+    proj.z = nextZ;
+
+    if (proj.reflected) {
+      let hit = false;
+      for (const enemy of enemies) {
+        if (enemy.hp <= 0) continue;
+        if (dist(proj.x, proj.z, enemy.x, enemy.z) <= enemy.radius + 0.35) {
+          applyDamageToEnemy(ctx, enemy, proj.damage * 1.6, 'piercing', proj.vx * 0.12, proj.vz * 0.12, false);
+          hit = true;
+          break;
+        }
+      }
+      if (hit) {
+        ctx.enemyProjectiles.splice(i, 1);
+      }
+      continue;
+    }
+
+    // Check hit against player
+    if (dist(proj.x, proj.z, player.x, player.z) <= player.radius + 0.28) {
+      // Vibro Blade / Melee parry reflects enemy projectiles!
+      if (player.parryWindowTimer > 0 && player.isBlocking) {
+        proj.reflected = true;
+        proj.vx = -proj.vx * 1.35;
+        proj.vz = -proj.vz * 1.35;
+        proj.lifeTimer = 1.6;
+        player.parryWindowTimer = 0;
+        addGeneCharge(player, 18);
+        events.emit('parry', { x: player.x, z: player.z, reflected: true });
+        events.emit('toast', {
+          level: 'success',
+          text: '【高频弹反】精准反弹敌方射弹！潜能 +18%',
+        });
+        continue;
+      }
+
+      const res = applyDamageToPlayer(ctx, proj.damage, proj.damageType, '敌对轮回者电磁射弹');
+      if (res.died) playerDied = true;
+      ctx.enemyProjectiles.splice(i, 1);
+    }
+  }
+
+  return { playerDied };
+}
+
 function finishReload(runtime: { ammoInMag: number; reserveAmmo: number }, magSize: number): void {
   const needed = magSize - runtime.ammoInMag;
   const taken = Math.min(needed, runtime.reserveAmmo);
@@ -372,14 +515,16 @@ function performRangedAttack(
   player.fireCooldown = 1 / weapon.fireRate;
   ctx.onPlayerActionForRules('fire');
 
-  const spreadRad = (weapon.spreadDeg * Math.PI) / 180;
+  const spreadFactor = player.isAiming ? 0.35 : 1.0;
+  const effectiveRange = player.isAiming ? weapon.range * 1.2 : weapon.range;
+  const spreadRad = ((weapon.spreadDeg * spreadFactor) * Math.PI) / 180;
   for (let p = 0; p < weapon.pellets; p++) {
     const offset = (ctx.rng() - 0.5) * spreadRad;
     const angle = player.facingAngle + offset;
     const dirX = Math.cos(angle);
     const dirZ = Math.sin(angle);
 
-    const wallHit = ctx.nav.raycastWall(player.x, player.z, dirX, dirZ, weapon.range);
+    const wallHit = ctx.nav.raycastWall(player.x, player.z, dirX, dirZ, effectiveRange);
     let endX = wallHit.x;
     let endZ = wallHit.z;
     let bestT = 1.0;
@@ -419,15 +564,18 @@ function performRangedAttack(
     });
   }
 
-  // Emit gunshot noise ripple & alert enemies
+  // Emit gunshot noise ripple & alert enemies (reduced by Acoustic Suppressor chip)
+  const effectiveNoise = hasChipEffect(player, 'noise_reduce_45')
+    ? weapon.noiseRadius * 0.55
+    : weapon.noiseRadius;
   events.emit('sound_ripple', {
     x: player.x,
     z: player.z,
-    radius: weapon.noiseRadius,
+    radius: effectiveNoise,
     source: 'player',
-    intensity: 1.0,
+    intensity: hasChipEffect(player, 'noise_reduce_45') ? 0.55 : 1.0,
   });
-  ctx.alertEnemiesAt(player.x, player.z, weapon.noiseRadius);
+  ctx.alertEnemiesAt(player.x, player.z, effectiveNoise);
 }
 
 function performMeleeAttack(ctx: CombatContext, weapon: ReturnType<typeof getWeapon>): void {

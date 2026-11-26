@@ -1,15 +1,38 @@
 import type { EventBus } from '@/core/EventBus';
+import type { GamePhase } from '@/core/types';
+
+export interface MusicState {
+  phase: GamePhase;
+  dungeonId: string | null;
+  tension: number; // 0 (calm) .. 1 (boss / extraction / gene lock / red candle)
+  redCandleActive: boolean;
+  geneLockActive: boolean;
+}
+
+const PENTATONIC_MANOR = [146.83, 164.81, 196.0, 220.0, 261.63, 293.66]; // D3 E3 G3 A3 C4 D4
+const HIVE_BASS_NOTES = [55.0, 55.0, 61.74, 51.91]; // A1, A1, B1, G#1
+const HUB_CHORD_NOTES = [130.81, 196.0, 246.94, 293.66]; // C3 G3 B3 D4 ethereal pad
 
 export class AudioManager {
   private ctx: AudioContext | null = null;
   private muted = false;
   private unsubscribers: Array<() => void> = [];
+  private bgmInterval: number | null = null;
+  private bgmStep = 0;
+  private musicState: MusicState = {
+    phase: 'title',
+    dungeonId: null,
+    tension: 0,
+    redCandleActive: false,
+    geneLockActive: false,
+  };
 
   unlock(): void {
     if (typeof window === 'undefined') return;
     if (!this.ctx) {
       const AudioCtx =
-        window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
       if (AudioCtx) {
         this.ctx = new AudioCtx();
       }
@@ -17,6 +40,7 @@ export class AudioManager {
     if (this.ctx && this.ctx.state === 'suspended') {
       void this.ctx.resume().catch(() => {});
     }
+    this.ensureBgmLoop();
   }
 
   setMuted(muted: boolean): void {
@@ -25,6 +49,86 @@ export class AudioManager {
 
   isMuted(): boolean {
     return this.muted;
+  }
+
+  updateMusicState(next: MusicState): void {
+    this.musicState = next;
+  }
+
+  private ensureBgmLoop(): void {
+    if (typeof window === 'undefined' || this.bgmInterval !== null) return;
+    // 250ms rhythmic step scheduler driving procedural adaptive ambience & BGM
+    this.bgmInterval = window.setInterval(() => {
+      this.tickBgmStep();
+    }, 250);
+  }
+
+  private tickBgmStep(): void {
+    if (this.muted || !this.ctx || this.ctx.state !== 'running') return;
+    const step = this.bgmStep++;
+    const { phase, dungeonId, tension, redCandleActive, geneLockActive } = this.musicState;
+
+    if (phase === 'title' || phase === 'hub' || phase === 'result') {
+      // Ethereal Main God Sanctuary ambient pad every 8 steps (2s)
+      if (step % 8 === 0) {
+        const note = HUB_CHORD_NOTES[(step / 8) % HUB_CHORD_NOTES.length]!;
+        this.playPadTone(note, 2.3, 'sine', 0.028);
+        this.playPadTone(note * 1.5, 2.0, 'triangle', 0.012);
+      }
+      return;
+    }
+
+    // Dungeon adaptive BGM by world genre + dynamic combat tension
+    const highTension = tension >= 0.55 || geneLockActive;
+
+    if (dungeonId === 'huaiyin_manor') {
+      if (redCandleActive) {
+        // Eerie tense drone while red candle is extinguished
+        if (step % 4 === 0) {
+          this.playPadTone(73.42, 0.95, 'sawtooth', 0.025, 260);
+        }
+        return;
+      }
+      // Sparse eerie pentatonic bell / guzheng plucks + low shrine hum
+      if (step % 8 === 0) {
+        this.playPadTone(73.42, 2.1, 'sine', 0.032);
+      }
+      const pluckMod = highTension ? 2 : 6;
+      if (step % pluckMod === 0) {
+        const idx = (step * 3) % PENTATONIC_MANOR.length;
+        const freq = PENTATONIC_MANOR[idx]! * (highTension ? 2 : 1);
+        this.playTone(freq, freq * 0.985, 0.55, 'triangle', highTension ? 0.038 : 0.024);
+      }
+      if (highTension && step % 2 === 1) {
+        this.playTone(98, 48, 0.14, 'sine', 0.045);
+      }
+    } else if (dungeonId === 'zero_express') {
+      // Steampunk express rail chug rhythm (du-du-CHUG) + tense brass pulse
+      const railAccent = step % 4 === 0 || step % 4 === 2;
+      if (railAccent || highTension) {
+        this.playNoiseBurst(0.06, railAccent ? 380 : 620, highTension ? 0.045 : 0.025);
+      }
+      if (step % 4 === 0) {
+        const bass = highTension ? 82.41 : 65.41;
+        this.playPadTone(bass, 0.42, 'sawtooth', highTension ? 0.038 : 0.022, 320);
+      }
+      if (highTension && step % 2 === 0) {
+        const arp = step % 8 < 4 ? 220 : 261.63;
+        this.playTone(arp, arp * 0.96, 0.18, 'square', 0.022);
+      }
+    } else {
+      // Abyss Hive: cold dark sci-fi industrial sub-pulse
+      if (step % 4 === 0) {
+        const bass = HIVE_BASS_NOTES[Math.floor(step / 4) % HIVE_BASS_NOTES.length]!;
+        this.playPadTone(bass, 0.9, 'sawtooth', highTension ? 0.042 : 0.024, highTension ? 360 : 180);
+      }
+      if (highTension && step % 2 === 0) {
+        this.playTone(110, 52, 0.13, 'triangle', 0.05);
+        if (step % 4 === 2) {
+          this.playNoiseBurst(0.045, 1100, 0.032);
+        }
+      }
+    }
   }
 
   playUiSound(kind: 'hover' | 'click' | 'confirm' | 'buy' | 'equip' | 'error' | 'watch'): void {
@@ -50,7 +154,7 @@ export class AudioManager {
   }
 
   bindEvents(events: EventBus): void {
-    this.dispose();
+    this.unbindEvents();
     this.unsubscribers.push(
       events.on('fire', (e) => {
         if (e.weaponId === 'shotgun_pump') {
@@ -102,7 +206,6 @@ export class AudioManager {
         this.playTone(440, 880, 0.35, 'sine', 0.14);
       }),
       events.on('rule_warning', () => {
-        // Eerie high bell / suona tone
         this.playTone(784, 740, 0.55, 'sawtooth', 0.15);
         this.playTone(1174, 1108, 0.65, 'sine', 0.12);
       }),
@@ -121,8 +224,53 @@ export class AudioManager {
       }),
       events.on('heal', () => {
         this.playTone(440, 660, 0.22, 'sine', 0.14);
+      }),
+      events.on('sonar_pulse', () => {
+        this.playTone(980, 1480, 0.32, 'sine', 0.14);
+        this.playTone(490, 740, 0.42, 'triangle', 0.08);
+      }),
+      events.on('parry', () => {
+        this.playTone(1240, 2100, 0.16, 'triangle', 0.2);
+        this.playNoiseBurst(0.08, 1800, 0.16);
+      }),
+      events.on('door_toggle', () => {
+        this.playNoiseBurst(0.14, 340, 0.14);
+        this.playTone(180, 110, 0.15, 'square', 0.09);
+      }),
+      events.on('enemy_fire', () => {
+        this.playNoiseBurst(0.09, 520, 0.16);
+        this.playTone(320, 110, 0.1, 'sawtooth', 0.14);
       })
     );
+  }
+
+  private playPadTone(
+    freq: number,
+    durationSec: number,
+    type: OscillatorType,
+    volume: number,
+    lowpassHz = 600
+  ): void {
+    if (this.muted || !this.ctx || this.ctx.state !== 'running') return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const filter = this.ctx.createBiquadFilter();
+    const gain = this.ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, now);
+
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(lowpassHz, now);
+
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(volume, now + Math.min(0.25, durationSec * 0.35));
+    gain.gain.exponentialRampToValueAtTime(0.001, now + durationSec);
+
+    osc.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + durationSec + 0.03);
   }
 
   private playTone(
@@ -177,8 +325,16 @@ export class AudioManager {
     src.stop(now + durationSec + 0.02);
   }
 
-  dispose(): void {
+  private unbindEvents(): void {
     for (const unsub of this.unsubscribers) unsub();
     this.unsubscribers = [];
+  }
+
+  dispose(): void {
+    this.unbindEvents();
+    if (this.bgmInterval !== null && typeof window !== 'undefined') {
+      window.clearInterval(this.bgmInterval);
+      this.bgmInterval = null;
+    }
   }
 }

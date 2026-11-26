@@ -31,7 +31,14 @@ export function findNearbyInteractable(
   let bestDist = INTERACT_RANGE;
 
   for (const item of interactables) {
-    if (item.completed && item.kind !== 'extraction' && item.kind !== 'lore_note') continue;
+    if (
+      item.completed &&
+      item.kind !== 'extraction' &&
+      item.kind !== 'lore_note' &&
+      item.kind !== 'door'
+    ) {
+      continue;
+    }
     const d = dist(player.x, player.z, item.x, item.z);
     if (d <= bestDist) {
       bestDist = d;
@@ -47,6 +54,8 @@ export function findNearbyInteractable(
   if (best.requiresFlag && !quest.flags[best.requiresFlag]) {
     locked = true;
     hint = `已锁定：需要先在【保安警卫室】终端读取门禁密码`;
+  } else if (best.kind === 'door') {
+    hint = best.doorOpen ? `[F] 关闭 ${best.label}（阻断追兵与视线）` : `[F] 开启 ${best.label}`;
   } else if (best.kind === 'extraction') {
     if (!quest.mainReadyToExtract) {
       locked = true;
@@ -56,6 +65,8 @@ export function findNearbyInteractable(
         quest.extractionRemainingSec > 0
           ? `撤离程序启动中... 剩余 ${Math.ceil(quest.extractionRemainingSec)} 秒`
           : `[F] 立即踏入主神光柱撤离！`;
+    } else if (quest.flags['manor_truth_revealed']) {
+      hint = `[F] 发动【红妆超度仪式】（持三封书信和平破局，免战新娘！）`;
     } else {
       hint = `[F] 启动${best.label}（开始坚守撤离）`;
     }
@@ -63,6 +74,10 @@ export function findNearbyInteractable(
     hint = `[F] 重启 ${best.label}`;
   } else if (best.kind === 'copper_coin') {
     hint = `[F] 拾取 ${best.label}`;
+  } else if (best.kind === 'brake_lock') {
+    hint = `[F] 解除 ${best.label}`;
+  } else if (best.kind === 'black_box') {
+    hint = `[F] 夺取 ${best.label}（隐藏支线）`;
   } else if (best.kind === 'supply_crate') {
     hint = `[F] 搜刮 ${best.label}`;
   } else if (best.kind === 'lore_note' || best.kind === 'clue_letter') {
@@ -81,6 +96,7 @@ export function performInteract(
   player: PlayerState,
   interactables: InteractableEntity[],
   quest: QuestRuntimeState,
+  nav: GridNav,
   events: EventBus,
   callbacks: QuestCallbacks
 ): boolean {
@@ -102,26 +118,56 @@ export function performInteract(
   });
 
   switch (item.kind) {
+    case 'door': {
+      const nextOpen = !item.doorOpen;
+      if (!nextOpen && item.gridX !== undefined && item.gridZ !== undefined) {
+        // Prevent closing a door directly on top of the player
+        const pTile = nav.worldToGrid(player.x, player.z);
+        if (pTile.gx === item.gridX && pTile.gz === item.gridZ) {
+          events.emit('toast', { level: 'warning', text: '请先退离门框再关闭气密门！' });
+          return false;
+        }
+      }
+      item.doorOpen = nextOpen;
+      if (item.gridX !== undefined && item.gridZ !== undefined) {
+        nav.setDoorClosed(item.gridX, item.gridZ, !nextOpen);
+      }
+      events.emit('door_toggle', { x: item.x, z: item.z, open: nextOpen });
+      events.emit('sound_ripple', {
+        x: item.x,
+        z: item.z,
+        radius: 5.5,
+        source: 'environment',
+        intensity: 0.6,
+      });
+      events.emit('toast', {
+        level: 'info',
+        text: nextOpen ? `已开启 ${item.label}` : `已闭锁 ${item.label}（可阻挡视线与追兵）`,
+      });
+      return true;
+    }
+
     case 'generator':
-    case 'copper_coin': {
+    case 'copper_coin':
+    case 'brake_lock': {
       item.completed = true;
       quest.mainObjectiveProgress += 1;
       events.emit('sound_ripple', {
         x: item.x,
         z: item.z,
-        radius: item.kind === 'generator' ? 14 : 4,
+        radius: item.kind === 'copper_coin' ? 4 : 13,
         source: 'environment',
         intensity: 0.9,
       });
       if (quest.mainObjectiveProgress >= quest.mainObjectiveTarget) {
         quest.mainReadyToExtract = true;
-        events.emit('toast', {
-          level: 'success',
-          text:
-            item.kind === 'generator'
-              ? '3/3 备用发电机已全部重启！速回【中央电梯大厅】启动撤离！'
-              : '3/3 镇魂铜钱已集齐！速回【正堂香案】安放镇煞！',
-        });
+        const doneMsg =
+          item.kind === 'generator'
+            ? '3/3 备用发电机已全部重启！速回【中央电梯大厅】启动撤离！'
+            : item.kind === 'copper_coin'
+              ? '3/3 镇魂铜钱已集齐！速回【正堂香案】安放镇煞！'
+              : '3/3 紧急制动锁已全部解除！速往【车头控制室】接管列车！';
+        events.emit('toast', { level: 'success', text: doneMsg });
       } else {
         events.emit('toast', {
           level: 'info',
@@ -162,6 +208,17 @@ export function performInteract(
       return true;
     }
 
+    case 'black_box': {
+      item.completed = true;
+      if (item.setsFlag) quest.flags[item.setsFlag] = true;
+      quest.pendingSafeBoxLoots.push('列车加密黑匣子');
+      const sq = dungeon.sideQuests.find((q) => q.id === 'express_black_box');
+      if (sq) {
+        completeSideQuest(quest, sq, events);
+      }
+      return true;
+    }
+
     case 'supply_crate': {
       item.completed = true;
       const pts = item.lootPoints ?? 150;
@@ -193,10 +250,11 @@ export function performInteract(
         callbacks.onOpenNote(entry);
       }
       if (quest.lettersCollected >= 3) {
-        const sq = dungeon.sideQuests.find((q) => q.id === 'manor_red_letters');
-        if (sq) {
-          completeSideQuest(quest, sq, events);
-        }
+        quest.flags['manor_truth_revealed'] = true;
+        events.emit('toast', {
+          level: 'success',
+          text: '3/3 冥婚真相书信已集齐！携铜钱回【正堂香案】可直接发动【和平超度】，免去死战！',
+        });
       } else {
         events.emit('toast', {
           level: 'info',
@@ -222,16 +280,32 @@ export function performInteract(
 
     case 'extraction': {
       if (!quest.extractionActive) {
+        // Peaceful exorcism branch in Huaiyin Manor when all 3 clue letters are collected!
+        if (dungeon.id === 'huaiyin_manor' && quest.flags['manor_truth_revealed']) {
+          quest.extractionActive = true;
+          quest.extractionRemainingSec = 8;
+          events.emit('extraction_start', { holdSec: 8 });
+          const sq = dungeon.sideQuests.find((q) => q.id === 'manor_red_letters');
+          if (sq) {
+            completeSideQuest(quest, sq, events);
+          }
+          events.emit('toast', {
+            level: 'success',
+            text: '你高诵沈晚晴真名焚信超度！怨灵执念尽散，生门开启——8 秒后平安回归！',
+          });
+          return true;
+        }
+
         quest.extractionActive = true;
         quest.extractionRemainingSec = dungeon.extractionHoldSec;
         events.emit('extraction_start', { holdSec: dungeon.extractionHoldSec });
-        events.emit('toast', {
-          level: 'danger',
-          text:
-            dungeon.id === 'abyss_hive'
-              ? `中央电梯已启动！坚守 ${dungeon.extractionHoldSec} 秒——警报：【暴君·零号】正在逼近！`
-              : `正堂镇煞阵已启！坚守 ${dungeon.extractionHoldSec} 秒——【冥婚新娘】现身！`,
-        });
+        const waveMsg =
+          dungeon.id === 'abyss_hive'
+            ? `中央电梯已启动！坚守 ${dungeon.extractionHoldSec} 秒——警报：【暴君·零号】正在逼近！`
+            : dungeon.id === 'zero_express'
+              ? `主神公告：敌对轮回者【孤狼·K】已降临车厢！坚守 ${dungeon.extractionHoldSec} 秒或将其斩杀！`
+              : `正堂镇煞阵已启！坚守 ${dungeon.extractionHoldSec} 秒——【冥婚新娘】现身！`;
+        events.emit('toast', { level: 'danger', text: waveMsg });
         callbacks.onSpawnExtractionWave();
       } else if (quest.extractionRemainingSec <= 0) {
         callbacks.onExtractionComplete();
@@ -266,6 +340,14 @@ export function updateQuestTimers(
     !quest.completedSideQuestIds.includes('manor_slay_bride')
   ) {
     const sq = dungeon.sideQuests.find((q) => q.id === 'manor_slay_bride');
+    if (sq) completeSideQuest(quest, sq, events);
+  }
+  if (
+    quest.bossesKilled.includes('rival_wolf_k') &&
+    !quest.completedSideQuestIds.includes('express_kill_rival')
+  ) {
+    quest.pendingSafeBoxLoots.push('孤狼战利品芯片');
+    const sq = dungeon.sideQuests.find((q) => q.id === 'express_kill_rival');
     if (sq) completeSideQuest(quest, sq, events);
   }
 

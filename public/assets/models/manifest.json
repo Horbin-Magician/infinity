@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "description": "Drop Tripo3D / Meshy exported .glb models into public/assets/models/ and set enabled: true for any visualKey to hot-swap procedural meshes with zero GameCore changes.",
+  "models": {
+    "player": { "url": "/assets/models/player.glb", "scale": 1.0, "rotationY": 0, "enabled": false },
+    "enemy_zombie": { "url": "/assets/models/enemy_zombie.glb", "scale": 1.0, "rotationY": 0, "enabled": false },
+    "enemy_stalker": { "url": "/assets/models/enemy_stalker.glb", "scale": 1.0, "rotationY": 0, "enabled": false },
+    "enemy_tyrant": { "url": "/assets/models/enemy_tyrant.glb", "scale": 1.4, "rotationY": 0, "enabled": false },
+    "enemy_wraith": { "url": "/assets/models/enemy_wraith.glb", "scale": 1.0, "rotationY": 0, "enabled": false },
+    "enemy_bride": { "url": "/assets/models/enemy_bride.glb", "scale": 1.15, "rotationY": 0, "enabled": false },
+    "enemy_automaton": { "url": "/assets/models/enemy_automaton.glb", "scale": 1.05, "rotationY": 0, "enabled": false },
+    "enemy_rival": { "url": "/assets/models/enemy_rival.glb", "scale": 1.0, "rotationY": 0, "enabled": false }
+  }
+}

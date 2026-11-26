@@ -3,6 +3,7 @@ import type { EventBus } from '../EventBus';
 import { angleDiff, dist, normalize } from '../math/vec2';
 import type { GridNav } from '../nav/GridNav';
 import type { EnemyEntity, FlareEntity, PlayerState } from '../types';
+import { hasChipEffect } from './ChipEffects';
 import { applyDamageToPlayer, type CombatContext } from './CombatSystem';
 import { addGeneCharge } from './GeneLockSystem';
 
@@ -19,6 +20,9 @@ export function isPointVisibleToPlayer(
 ): boolean {
   if (player.eyeOfHeavenTimer > 0) {
     return dist(player.x, player.z, x, z) <= 22;
+  }
+  if (player.sonarActiveTimer > 0) {
+    return dist(player.x, player.z, x, z) <= 24;
   }
 
   const d = dist(player.x, player.z, x, z);
@@ -88,14 +92,18 @@ export function updateEnemies(
     enemy.attackCooldown = Math.max(0, enemy.attackCooldown - worldDt);
     enemy.slowTimer = Math.max(0, enemy.slowTimer - worldDt);
     enemy.specialCooldown = Math.max(0, enemy.specialCooldown - worldDt);
+    enemy.rangedCooldown = Math.max(0, enemy.rangedCooldown - worldDt);
+    enemy.dashCooldown = Math.max(0, enemy.dashCooldown - worldDt);
+    enemy.geneActiveTimer = Math.max(0, enemy.geneActiveTimer - worldDt);
 
-    // Visibility check against player's flashlight cone / flares / Eye of Heaven
+    // Visibility check against player's flashlight cone / flares / Eye of Heaven / Sonar
     enemy.visibleToPlayer = isPointVisibleToPlayer(player, flares, nav, enemy.x, enemy.z);
 
-    // Sanity drain from nearby occult entities
+    // Sanity drain from nearby occult entities (mitigated 35% by Spirit Conduit chip)
     const distToPlayer = dist(enemy.x, enemy.z, player.x, player.z);
     if (def.sanityDrainPerSec > 0 && distToPlayer <= 6.5 && enemy.visibleToPlayer) {
-      player.sanity = Math.max(0, player.sanity - def.sanityDrainPerSec * worldDt);
+      const sanityMult = hasChipEffect(player, 'spirit_sanity_guard') ? 0.65 : 1.0;
+      player.sanity = Math.max(0, player.sanity - def.sanityDrainPerSec * sanityMult * worldDt);
     }
 
     // Stunned (e.g. Seal Talisman)
@@ -143,7 +151,7 @@ export function updateEnemies(
         enemy.state = 'chase';
         enemy.nearMissAwarded = false;
         if (distToPlayer <= def.attackRange + player.radius + 0.55) {
-          const res = applyDamageToPlayer(ctx, def.contactDamage, def.damageType, def.name);
+          const res = applyDamageToPlayer(ctx, def.contactDamage, def.damageType, def.name, false, enemy);
           if (res.died) playerDied = true;
         }
       }
@@ -160,6 +168,78 @@ export function updateEnemies(
       enemy.windupTimer = def.tier === 'boss' ? 0.42 : 0.28;
       enemy.nearMissAwarded = false;
       continue;
+    }
+
+    // Rival Reincarnator AI: Gene Lock trigger, tactical roll, and electromagnetic burst fire
+    if (def.aiBehavior === 'rival_gunner' && enemy.state === 'chase') {
+      // Trigger Rival Tier-1 Gene Lock below 45% HP
+      if (!enemy.geneUsed && enemy.hp / enemy.maxHp <= 0.45) {
+        enemy.geneUsed = true;
+        enemy.geneActiveTimer = 7.0;
+        events.emit('sound_ripple', {
+          x: enemy.x,
+          z: enemy.z,
+          radius: 12,
+          source: 'enemy',
+          intensity: 1.4,
+        });
+        events.emit('toast', {
+          level: 'danger',
+          text: '警告！敌对轮回者【孤狼·K】解开了一阶基因锁，攻速与移速暴涨！',
+        });
+      }
+
+      // Tactical side-roll away if player gets too close
+      if (distToPlayer < 3.4 && enemy.dashCooldown <= 0) {
+        enemy.dashCooldown = enemy.geneActiveTimer > 0 ? 2.6 : 4.2;
+        const awayAngle = Math.atan2(enemy.z - player.z, enemy.x - player.x) + (ctx.rng() > 0.5 ? 0.85 : -0.85);
+        const target = nav.resolveCircleCollision(
+          enemy.x + Math.cos(awayAngle) * 3.0,
+          enemy.z + Math.sin(awayAngle) * 3.0,
+          enemy.radius
+        );
+        enemy.x = target.x;
+        enemy.z = target.z;
+        events.emit('dash', {
+          x: enemy.x,
+          z: enemy.z,
+          toX: target.x,
+          toZ: target.z,
+          kind: 'roll',
+        });
+      }
+
+      // Ranged electromagnetic rifle shot
+      if (distToPlayer >= 2.8 && distToPlayer <= 14.5 && canSeePlayer && enemy.rangedCooldown <= 0) {
+        enemy.rangedCooldown = enemy.geneActiveTimer > 0 ? 0.72 : 1.35;
+        const dir = normalize(player.x - enemy.x, player.z - enemy.z);
+        const speed = enemy.geneActiveTimer > 0 ? 15.5 : 12.5;
+        ctx.enemyProjectiles.push({
+          id: ctx.nextEntityId(),
+          x: enemy.x + dir.x * 0.55,
+          z: enemy.z + dir.z * 0.55,
+          vx: dir.x * speed,
+          vz: dir.z * speed,
+          damage: enemy.geneActiveTimer > 0 ? 26 : 20,
+          damageType: 'piercing',
+          lifeTimer: 1.6,
+          fromEnemyId: enemy.id,
+          reflected: false,
+        });
+        events.emit('enemy_fire', {
+          x: enemy.x,
+          z: enemy.z,
+          endX: player.x,
+          endZ: player.z,
+        });
+        events.emit('sound_ripple', {
+          x: enemy.x,
+          z: enemy.z,
+          radius: 9,
+          source: 'enemy',
+          intensity: 0.9,
+        });
+      }
     }
 
     // Boss special abilities
@@ -240,7 +320,8 @@ export function updateEnemies(
 
       const dir = normalize(moveGoalX - enemy.x, moveGoalZ - enemy.z);
       const slowMult = enemy.slowTimer > 0 ? 0.45 : 1.0;
-      const speed = def.moveSpeed * slowMult;
+      const rivalGeneMult = enemy.geneActiveTimer > 0 ? 1.35 : 1.0;
+      const speed = def.moveSpeed * slowMult * rivalGeneMult;
       enemy.vx = dir.x * speed;
       enemy.vz = dir.z * speed;
 

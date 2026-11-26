@@ -14,15 +14,27 @@ import { GridNav } from './nav/GridNav';
 import { createDefaultSave, SaveManager, type KeyValueStorage } from './save/SaveManager';
 import {
   buyBloodline,
+  buyChip,
   buyConsumable,
   buyWeapon,
   equipBloodline,
+  equipChip,
   equipWeapon,
+  hireAdvisor,
   mergeSideQuests,
   repairAllTraumas,
   repairTrauma,
+  storeConsumableToSafeBox,
+  unlockGeneLockTier2,
+  withdrawOrSellSafeBoxItem,
 } from './systems/EconomySystem';
-import { isInPerfectReloadWindow, updateCombat, type CombatContext } from './systems/CombatSystem';
+import { hasChipEffect } from './systems/ChipEffects';
+import {
+  isInPerfectReloadWindow,
+  updateCombat,
+  updateEnemyProjectiles,
+  type CombatContext,
+} from './systems/CombatSystem';
 import { alertEnemiesInRadius, updateEnemies } from './systems/EnemyAISystem';
 import { getTimeScales, tryActivateGeneLock, updateGeneLock } from './systems/GeneLockSystem';
 import { updatePlayerMovement } from './systems/MovementSystem';
@@ -40,6 +52,7 @@ import {
 } from './systems/RuleSystem';
 import type {
   EnemyEntity,
+  EnemyProjectileEntity,
   FlareEntity,
   GamePhase,
   GrenadeEntity,
@@ -71,6 +84,7 @@ export class GameWorld {
   nav: GridNav | null = null;
   player: PlayerState | null = null;
   enemies: EnemyEntity[] = [];
+  enemyProjectiles: EnemyProjectileEntity[] = [];
   grenades: GrenadeEntity[] = [];
   flares: FlareEntity[] = [];
   interactables: InteractableEntity[] = [];
@@ -178,6 +192,51 @@ export class GameWorld {
     return res.ok;
   }
 
+  commandBuyChip(chipId: string): boolean {
+    const res = buyChip(this.save, chipId);
+    this.save = res.ok ? this.saveManager.save(res.save) : res.save;
+    this.events.emit('toast', { level: res.ok ? 'success' : 'warning', text: res.message });
+    return res.ok;
+  }
+
+  commandEquipChip(chipId: string | null, slot: 0 | 1): boolean {
+    const res = equipChip(this.save, chipId, slot);
+    this.save = res.ok ? this.saveManager.save(res.save) : res.save;
+    this.events.emit('toast', { level: res.ok ? 'info' : 'warning', text: res.message });
+    return res.ok;
+  }
+
+  commandHireAdvisor(): boolean {
+    const res = hireAdvisor(this.save);
+    this.save = res.ok ? this.saveManager.save(res.save) : res.save;
+    this.events.emit('toast', { level: res.ok ? 'success' : 'warning', text: res.message });
+    return res.ok;
+  }
+
+  commandUnlockGeneLockTier2(): boolean {
+    const res = unlockGeneLockTier2(this.save);
+    if (res.ok) {
+      this.save = this.saveManager.save(res.save);
+      this.events.emit('god_pillar', { kind: 'repair' });
+    }
+    this.events.emit('toast', { level: res.ok ? 'success' : 'warning', text: res.message });
+    return res.ok;
+  }
+
+  commandStoreToSafeBox(slotIndex: 0 | 1 | 2 | 3): boolean {
+    const res = storeConsumableToSafeBox(this.save, slotIndex);
+    this.save = res.ok ? this.saveManager.save(res.save) : res.save;
+    this.events.emit('toast', { level: res.ok ? 'info' : 'warning', text: res.message });
+    return res.ok;
+  }
+
+  commandWithdrawOrSellSafeBox(safeBoxIndex: number): boolean {
+    const res = withdrawOrSellSafeBoxItem(this.save, safeBoxIndex);
+    this.save = res.ok ? this.saveManager.save(res.save) : res.save;
+    this.events.emit('toast', { level: res.ok ? 'success' : 'warning', text: res.message });
+    return res.ok;
+  }
+
   commandRepairTrauma(traumaId: TraumaId): boolean {
     const res = repairTrauma(this.save, traumaId);
     if (res.ok) {
@@ -220,6 +279,7 @@ export class GameWorld {
     this.dungeon = def;
     this.nav = new GridNav(def.layout, def.tileSize);
     this.enemies = [];
+    this.enemyProjectiles = [];
     this.grenades = [];
     this.flares = [];
     this.interactables = [];
@@ -228,8 +288,9 @@ export class GameWorld {
     this.lastRunResult = null;
     this.runElapsedSec = 0;
 
-    // Build player from SaveDataV1 + Bloodline + Traumas
+    // Build player from SaveDataV1 + Bloodline + Chips + Traumas
     const bloodline = getBloodline(this.save.equippedBloodlineId);
+    const chipIds = this.save.equippedChipIds.filter((c): c is string => c !== null);
     const spawnPos = this.nav.gridToWorldCenter(def.playerSpawn.gridX, def.playerSpawn.gridZ);
 
     let maxHp = 100 + bloodline.maxHpBonus;
@@ -242,7 +303,10 @@ export class GameWorld {
       maxSanity = Math.round(maxSanity * 0.75);
     }
 
-    const maxSpirit = 40 + bloodline.maxSpiritBonus;
+    let maxSpirit = 40 + bloodline.maxSpiritBonus;
+    if (hasChipEffect({ chipIds }, 'spirit_sanity_guard')) {
+      maxSpirit += 35;
+    }
 
     const makeWeaponRuntime = (id: string): WeaponRuntimeState => {
       const wDef = getWeapon(id);
@@ -297,11 +361,20 @@ export class GameWorld {
       useItemSlot: null,
       activeSkillCooldown: 0,
       eyeOfHeavenTimer: 0,
+      advisorHired: this.save.advisorHired,
+      sonarCooldown: 0,
+      sonarActiveTimer: 0,
+      isAiming: false,
+      isBlocking: false,
+      parryWindowTimer: 0,
       geneCharge: 0,
+      geneLockTier: this.save.geneLockTier,
       geneActiveTimer: 0,
       geneBacklashTimer: 0,
+      geneTier2SaveUsed: false,
       footstepTimer: 0,
       bloodlineId: bloodline.id,
+      chipIds,
       traumas: [...this.save.activeTraumas],
       newTraumasThisRun: [],
     };
@@ -315,6 +388,8 @@ export class GameWorld {
         label: item.label,
         x: pos.x,
         z: pos.z,
+        gridX: item.gridX,
+        gridZ: item.gridZ,
         roomName: item.roomName,
         completed: false,
         requiresFlag: item.requiresFlag,
@@ -324,6 +399,34 @@ export class GameWorld {
         lootPoints: item.lootPoints,
         lootAmmo: item.lootAmmo,
       });
+    }
+
+    // Register interactive toggleable doors on all 'D' tiles
+    let doorSeq = 1;
+    for (let gz = 0; gz < this.nav.height; gz++) {
+      for (let gx = 0; gx < this.nav.width; gx++) {
+        if (this.nav.getTile(gx, gz) !== 'door') continue;
+        // Skip duplicate vertical/horizontal adjacent door tile if already registered right above/left
+        if (
+          this.nav.getTile(gx - 1, gz) === 'door' ||
+          this.nav.getTile(gx, gz - 1) === 'door'
+        ) {
+          continue;
+        }
+        const pos = this.nav.gridToWorldCenter(gx, gz);
+        this.interactables.push({
+          id: `door_${doorSeq++}`,
+          kind: 'door',
+          label: def.id === 'huaiyin_manor' ? '朱漆木门' : '气密隔离门',
+          x: pos.x,
+          z: pos.z,
+          gridX: gx,
+          gridZ: gz,
+          doorOpen: true,
+          roomName: def.name,
+          completed: false,
+        });
+      }
     }
 
     // Spawn initial enemies
@@ -385,6 +488,10 @@ export class GameWorld {
         repathTimer: 0,
         stepTimer: 0.5,
         specialCooldown: 3.0,
+        rangedCooldown: 1.2,
+        dashCooldown: 2.0,
+        geneActiveTimer: 0,
+        geneUsed: false,
         visibleToPlayer: false,
         nearMissAwarded: false,
         hitFlashTimer: 0,
@@ -400,6 +507,7 @@ export class GameWorld {
     return {
       player: this.player,
       enemies: this.enemies,
+      enemyProjectiles: this.enemyProjectiles,
       grenades: this.grenades,
       flares: this.flares,
       nav: this.nav,
@@ -472,8 +580,11 @@ export class GameWorld {
       updateGeneLock(this.player, dt, this.events);
     }
 
-    // Player movement
-    updatePlayerMovement(this.player, input, this.nav, playerDt, this.events);
+    // Player movement (with footsteps alerting nearby enemies!)
+    const acousticRule = this.rules.activeRules.includes('acoustic_horde');
+    updatePlayerMovement(this.player, input, this.nav, playerDt, this.events, (x, z, r) => {
+      alertEnemiesInRadius(this.enemies, x, z, r, acousticRule);
+    });
 
     // Interact (F)
     const questCallbacks: QuestCallbacks = {
@@ -490,6 +601,7 @@ export class GameWorld {
         this.player,
         this.interactables,
         this.quest,
+        this.nav,
         this.events,
         questCallbacks
       );
@@ -509,9 +621,16 @@ export class GameWorld {
       return;
     }
 
-    // Enemies AI
+    // Enemies AI & Rival Projectiles
     const enemyRes = updateEnemies(combatCtx, worldDt, this.events);
     if (enemyRes.playerDied) {
+      this.finishRun('died');
+      clearOneShotInputs(input);
+      return;
+    }
+
+    const projRes = updateEnemyProjectiles(combatCtx, worldDt);
+    if (projRes.playerDied) {
       this.finishRun('died');
       clearOneShotInputs(input);
       return;
@@ -660,7 +779,13 @@ export class GameWorld {
         return r.name;
       }
     }
-    return this.dungeon.name;
+    // Check 1-tile doorway threshold so stepping on a door doesn't flash the dungeon name
+    for (const r of this.dungeon.rooms) {
+      if (gx >= r.x - 1 && gx <= r.x + r.w && gz >= r.z - 1 && gz <= r.z + r.h) {
+        return `${r.name} · 门廊`;
+      }
+    }
+    return '连接通道';
   }
 
   getSnapshot(): WorldSnapshot {
@@ -722,10 +847,17 @@ export class GameWorld {
             useItemProgress:
               this.player.useItemTimer > 0 ? 1 - this.player.useItemTimer / 1.2 : 0,
             geneCharge: Math.round(this.player.geneCharge),
+            geneLockTier: this.player.geneLockTier,
             geneActiveSec: Number(this.player.geneActiveTimer.toFixed(1)),
             geneBacklashSec: Number(this.player.geneBacklashTimer.toFixed(1)),
             activeSkillCooldown: Number(this.player.activeSkillCooldown.toFixed(1)),
             eyeOfHeavenSec: Number(this.player.eyeOfHeavenTimer.toFixed(1)),
+            advisorHired: this.player.advisorHired,
+            sonarCooldown: Number(this.player.sonarCooldown.toFixed(1)),
+            sonarActiveSec: Number(this.player.sonarActiveTimer.toFixed(1)),
+            isAiming: this.player.isAiming,
+            isBlocking: this.player.isBlocking,
+            chipIds: [...this.player.chipIds],
             traumas: [...this.player.traumas],
             newTraumasThisRun: [...this.player.newTraumasThisRun],
           }
@@ -762,6 +894,7 @@ export class GameWorld {
     this.nav = null;
     this.player = null;
     this.enemies = [];
+    this.enemyProjectiles = [];
     this.grenades = [];
     this.flares = [];
     this.interactables = [];

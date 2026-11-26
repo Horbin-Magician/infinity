@@ -43,6 +43,20 @@ export const RULES: RuleDef[] = [
     severity: 'warning',
     description: '直视鬼怪或违背规则会降低理智值；低于 30% 时出现虚假幻听声波与视野扭曲。',
   },
+  {
+    id: 'gale_wind',
+    name: '车顶狂风',
+    shortLabel: '高速侧风',
+    severity: 'warning',
+    description: '列车正以时速 180 公里疾驰。踏入露天甲板与车顶连接区将承受强侧向狂风推力，务必留意站位。',
+  },
+  {
+    id: 'rival_invasion',
+    name: '敌对轮回者降临',
+    shortLabel: '轮回团战',
+    severity: 'lethal',
+    description: '主神判定发生位面冲突：全副武装的敌对轮回者【孤狼·K】已降临争夺车头控制权，具备远程点射、翻滚与基因锁爆发！',
+  },
 ];
 
 export const TRAUMAS: TraumaState[] = [

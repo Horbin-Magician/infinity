@@ -1,0 +1,849 @@
+import * as THREE from 'three';
+import type { InteractableKind } from '@/data/schemas';
+import { createScreenTexture, enableShadows, getSoftGlowTexture } from './materials';
+
+/**
+ * Detailed procedural 3D builders for all 12 dungeon interactables (with dungeon-theme
+ * variants for extraction consoles & doors) plus combat projectiles, grenades, and flares.
+ */
+
+export function buildInteractableMesh(kind: InteractableKind, dungeonId?: string): THREE.Group {
+  const group = new THREE.Group();
+
+  switch (kind) {
+    case 'generator': {
+      const yellowMat = new THREE.MeshStandardMaterial({ color: 0xca8a04, roughness: 0.45, metalness: 0.55 });
+      const darkMetal = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.45, metalness: 0.8 });
+      const copperMat = new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.3, metalness: 0.88 });
+      const steelMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.35, metalness: 0.85 });
+
+      // Skid baseplate
+      const skid = new THREE.Mesh(new THREE.BoxGeometry(1.16, 0.1, 0.82), darkMetal);
+      skid.position.y = 0.05;
+      group.add(skid);
+
+      // Engine core housing
+      const engine = new THREE.Mesh(new THREE.BoxGeometry(0.94, 0.62, 0.58), yellowMat);
+      engine.position.set(0, 0.42, 0);
+      group.add(engine);
+
+      // Side radiator grille ribs
+      for (let i = -2; i <= 2; i++) {
+        const rib = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.44, 0.62), darkMetal);
+        rib.position.set(i * 0.15, 0.42, 0);
+        group.add(rib);
+      }
+
+      // Top fuel tank & copper induction coils
+      const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.72, 12), darkMetal);
+      tank.rotation.z = Math.PI / 2;
+      tank.position.set(-0.04, 0.84, -0.1);
+      group.add(tank);
+
+      for (const cx of [-0.2, 0.02, 0.24]) {
+        const coil = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.24, 10), copperMat);
+        coil.position.set(cx, 0.84, 0.16);
+        group.add(coil);
+      }
+
+      // Twin exhaust pipes
+      for (const ez of [-0.14, 0.14]) {
+        const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.045, 0.48, 8), steelMat);
+        pipe.position.set(-0.42, 0.92, ez);
+        group.add(pipe);
+      }
+
+      // Steel protective roll-cage posts
+      for (const px of [-0.52, 0.52]) {
+        for (const pz of [-0.34, 0.34]) {
+          const post = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.94, 8), steelMat);
+          post.position.set(px, 0.52, pz);
+          group.add(post);
+        }
+      }
+
+      // Status strobe beacon pole + glowing dome (keeps 'status_beacon')
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.04, 0.36, 8), darkMetal);
+      pole.position.set(0.38, 0.9, 0);
+      group.add(pole);
+
+      const beacon = new THREE.Mesh(
+        new THREE.SphereGeometry(0.14, 12, 12),
+        new THREE.MeshStandardMaterial({
+          color: 0xef4444,
+          emissive: 0xef4444,
+          emissiveIntensity: 3.4,
+          roughness: 0.2,
+        })
+      );
+      beacon.position.set(0.38, 1.14, 0);
+      beacon.name = 'status_beacon';
+      group.add(beacon);
+
+      enableShadows(group);
+      break;
+    }
+
+    case 'copper_coin': {
+      const stoneMat = new THREE.MeshStandardMaterial({ color: 0x2c1b18, roughness: 0.78, metalness: 0.12 });
+      const lacquerMat = new THREE.MeshStandardMaterial({ color: 0x6b1818, roughness: 0.48, metalness: 0.2 });
+      const goldCoinMat = new THREE.MeshStandardMaterial({
+        color: 0xfbbf24,
+        emissive: 0xd97706,
+        emissiveIntensity: 1.9,
+        roughness: 0.24,
+        metalness: 0.92,
+      });
+
+      // Stepped ancient carved lotus shrine pedestal
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.44, 0.16, 8), stoneMat);
+      base.position.y = 0.08;
+      group.add(base);
+
+      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.28, 0.46, 8), lacquerMat);
+      shaft.position.y = 0.38;
+      group.add(shaft);
+
+      const topDish = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.22, 0.1, 8), stoneMat);
+      topDish.position.y = 0.65;
+      group.add(topDish);
+
+      // Detailed square-hole ancient Chinese copper coin (spin_target)
+      const coinGroup = new THREE.Group();
+      coinGroup.position.y = 1.12;
+      coinGroup.name = 'spin_target';
+
+      const outerRim = new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.055, 8, 24), goldCoinMat);
+      coinGroup.add(outerRim);
+
+      // Inner disc segments forming iconic square center hole (外圆内方)
+      const segA = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.12, 0.045), goldCoinMat);
+      segA.position.y = 0.15;
+      const segB = segA.clone();
+      segB.position.y = -0.15;
+      const segC = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.22, 0.045), goldCoinMat);
+      segC.position.x = 0.15;
+      const segD = segC.clone();
+      segD.position.x = -0.15;
+      coinGroup.add(segA, segB, segC, segD);
+
+      // Soft golden halo sprite behind coin
+      const glow = new THREE.Sprite(
+        new THREE.SpriteMaterial({
+          map: getSoftGlowTexture(),
+          color: 0xfbbf24,
+          transparent: true,
+          opacity: 0.45,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        })
+      );
+      glow.scale.set(0.95, 0.95, 1);
+      coinGroup.add(glow);
+
+      group.add(coinGroup);
+      enableShadows(group);
+      break;
+    }
+
+    case 'extraction': {
+      // Base holographic extraction zone ring (keeps 'extraction_ring')
+      const ringColor =
+        dungeonId === 'huaiyin_manor'
+          ? 0xdc2626
+          : dungeonId === 'zero_express'
+            ? 0xf59e0b
+            : 0x38bdf8;
+
+      const pad = new THREE.Mesh(
+        new THREE.RingGeometry(0.86, 1.12, 36),
+        new THREE.MeshBasicMaterial({
+          color: ringColor,
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: 0.85,
+          depthWrite: false,
+        })
+      );
+      pad.rotation.x = -Math.PI / 2;
+      pad.position.y = 0.06;
+      pad.name = 'extraction_ring';
+      group.add(pad);
+
+      const innerRing = new THREE.Mesh(
+        new THREE.RingGeometry(0.56, 0.64, 32),
+        new THREE.MeshBasicMaterial({
+          color: ringColor,
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: 0.48,
+          depthWrite: false,
+        })
+      );
+      innerRing.rotation.x = -Math.PI / 2;
+      innerRing.position.y = 0.065;
+      group.add(innerRing);
+
+      if (dungeonId === 'huaiyin_manor') {
+        // Ornate Chinese Incense Altar Table (正堂香案)
+        const woodMat = new THREE.MeshStandardMaterial({ color: 0x451212, roughness: 0.45, metalness: 0.2 });
+        const goldMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.3, metalness: 0.88 });
+        const candleMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.6 });
+
+        const tableTop = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.1, 0.62), woodMat);
+        tableTop.position.y = 0.86;
+        group.add(tableTop);
+
+        const apron = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.16, 0.54), woodMat);
+        apron.position.y = 0.74;
+        group.add(apron);
+
+        for (const lx of [-0.48, 0.48]) {
+          for (const lz of [-0.22, 0.22]) {
+            const leg = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.84, 0.09), woodMat);
+            leg.position.set(lx, 0.42, lz);
+            group.add(leg);
+          }
+        }
+
+        // Brass incense censer (香炉)
+        const censer = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.12, 0.18, 12), goldMat);
+        censer.position.set(0, 1.0, 0.08);
+        group.add(censer);
+
+        // Twin red ceremonial candles with flames
+        for (const cx of [-0.38, 0.38]) {
+          const holder = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 0.06, 10), goldMat);
+          holder.position.set(cx, 0.94, 0.06);
+          group.add(holder);
+          const candle = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.04, 0.26, 10), candleMat);
+          candle.position.set(cx, 1.1, 0.06);
+          group.add(candle);
+          const flame = new THREE.Mesh(
+            new THREE.ConeGeometry(0.035, 0.1, 8),
+            new THREE.MeshBasicMaterial({ color: 0xfef08a })
+          );
+          flame.position.set(cx, 1.28, 0.06);
+          group.add(flame);
+        }
+
+        // Glowing spirit tablet / sealing talisman (status_beacon)
+        const tablet = new THREE.Mesh(
+          new THREE.BoxGeometry(0.24, 0.46, 0.08),
+          new THREE.MeshStandardMaterial({
+            color: 0x38bdf8,
+            emissive: 0x38bdf8,
+            emissiveIntensity: 2.4,
+            roughness: 0.3,
+          })
+        );
+        tablet.position.set(0, 1.14, -0.14);
+        tablet.name = 'status_beacon';
+        group.add(tablet);
+      } else if (dungeonId === 'zero_express') {
+        // Steampunk Brass Locomotive Helm Console (车头主控驾驶台)
+        const ironMat = new THREE.MeshStandardMaterial({ color: 0x262220, roughness: 0.45, metalness: 0.82 });
+        const brassMat = new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.28, metalness: 0.9 });
+
+        const base = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.94, 0.62), ironMat);
+        base.position.y = 0.47;
+        group.add(base);
+
+        const brassTrim = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.08, 0.66), brassMat);
+        brassTrim.position.y = 0.96;
+        group.add(brassTrim);
+
+        // Twin throttle levers
+        for (const lx of [-0.28, 0.28]) {
+          const lever = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.34, 8), brassMat);
+          lever.position.set(lx, 1.12, 0.08);
+          lever.rotation.x = 0.32;
+          group.add(lever);
+          const knob = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 8), ironMat);
+          knob.position.set(lx, 1.28, 0.14);
+          group.add(knob);
+        }
+
+        // Central glowing pressure/nav gauge dome (status_beacon)
+        const gaugeFrame = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.22, 0.14, 14), brassMat);
+        gaugeFrame.rotation.x = Math.PI / 3;
+        gaugeFrame.position.set(0, 1.1, -0.06);
+        group.add(gaugeFrame);
+
+        const beacon = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.16, 0.16, 0.16, 14),
+          new THREE.MeshStandardMaterial({
+            color: 0x38bdf8,
+            emissive: 0x38bdf8,
+            emissiveIntensity: 2.8,
+          })
+        );
+        beacon.rotation.x = Math.PI / 3;
+        beacon.position.set(0, 1.11, -0.05);
+        beacon.name = 'status_beacon';
+        group.add(beacon);
+      } else {
+        // Sci-Fi Elevator Extraction Console (深渊蜂巢撤离控制台)
+        const darkBody = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.4, metalness: 0.72 });
+        const trimMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.32, metalness: 0.85 });
+
+        const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.42, 0.92, 8), darkBody);
+        pedestal.position.y = 0.46;
+        group.add(pedestal);
+
+        const desk = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.16, 0.52), trimMat);
+        desk.position.set(0, 0.96, 0.04);
+        desk.rotation.x = 0.28;
+        group.add(desk);
+
+        // 4 subtle corner emitter pylons on the pad
+        for (let i = 0; i < 4; i++) {
+          const ang = (i / 4) * Math.PI * 2 + Math.PI / 4;
+          const pylon = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.36, 0.1), trimMat);
+          pylon.position.set(Math.cos(ang) * 0.98, 0.18, Math.sin(ang) * 0.98);
+          group.add(pylon);
+        }
+
+        // Floating angled holographic console display (status_beacon)
+        const screenTex = createScreenTexture('#38bdf8', '#7dd3fc');
+        const beacon = new THREE.Mesh(
+          new THREE.BoxGeometry(0.62, 0.36, 0.06),
+          new THREE.MeshStandardMaterial({
+            map: screenTex,
+            color: 0x38bdf8,
+            emissive: 0x38bdf8,
+            emissiveIntensity: 2.4,
+            roughness: 0.2,
+          })
+        );
+        beacon.position.set(0, 1.24, -0.06);
+        beacon.rotation.x = -0.22;
+        beacon.name = 'status_beacon';
+        group.add(beacon);
+      }
+
+      enableShadows(group);
+      break;
+    }
+
+    case 'terminal': {
+      const darkSteel = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.42, metalness: 0.75 });
+      const midSteel = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.38, metalness: 0.8 });
+
+      const base = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.1, 0.56), darkSteel);
+      base.position.y = 0.05;
+      group.add(base);
+
+      const cabinet = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.78, 0.44), darkSteel);
+      cabinet.position.y = 0.48;
+      group.add(cabinet);
+
+      // Sloped keyboard tray
+      const keyboard = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.08, 0.24), midSteel);
+      keyboard.position.set(0, 0.86, 0.24);
+      keyboard.rotation.x = 0.32;
+      group.add(keyboard);
+
+      // Monitor hood & bezel
+      const hood = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.46, 0.18), midSteel);
+      hood.position.set(0, 1.12, -0.04);
+      hood.rotation.x = -0.18;
+      group.add(hood);
+
+      const screenTex = createScreenTexture('#22d3ee', '#38bdf8');
+      const screen = new THREE.Mesh(
+        new THREE.BoxGeometry(0.64, 0.36, 0.04),
+        new THREE.MeshStandardMaterial({
+          map: screenTex,
+          color: 0x22d3ee,
+          emissive: 0x06b6d4,
+          emissiveIntensity: 2.6,
+          roughness: 0.15,
+        })
+      );
+      screen.position.set(0, 1.12, 0.05);
+      screen.rotation.x = -0.18;
+      screen.name = 'status_beacon';
+      group.add(screen);
+
+      enableShadows(group);
+      break;
+    }
+
+    case 'sample_case': {
+      const chassisMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.34, metalness: 0.82 });
+      const steelMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.28, metalness: 0.9 });
+      const glassMat = new THREE.MeshPhysicalMaterial({
+        color: 0xd1fae5,
+        transparent: true,
+        opacity: 0.26,
+        roughness: 0.1,
+        metalness: 0.1,
+      });
+      const virusMat = new THREE.MeshStandardMaterial({
+        color: 0x4ade80,
+        emissive: 0x22c55e,
+        emissiveIntensity: 3.4,
+        roughness: 0.15,
+      });
+
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.46, 0.62, 8), chassisMat);
+      base.position.y = 0.31;
+      group.add(base);
+
+      const capTop = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.38, 0.1, 8), steelMat);
+      capTop.position.y = 1.44;
+      group.add(capTop);
+
+      // 4 armored containment struts
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+        const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.84, 6), steelMat);
+        strut.position.set(Math.cos(a) * 0.3, 1.02, Math.sin(a) * 0.3);
+        group.add(strut);
+      }
+
+      // Glass chamber
+      const chamber = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, 0.78, 16), glassMat);
+      chamber.position.y = 1.02;
+      group.add(chamber);
+
+      // Rotating T-01 Double-Helix Virus Vial (spin_target)
+      const vialGroup = new THREE.Group();
+      vialGroup.position.y = 1.02;
+      vialGroup.name = 'spin_target';
+
+      const vialCore = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.5, 12), virusMat);
+      vialGroup.add(vialCore);
+
+      for (const yCap of [-0.27, 0.27]) {
+        const endCap = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.07, 10), steelMat);
+        endCap.position.y = yCap;
+        vialGroup.add(endCap);
+      }
+
+      // Helical rungs spiraling around vial
+      for (let i = 0; i < 5; i++) {
+        const ang = (i / 5) * Math.PI * 2;
+        const rung = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.025, 0.025), virusMat);
+        rung.position.y = -0.18 + i * 0.09;
+        rung.rotation.y = ang;
+        vialGroup.add(rung);
+      }
+
+      group.add(vialGroup);
+      enableShadows(group);
+      break;
+    }
+
+    case 'supply_crate': {
+      const oliveMat = new THREE.MeshStandardMaterial({ color: 0x365314, roughness: 0.58, metalness: 0.35 });
+      const cornerMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.42, metalness: 0.78 });
+      const latchMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.28, metalness: 0.9 });
+
+      const body = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.44, 0.56), oliveMat);
+      body.position.y = 0.22;
+      group.add(body);
+
+      const lid = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.12, 0.6), oliveMat);
+      lid.position.y = 0.48;
+      group.add(lid);
+
+      // Corner reinforcing bumpers
+      for (const bx of [-0.41, 0.41]) {
+        for (const bz of [-0.27, 0.27]) {
+          const bumper = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.56, 0.1), cornerMat);
+          bumper.position.set(bx, 0.28, bz);
+          group.add(bumper);
+        }
+      }
+
+      // Front heavy metal latches
+      for (const lx of [-0.22, 0.22]) {
+        const latch = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.16, 0.05), latchMat);
+        latch.position.set(lx, 0.42, 0.3);
+        group.add(latch);
+      }
+
+      // Top glowing status trim strip (status_beacon)
+      const stripe = new THREE.Mesh(
+        new THREE.BoxGeometry(0.68, 0.04, 0.14),
+        new THREE.MeshStandardMaterial({
+          color: 0xfacc15,
+          emissive: 0xeab308,
+          emissiveIntensity: 1.8,
+        })
+      );
+      stripe.position.y = 0.55;
+      stripe.name = 'status_beacon';
+      group.add(stripe);
+
+      enableShadows(group);
+      break;
+    }
+
+    case 'door': {
+      const isManor = dungeonId === 'huaiyin_manor';
+      const isExpress = dungeonId === 'zero_express';
+
+      const frameMat = new THREE.MeshStandardMaterial({
+        color: isManor ? 0x2b1214 : isExpress ? 0x5c3618 : 0x1e293b,
+        roughness: isManor ? 0.65 : 0.4,
+        metalness: isManor ? 0.18 : 0.78,
+      });
+      const panelMat = new THREE.MeshStandardMaterial({
+        color: isManor ? 0x6b1d1d : isExpress ? 0x7c4a1d : 0x475569,
+        roughness: isManor ? 0.55 : 0.38,
+        metalness: isManor ? 0.2 : 0.78,
+      });
+      const trimMat = new THREE.MeshStandardMaterial({
+        color: isManor ? 0xd97706 : isExpress ? 0xd97706 : 0x94a3b8,
+        roughness: 0.3,
+        metalness: 0.88,
+      });
+
+      // Permanent doorframe (jambs + overhead lintel stays visible when open!)
+      for (const sx of [-0.72, 0.72]) {
+        const jamb = new THREE.Mesh(new THREE.BoxGeometry(0.14, 2.34, 0.34), frameMat);
+        jamb.position.set(sx, 1.17, 0);
+        group.add(jamb);
+      }
+      const lintel = new THREE.Mesh(new THREE.BoxGeometry(1.58, 0.24, 0.36), frameMat);
+      lintel.position.set(0, 2.26, 0);
+      group.add(lintel);
+
+      // Movable door panel group (keeps exact name 'door_panel')
+      const panelGroup = new THREE.Group();
+      panelGroup.position.y = 1.08;
+      panelGroup.name = 'door_panel';
+
+      const mainSlab = new THREE.Mesh(new THREE.BoxGeometry(1.32, 2.12, 0.2), panelMat);
+      panelGroup.add(mainSlab);
+
+      // Center seam + horizontal reinforcement ribs
+      const seam = new THREE.Mesh(new THREE.BoxGeometry(0.05, 2.1, 0.23), frameMat);
+      panelGroup.add(seam);
+
+      for (const ry of [-0.62, 0, 0.62]) {
+        const rib = new THREE.Mesh(new THREE.BoxGeometry(1.26, 0.08, 0.24), trimMat);
+        rib.position.y = ry;
+        panelGroup.add(rib);
+      }
+      group.add(panelGroup);
+
+      // Overhead status LED bar (keeps 'status_beacon')
+      const led = new THREE.Mesh(
+        new THREE.BoxGeometry(0.46, 0.1, 0.4),
+        new THREE.MeshStandardMaterial({
+          color: 0x22c55e,
+          emissive: 0x22c55e,
+          emissiveIntensity: 2.6,
+        })
+      );
+      led.position.set(0, 2.26, 0);
+      led.name = 'status_beacon';
+      group.add(led);
+
+      enableShadows(group);
+      break;
+    }
+
+    case 'brake_lock': {
+      const ironMat = new THREE.MeshStandardMaterial({ color: 0x292524, roughness: 0.48, metalness: 0.8 });
+      const brassMat = new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.3, metalness: 0.88 });
+      const wheelMat = new THREE.MeshStandardMaterial({
+        color: 0xdc2626,
+        emissive: 0x991b1b,
+        emissiveIntensity: 1.4,
+        roughness: 0.35,
+        metalness: 0.55,
+      });
+
+      const flange = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.46, 0.14, 12), ironMat);
+      flange.position.y = 0.07;
+      group.add(flange);
+
+      const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.28, 0.84, 12), brassMat);
+      pillar.position.y = 0.52;
+      group.add(pillar);
+
+      // Twin steam intake pipes
+      for (const side of [-1, 1]) {
+        const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.68, 8), ironMat);
+        pipe.position.set(side * 0.28, 0.38, 0);
+        group.add(pipe);
+      }
+
+      // Detailed spoked emergency brake handwheel (spin_target)
+      const wheelGroup = new THREE.Group();
+      wheelGroup.position.y = 1.04;
+      wheelGroup.name = 'spin_target';
+
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.055, 8, 22), wheelMat);
+      rim.rotation.x = Math.PI / 2;
+      wheelGroup.add(rim);
+
+      const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.12, 10), brassMat);
+      wheelGroup.add(hub);
+
+      for (let i = 0; i < 4; i++) {
+        const spoke = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.68, 6), wheelMat);
+        spoke.rotation.z = Math.PI / 2;
+        spoke.rotation.y = (i / 4) * Math.PI;
+        wheelGroup.add(spoke);
+      }
+
+      group.add(wheelGroup);
+      enableShadows(group);
+      break;
+    }
+
+    case 'black_box': {
+      const orangeMat = new THREE.MeshStandardMaterial({
+        color: 0xf97316,
+        emissive: 0xc2410c,
+        emissiveIntensity: 1.3,
+        roughness: 0.32,
+        metalness: 0.55,
+      });
+      const bumperMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.5, metalness: 0.7 });
+      const beaconMat = new THREE.MeshStandardMaterial({
+        color: 0xfef08a,
+        emissive: 0xfacc15,
+        emissiveIntensity: 3.0,
+      });
+
+      const pedestal = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.16, 0.48), bumperMat);
+      pedestal.position.y = 0.08;
+      group.add(pedestal);
+
+      const boxGroup = new THREE.Group();
+      boxGroup.position.y = 0.52;
+      boxGroup.name = 'spin_target';
+
+      const casing = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.38, 0.4), orangeMat);
+      boxGroup.add(casing);
+
+      // Black protective framing rails
+      for (const sx of [-0.26, 0.26]) {
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.42, 0.44), bumperMat);
+        rail.position.x = sx;
+        boxGroup.add(rail);
+      }
+
+      // Top carry handle & pulsing locator dome
+      const handle = new THREE.Mesh(new THREE.TorusGeometry(0.12, 0.022, 6, 12, Math.PI), bumperMat);
+      handle.position.y = 0.2;
+      boxGroup.add(handle);
+
+      const dome = new THREE.Mesh(new THREE.SphereGeometry(0.065, 10, 10), beaconMat);
+      dome.position.set(0.16, 0.21, 0);
+      boxGroup.add(dome);
+
+      group.add(boxGroup);
+      enableShadows(group);
+      break;
+    }
+
+    case 'altar': {
+      const woodMat = new THREE.MeshStandardMaterial({ color: 0x451212, roughness: 0.5, metalness: 0.2 });
+      const goldMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.3, metalness: 0.88 });
+      const top = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.12, 0.55), woodMat);
+      top.position.y = 0.8;
+      group.add(top);
+      const stand = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.74, 0.44), woodMat);
+      stand.position.y = 0.37;
+      group.add(stand);
+      const censer = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.11, 0.2, 12), goldMat);
+      censer.position.y = 0.96;
+      group.add(censer);
+      enableShadows(group);
+      break;
+    }
+
+    default: {
+      // Lore note / Clue letter: stylized floating parchment scroll or datapad + soft ground ring
+      const isLetter = kind === 'clue_letter' || dungeonId === 'huaiyin_manor';
+
+      const groundGlow = new THREE.Mesh(
+        new THREE.RingGeometry(0.24, 0.34, 24),
+        new THREE.MeshBasicMaterial({
+          color: isLetter ? 0xfbbf24 : 0x38bdf8,
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: 0.55,
+          depthWrite: false,
+        })
+      );
+      groundGlow.rotation.x = -Math.PI / 2;
+      groundGlow.position.y = 0.05;
+      group.add(groundGlow);
+
+      const itemGroup = new THREE.Group();
+      itemGroup.position.y = 0.54;
+      itemGroup.name = 'spin_target';
+
+      if (isLetter) {
+        const paper = new THREE.Mesh(
+          new THREE.BoxGeometry(0.36, 0.03, 0.46),
+          new THREE.MeshStandardMaterial({
+            color: 0xfef3c7,
+            emissive: 0xd97706,
+            emissiveIntensity: 0.95,
+            roughness: 0.7,
+          })
+        );
+        paper.rotation.x = 0.35;
+        itemGroup.add(paper);
+
+        const waxSeal = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.055, 0.055, 0.04, 12),
+          new THREE.MeshStandardMaterial({
+            color: 0xdc2626,
+            emissive: 0xef4444,
+            emissiveIntensity: 1.6,
+          })
+        );
+        waxSeal.position.set(0, 0.02, 0.04);
+        waxSeal.rotation.x = 0.35;
+        itemGroup.add(waxSeal);
+      } else {
+        // Sci-Fi glowing datapad tablet
+        const tablet = new THREE.Mesh(
+          new THREE.BoxGeometry(0.36, 0.04, 0.48),
+          new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.35, metalness: 0.8 })
+        );
+        tablet.rotation.x = 0.35;
+        itemGroup.add(tablet);
+
+        const screen = new THREE.Mesh(
+          new THREE.BoxGeometry(0.3, 0.048, 0.38),
+          new THREE.MeshStandardMaterial({
+            color: 0x38bdf8,
+            emissive: 0x0ea5e9,
+            emissiveIntensity: 2.2,
+          })
+        );
+        screen.rotation.x = 0.35;
+        itemGroup.add(screen);
+      }
+
+      group.add(itemGroup);
+      enableShadows(group);
+      break;
+    }
+  }
+
+  return group;
+}
+
+/**
+ * Sleek elongated electromagnetic plasma bolt for rival/enemy ranged attacks.
+ */
+export function createEnemyProjectileMesh(reflected: boolean): THREE.Group {
+  const g = new THREE.Group();
+  const hex = reflected ? 0x38bdf8 : 0xf43f5e;
+
+  const core = new THREE.Mesh(
+    new THREE.CapsuleGeometry(0.065, 0.36, 6, 10),
+    new THREE.MeshBasicMaterial({ color: 0xffffff })
+  );
+  core.rotation.z = Math.PI / 2;
+  g.add(core);
+
+  const jacket = new THREE.Mesh(
+    new THREE.CapsuleGeometry(0.11, 0.44, 6, 10),
+    new THREE.MeshBasicMaterial({
+      color: hex,
+      transparent: true,
+      opacity: 0.72,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    })
+  );
+  jacket.rotation.z = Math.PI / 2;
+  jacket.name = 'proj_jacket';
+  g.add(jacket);
+
+  return g;
+}
+
+/**
+ * Detailed tactical fragmentation/incendiary grenade with armed LED ring.
+ */
+export function createGrenadeMesh(): THREE.Group {
+  const g = new THREE.Group();
+  const bodyMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.4, metalness: 0.78 });
+  const glowMat = new THREE.MeshStandardMaterial({
+    color: 0xf97316,
+    emissive: 0xef4444,
+    emissiveIntensity: 3.4,
+  });
+
+  const body = new THREE.Mesh(new THREE.OctahedronGeometry(0.16, 1), bodyMat);
+  body.scale.set(0.95, 1.15, 0.95);
+  g.add(body);
+
+  const band = new THREE.Mesh(new THREE.TorusGeometry(0.165, 0.025, 6, 14), glowMat);
+  band.rotation.x = Math.PI / 2;
+  g.add(band);
+
+  const fuseCap = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.07, 0.08, 8), bodyMat);
+  fuseCap.position.y = 0.19;
+  g.add(fuseCap);
+
+  return g;
+}
+
+/**
+ * Detailed burning tactical magnesium flare canister with additive spark glow.
+ */
+export function createFlareMesh(lightRadius: number): THREE.Group {
+  const g = new THREE.Group();
+
+  const tube = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.055, 0.055, 0.36, 10),
+    new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.45, metalness: 0.4 })
+  );
+  tube.rotation.z = Math.PI / 2;
+  tube.position.y = 0.08;
+  g.add(tube);
+
+  const cap = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.06, 0.06, 0.06, 10),
+    new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.3, metalness: 0.85 })
+  );
+  cap.rotation.z = Math.PI / 2;
+  cap.position.set(-0.18, 0.08, 0);
+  g.add(cap);
+
+  const flame = new THREE.Mesh(
+    new THREE.ConeGeometry(0.09, 0.24, 8),
+    new THREE.MeshBasicMaterial({ color: 0xfef9c3 })
+  );
+  flame.rotation.z = -Math.PI / 2;
+  flame.position.set(0.28, 0.1, 0);
+  flame.name = 'flare_flame';
+  g.add(flame);
+
+  const glow = new THREE.Sprite(
+    new THREE.SpriteMaterial({
+      map: getSoftGlowTexture(),
+      color: 0xfef08a,
+      transparent: true,
+      opacity: 0.85,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    })
+  );
+  glow.position.set(0.26, 0.18, 0);
+  glow.scale.set(1.25, 1.25, 1);
+  glow.name = 'flare_glow';
+  g.add(glow);
+
+  const light = new THREE.PointLight(0xfef08a, 10, lightRadius * 1.9, 1.35);
+  light.position.y = 0.95;
+  g.add(light);
+
+  return g;
+}

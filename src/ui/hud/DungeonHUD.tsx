@@ -111,8 +111,22 @@ export function DungeonHUD() {
           e.isBoss ? 'gold' : 'cyan'
         );
       }),
-      gameWorld.events.on('gene_lock_start', () => {
-        pushCallout('⚡ 一阶基因锁解放 · 子弹时间', 'gold');
+      gameWorld.events.on('gene_lock_start', (e) => {
+        pushCallout(
+          e.tier >= 2
+            ? '⚡ 二阶基因锁解放 · 肉体硬化 + 子弹时间'
+            : '⚡ 一阶基因锁解放 · 子弹时间',
+          'gold'
+        );
+      }),
+      gameWorld.events.on('parry', (e) => {
+        pushCallout(
+          e.reflected ? '✦ 高频弹反 · 射弹反弹!' : '✦ 精准弹反 · 化解攻势!',
+          'gold'
+        );
+      }),
+      gameWorld.events.on('sonar_pulse', () => {
+        pushCallout('◎ 智者声呐脉冲 · 隐匿目标显形 5s', 'cyan');
       }),
       gameWorld.events.on('rule_violation', (e) => {
         pushCallout(
@@ -176,7 +190,9 @@ export function DungeonHUD() {
       {geneActive && (
         <div className="fixed inset-0 pointer-events-none shadow-[inset_0_0_110px_rgba(250,204,21,0.42)] border-2 border-amber-400/60">
           <div className="absolute top-3 left-1/2 -translate-x-1/2 px-4 py-0.5 bg-amber-400 text-slate-950 font-mono-tech text-[10px] font-black tracking-[0.3em] uppercase">
-            GENE LOCK STAGE I // BULLET TIME ACTIVE
+            {player.geneLockTier >= 2
+              ? 'GENE LOCK STAGE II // BODY HARDENING + BULLET TIME'
+              : 'GENE LOCK STAGE I // BULLET TIME ACTIVE'}
           </div>
         </div>
       )}
@@ -511,6 +527,16 @@ export function DungeonHUD() {
                   潜行 STEALTH
                 </span>
               )}
+              {player.isAiming && (
+                <span className="text-[10px] font-mono-tech font-bold px-1.5 py-0.5 bg-amber-500/20 border border-amber-400/50 text-amber-200">
+                  精准 ADS
+                </span>
+              )}
+              {player.isBlocking && (
+                <span className="text-[10px] font-mono-tech font-bold px-1.5 py-0.5 bg-cyan-500/20 border border-cyan-400/50 text-cyan-200">
+                  格挡 GUARD
+                </span>
+              )}
             </div>
             <div className="font-mono-tech leading-none flex items-baseline gap-1">
               <span
@@ -624,7 +650,9 @@ export function DungeonHUD() {
             <span className="font-bold flex items-center gap-1.5 text-amber-200">
               <Zap className="w-3.5 h-3.5 text-amber-400" />
               {geneActive ? (
-                <span>一阶基因锁爆发 ({player.geneActiveSec}s)</span>
+                <span>
+                  {player.geneLockTier >= 2 ? '二阶' : '一阶'}基因锁爆发 ({player.geneActiveSec}s)
+                </span>
               ) : player.geneBacklashSec > 0 ? (
                 <span className="text-rose-200">基因锁反噬 ({player.geneBacklashSec}s)</span>
               ) : geneReady ? (
@@ -632,10 +660,12 @@ export function DungeonHUD() {
                   <KeyCap size="xs" accent="gold">
                     G
                   </KeyCap>
-                  <span>基因锁就绪！立即解放</span>
+                  <span>{player.geneLockTier >= 2 ? '二阶' : ''}基因锁就绪！立即解放</span>
                 </span>
               ) : (
-                <span className="text-slate-300">基因锁潜能 [G]</span>
+                <span className="text-slate-300">
+                  {player.geneLockTier >= 2 ? '二阶' : '一阶'}基因锁潜能 [G]
+                </span>
               )}
             </span>
             <span className="font-mono-tech font-black text-amber-300">
@@ -654,7 +684,7 @@ export function DungeonHUD() {
               style={{
                 width: `${
                   geneActive
-                    ? (player.geneActiveSec / 6) * 100
+                    ? (player.geneActiveSec / (player.geneLockTier >= 2 ? 8 : 6)) * 100
                     : player.geneBacklashSec > 0
                       ? (player.geneBacklashSec / 8) * 100
                       : player.geneCharge
@@ -681,6 +711,32 @@ export function DungeonHUD() {
 
       {/* ================= BOTTOM-RIGHT: ARSENAL, AMMO PIPS & 4-SLOT HOTBAR ================= */}
       <div className="fixed bottom-3.5 right-3.5 flex flex-col items-end gap-2">
+        {/* Advisor Active Skill (E - Sonar Pulse) */}
+        {player.advisorHired && (
+          <div
+            className={`clip-chamfer-sm px-3 py-1.5 border backdrop-blur-md flex items-center gap-2 text-xs ${
+              player.sonarActiveSec > 0
+                ? 'bg-cyan-950/90 border-cyan-300 shadow-[0_0_20px_rgba(34,211,238,0.45)]'
+                : player.sonarCooldown > 0
+                  ? 'bg-slate-950/85 border-slate-700 text-slate-400'
+                  : 'bg-cyan-950/75 border-cyan-400/60 text-cyan-100'
+            }`}
+          >
+            <KeyCap size="xs" accent="cyan">
+              E
+            </KeyCap>
+            <Radio className="w-3.5 h-3.5 text-cyan-300" />
+            <span className="font-bold">智者声呐</span>
+            <span className="font-mono-tech font-bold text-cyan-300">
+              {player.sonarActiveSec > 0
+                ? `${player.sonarActiveSec}s`
+                : player.sonarCooldown > 0
+                  ? `${player.sonarCooldown}s`
+                  : 'READY'}
+            </span>
+          </div>
+        )}
+
         {/* Active Bloodline Skill (Maoshan Eye of Heaven) */}
         {bloodline?.activeSkillId && (
           <div
@@ -785,16 +841,20 @@ export function DungeonHUD() {
               </div>
             )}
 
-          {/* Secondary Weapon Quick-Swap Strip */}
-          {secondaryWeaponDef && (
-            <div className="mt-2.5 pt-2 border-t border-slate-800/90 flex items-center justify-between text-[11px] text-slate-400">
+          {/* Secondary Weapon Quick-Swap & RMB Tactical Hint Strip */}
+          <div className="mt-2.5 pt-2 border-t border-slate-800/90 flex items-center justify-between text-[11px] text-slate-400">
+            {secondaryWeaponDef ? (
               <div className="flex items-center gap-1.5 truncate">
                 <KeyCap size="xs">X</KeyCap>
                 <span className="truncate text-slate-300">{secondaryWeaponDef.name}</span>
               </div>
-              <span className="text-[10px] font-mono-tech text-slate-500 shrink-0">滚轮切换</span>
-            </div>
-          )}
+            ) : (
+              <span className="text-[10px] font-mono-tech text-slate-500">无副手武器</span>
+            )}
+            <span className="text-[10px] font-mono-tech text-sky-300/80 shrink-0">
+              右键:{activeWeaponDef?.slotType === 'melee' ? '格挡弹反' : '精准瞄准'}
+            </span>
+          </div>
         </div>
 
         {/* 4-Slot Square Tactical Hotbar */}

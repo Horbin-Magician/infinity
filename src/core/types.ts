@@ -68,13 +68,23 @@ export interface PlayerState {
 
   activeSkillCooldown: number;
   eyeOfHeavenTimer: number;
+  advisorHired: boolean;
+  sonarCooldown: number;
+  sonarActiveTimer: number;
+
+  isAiming: boolean;
+  isBlocking: boolean;
+  parryWindowTimer: number;
 
   geneCharge: number; // 0..100
+  geneLockTier: 1 | 2;
   geneActiveTimer: number;
   geneBacklashTimer: number;
+  geneTier2SaveUsed: boolean;
 
   footstepTimer: number;
   bloodlineId: string;
+  chipIds: string[];
   traumas: TraumaId[];
   newTraumasThisRun: TraumaId[];
 }
@@ -101,9 +111,26 @@ export interface EnemyEntity {
   repathTimer: number;
   stepTimer: number;
   specialCooldown: number;
+  rangedCooldown: number;
+  dashCooldown: number;
+  geneActiveTimer: number;
+  geneUsed: boolean;
   visibleToPlayer: boolean;
   nearMissAwarded: boolean;
   hitFlashTimer: number;
+}
+
+export interface EnemyProjectileEntity {
+  id: string;
+  x: number;
+  z: number;
+  vx: number;
+  vz: number;
+  damage: number;
+  damageType: 'physical' | 'piercing' | 'fire' | 'occult' | 'mental';
+  lifeTimer: number;
+  fromEnemyId: string;
+  reflected: boolean;
 }
 
 export interface GrenadeEntity {
@@ -134,6 +161,9 @@ export interface InteractableEntity {
   label: string;
   x: number;
   z: number;
+  gridX?: number;
+  gridZ?: number;
+  doorOpen?: boolean;
   roomName: string;
   completed: boolean;
   requiresFlag?: string;
@@ -236,10 +266,17 @@ export interface WorldSnapshot {
     ];
     useItemProgress: number;
     geneCharge: number;
+    geneLockTier: 1 | 2;
     geneActiveSec: number;
     geneBacklashSec: number;
     activeSkillCooldown: number;
     eyeOfHeavenSec: number;
+    advisorHired: boolean;
+    sonarCooldown: number;
+    sonarActiveSec: number;
+    isAiming: boolean;
+    isBlocking: boolean;
+    chipIds: string[];
     traumas: TraumaId[];
     newTraumasThisRun: TraumaId[];
   } | null;

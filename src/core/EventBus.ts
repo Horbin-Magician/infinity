@@ -79,9 +79,31 @@ export interface GameEventMap {
   gene_lock_start: {
     x: number;
     z: number;
+    tier: 1 | 2;
   };
   gene_lock_end: {
     backlashSec: number;
+  };
+  sonar_pulse: {
+    x: number;
+    z: number;
+    radius: number;
+  };
+  parry: {
+    x: number;
+    z: number;
+    reflected: boolean;
+  };
+  door_toggle: {
+    x: number;
+    z: number;
+    open: boolean;
+  };
+  enemy_fire: {
+    x: number;
+    z: number;
+    endX: number;
+    endZ: number;
   };
   rule_warning: {
     ruleId: RuleId;

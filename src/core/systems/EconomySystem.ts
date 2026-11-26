@@ -1,5 +1,6 @@
 import {
   BLOODLINE_MAP,
+  CHIP_MAP,
   CONSUMABLE_MAP,
   SIDE_QUEST_RANKS,
   TRAUMA_MAP,
@@ -10,6 +11,19 @@ import {
   type SideQuestRank,
   type TraumaId,
 } from '@/data/index';
+
+export const ADVISOR_HIRE_COST: GodCost = { points: 600 };
+export const GENE_LOCK_TIER2_COST: GodCost = {
+  points: 2500,
+  sideQuest: { rank: 'C', count: 1 },
+};
+export const SAFE_BOX_CAPACITY = 4;
+
+export const RELIC_SELL_VALUES: Record<string, number> = {
+  'T-01 原液样本': 450,
+  '列车加密黑匣子': 600,
+  '孤狼战利品芯片': 900,
+};
 
 const RANK_INDEX: Record<SideQuestRank, number> = {
   D: 0,
@@ -260,6 +274,165 @@ export function repairAllTraumas(save: SaveDataV1): EconomyActionResult {
       activeTraumas: [],
     },
     message: `主神全身光柱修复完成（消耗 ${totalCost} 奖励点）！`,
+  };
+}
+
+export function buyChip(save: SaveDataV1, chipId: string): EconomyActionResult {
+  const def = CHIP_MAP.get(chipId);
+  if (!def) return { ok: false, save, message: '未知战术芯片' };
+  if (save.ownedChipIds.includes(chipId)) {
+    return { ok: false, save, message: '已拥有该战术芯片' };
+  }
+  const paid = payCost(save, def.cost);
+  if (!paid) return { ok: false, save, message: '奖励点或支线剧情不足' };
+  const nextEquipped: [string | null, string | null] = [...paid.equippedChipIds];
+  if (nextEquipped[0] === null) nextEquipped[0] = chipId;
+  else if (nextEquipped[1] === null) nextEquipped[1] = chipId;
+  return {
+    ok: true,
+    save: {
+      ...paid,
+      ownedChipIds: [...paid.ownedChipIds, chipId],
+      equippedChipIds: nextEquipped,
+    },
+    message: `已兑换战术芯片【${def.name}】！`,
+  };
+}
+
+export function equipChip(
+  save: SaveDataV1,
+  chipId: string | null,
+  slot: 0 | 1
+): EconomyActionResult {
+  if (chipId !== null && !save.ownedChipIds.includes(chipId)) {
+    return { ok: false, save, message: '尚未拥有该战术芯片' };
+  }
+  const next: [string | null, string | null] = [...save.equippedChipIds];
+  const otherSlot = slot === 0 ? 1 : 0;
+  if (chipId !== null && next[otherSlot] === chipId) {
+    next[otherSlot] = next[slot];
+  }
+  next[slot] = chipId;
+  const def = chipId ? CHIP_MAP.get(chipId) : null;
+  return {
+    ok: true,
+    save: { ...save, equippedChipIds: next },
+    message: def
+      ? `已将【${def.name}】载入芯片槽 #${slot + 1}`
+      : `已卸下芯片槽 #${slot + 1} 插件`,
+  };
+}
+
+export function hireAdvisor(save: SaveDataV1): EconomyActionResult {
+  if (save.advisorHired) {
+    return { ok: false, save, message: '已签约后方智者通讯频道' };
+  }
+  const paid = payCost(save, ADVISOR_HIRE_COST);
+  if (!paid) return { ok: false, save, message: `奖励点不足（需 ${ADVISOR_HIRE_COST.points} 点）` };
+  return {
+    ok: true,
+    save: { ...paid, advisorHired: true },
+    message: '已雇佣后方智者！局内可按 [E] 发动【声呐脉冲扫描】探测隐匿敌人与目标。',
+  };
+}
+
+export function unlockGeneLockTier2(save: SaveDataV1): EconomyActionResult {
+  if (save.geneLockTier >= 2) {
+    return { ok: false, save, message: '已开启二阶基因锁潜能上限' };
+  }
+  const paid = payCost(save, GENE_LOCK_TIER2_COST);
+  if (!paid) {
+    return { ok: false, save, message: '需要 2500 奖励点 + 1×C 级支线剧情以解开二阶基因锁' };
+  }
+  return {
+    ok: true,
+    save: { ...paid, geneLockTier: 2 },
+    message: '【二阶基因锁】已解锁！持续 8 秒、肉体硬化减伤 40% 且附带绝境锁血！',
+  };
+}
+
+export function storeConsumableToSafeBox(
+  save: SaveDataV1,
+  slotIndex: 0 | 1 | 2 | 3
+): EconomyActionResult {
+  const slot = save.equippedConsumables[slotIndex];
+  if (!slot || slot.count <= 0) {
+    return { ok: false, save, message: '该底牌快捷栏为空' };
+  }
+  if (save.safeBoxItemIds.length >= SAFE_BOX_CAPACITY) {
+    return { ok: false, save, message: `主神储物戒已满（上限 ${SAFE_BOX_CAPACITY} 格）` };
+  }
+  const def = CONSUMABLE_MAP.get(slot.id);
+  const nextConsumables = save.equippedConsumables.map((s) =>
+    s ? { ...s } : null
+  ) as SaveDataV1['equippedConsumables'];
+  const target = nextConsumables[slotIndex]!;
+  target.count -= 1;
+  if (target.count <= 0) nextConsumables[slotIndex] = null;
+
+  return {
+    ok: true,
+    save: {
+      ...save,
+      equippedConsumables: nextConsumables,
+      safeBoxItemIds: [...save.safeBoxItemIds, `item:${slot.id}`],
+    },
+    message: `已将【${def?.name ?? slot.id}】存入主神储物戒（死亡不掉落）`,
+  };
+}
+
+export function withdrawOrSellSafeBoxItem(
+  save: SaveDataV1,
+  safeBoxIndex: number
+): EconomyActionResult {
+  const entry = save.safeBoxItemIds[safeBoxIndex];
+  if (!entry) return { ok: false, save, message: '该储物格为空' };
+
+  const nextSafeBox = save.safeBoxItemIds.filter((_, idx) => idx !== safeBoxIndex);
+
+  if (entry.startsWith('item:')) {
+    const consumableId = entry.slice(5);
+    const def = CONSUMABLE_MAP.get(consumableId);
+    if (!def) {
+      return { ok: false, save, message: '未知储物戒物品' };
+    }
+    const slots = save.equippedConsumables.map((s) =>
+      s ? { ...s } : null
+    ) as SaveDataV1['equippedConsumables'];
+    let targetIdx = slots.findIndex(
+      (s) => s !== null && s.id === consumableId && s.count < def.maxStack
+    );
+    if (targetIdx === -1) {
+      targetIdx = slots.findIndex((s) => s === null);
+    }
+    if (targetIdx === -1) {
+      return { ok: false, save, message: '底牌快捷栏已满，无法取出' };
+    }
+    const existing = slots[targetIdx];
+    if (existing) existing.count += 1;
+    else slots[targetIdx] = { id: consumableId, count: 1 };
+
+    return {
+      ok: true,
+      save: {
+        ...save,
+        equippedConsumables: slots,
+        safeBoxItemIds: nextSafeBox,
+      },
+      message: `已从储物戒取出【${def.name}】至快捷栏`,
+    };
+  }
+
+  // Relic / Trophy -> pawn to Main God for points
+  const value = RELIC_SELL_VALUES[entry] ?? 300;
+  return {
+    ok: true,
+    save: {
+      ...save,
+      points: save.points + value,
+      safeBoxItemIds: nextSafeBox,
+    },
+    message: `已向主神典当【${entry}】，获得 +${value} 奖励点！`,
   };
 }
 

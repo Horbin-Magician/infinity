@@ -1,12 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import {
   buyBloodline,
+  buyChip,
   buyConsumable,
   buyWeapon,
+  equipChip,
   equipWeapon,
   getAvailableRankEquivalent,
+  hireAdvisor,
   repairAllTraumas,
   spendSideQuestCurrency,
+  storeConsumableToSafeBox,
+  unlockGeneLockTier2,
+  withdrawOrSellSafeBoxItem,
 } from '@/core/systems/EconomySystem';
 import { createDefaultSave, SaveManager, type KeyValueStorage } from '@/core/save/SaveManager';
 
@@ -91,5 +97,50 @@ describe('Economy & Dual Currency System', () => {
 
     const goodImport = mgr.importJson(exported);
     expect(goodImport.ok).toBe(true);
+  });
+
+  it('buys/equips 2-slot tactical chips, hires advisor, unlocks Tier-2 Gene Lock, and operates SafeBox', () => {
+    let save = createDefaultSave();
+    save.points = 6000;
+    save.sideQuests.C = 2;
+    save.sideQuests.D = 2;
+
+    const c1 = buyChip(save, 'occult_enchant_module');
+    expect(c1.ok).toBe(true);
+    expect(c1.save.equippedChipIds).toEqual(['occult_enchant_module', null]);
+
+    const c2 = buyChip(c1.save, 'blood_capacitor');
+    expect(c2.ok).toBe(true);
+    expect(c2.save.equippedChipIds).toEqual(['occult_enchant_module', 'blood_capacitor']);
+
+    const unequip = equipChip(c2.save, null, 0);
+    expect(unequip.ok).toBe(true);
+    expect(unequip.save.equippedChipIds).toEqual([null, 'blood_capacitor']);
+
+    const adv = hireAdvisor(unequip.save);
+    expect(adv.ok).toBe(true);
+    expect(adv.save.advisorHired).toBe(true);
+
+    const t2 = unlockGeneLockTier2(adv.save);
+    expect(t2.ok).toBe(true);
+    expect(t2.save.geneLockTier).toBe(2);
+
+    // Store consumable from hotbar slot 0 into SafeBox and withdraw it back
+    const stored = storeConsumableToSafeBox(t2.save, 0);
+    expect(stored.ok).toBe(true);
+    expect(stored.save.safeBoxItemIds).toContain('item:med_spray');
+    expect(stored.save.equippedConsumables[0]?.count).toBe(1);
+
+    const withdrawn = withdrawOrSellSafeBoxItem(stored.save, 0);
+    expect(withdrawn.ok).toBe(true);
+    expect(withdrawn.save.safeBoxItemIds.length).toBe(0);
+    expect(withdrawn.save.equippedConsumables[0]?.count).toBe(2);
+
+    // Pawn relic inside SafeBox for reward points
+    const withRelic = { ...withdrawn.save, safeBoxItemIds: ['T-01 原液样本'] };
+    const sold = withdrawOrSellSafeBoxItem(withRelic, 0);
+    expect(sold.ok).toBe(true);
+    expect(sold.save.points).toBe(withRelic.points + 450);
+    expect(sold.save.safeBoxItemIds.length).toBe(0);
   });
 });

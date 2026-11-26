@@ -85,8 +85,19 @@ export class VFXManager {
         this.spawnSoundRipple(e.x, e.z, 2.0, 0x4ade80);
       }),
       events.on('gene_lock_start', (e) => {
-        this.spawnSoundRipple(e.x, e.z, 6.0, 0xfacc15);
-        this.shakeCallback?.(0.38);
+        this.spawnSoundRipple(e.x, e.z, e.tier >= 2 ? 8.5 : 6.0, e.tier >= 2 ? 0xf97316 : 0xfacc15);
+        this.shakeCallback?.(e.tier >= 2 ? 0.5 : 0.38);
+      }),
+      events.on('sonar_pulse', (e) => {
+        this.spawnSoundRipple(e.x, e.z, Math.min(e.radius * 0.45, 10), 0x22d3ee);
+      }),
+      events.on('parry', (e) => {
+        this.spawnImpactBurst(e.x, e.z, e.reflected ? 0x38bdf8 : 0xfacc15, 1.9);
+        this.spawnSoundRipple(e.x, e.z, 3.2, 0xfacc15);
+        this.shakeCallback?.(0.24);
+      }),
+      events.on('enemy_fire', (e) => {
+        this.spawnMuzzleFlash(e.x, e.z, 0xf43f5e);
       })
     );
   }

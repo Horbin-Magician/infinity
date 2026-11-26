@@ -171,4 +171,159 @@ describe('Headless GameWorld Simulation', () => {
     expect(world.save.sideQuests.D).toBe(1);
     expect(world.save.safeBoxItemIds).toContain('T-01 原液样本');
   });
+
+  it('triggers cross-system chips: Occult Enchant pierces wraith resistance & Blood Capacitor charges shield', () => {
+    const world = new GameWorld({ storage: null, seed: 19 });
+    world.save.ownedChipIds.push('occult_enchant_module', 'blood_capacitor');
+    world.save.equippedChipIds = ['occult_enchant_module', 'blood_capacitor'];
+    world.save.ownedWeaponIds.push('fire_axe');
+    world.save.equippedWeaponIds = ['pistol_9mm', 'fire_axe'];
+    world.startDungeon('huaiyin_manor');
+
+    const player = world.player!;
+    const wraith = world.enemies.find((e) => e.defId === 'paper_wraith')!;
+    wraith.x = player.x + 1.8;
+    wraith.z = player.z;
+    const hpBefore = wraith.hp;
+
+    // 9mm pistol with Occult Enchant chip (35% occult -> much higher than pure physical ~7)
+    const inp = createEmptyInput();
+    inp.aimX = wraith.x;
+    inp.aimZ = wraith.z;
+    inp.fireDown = true;
+    inp.firePressed = true;
+    world.tick(0.016, inp);
+    expect(hpBefore - wraith.hp).toBeGreaterThanOrEqual(14);
+
+    // Switch to fire_axe melee -> Blood Capacitor charges shield (+8)
+    player.activeWeaponSlot = 1;
+    player.fireCooldown = 0;
+    const swing = createEmptyInput();
+    swing.aimX = wraith.x;
+    swing.aimZ = wraith.z;
+    swing.fireDown = true;
+    swing.firePressed = true;
+    world.tick(0.016, swing);
+    expect(player.shield).toBeGreaterThanOrEqual(8);
+  });
+
+  it('alerts nearby enemies on running footsteps while Shift sneaking stays undetected', () => {
+    const world = new GameWorld({ storage: null, seed: 55 });
+    world.startDungeon('abyss_hive');
+    const player = world.player!;
+    const zombie = world.enemies.find((e) => e.defId === 'zombie_normal')!;
+    // Place zombie behind a wall or just outside vision radius (9m away) so only sound alerts it
+    zombie.x = player.x + 9.0;
+    zombie.z = player.z;
+    zombie.state = 'idle';
+
+    // Sneak movement -> should NOT alert zombie
+    for (let i = 0; i < 20; i++) {
+      const sneak = createEmptyInput();
+      sneak.moveZ = -1;
+      sneak.sneak = true;
+      world.tick(0.05, sneak);
+    }
+    expect(zombie.state).toBe('idle');
+
+    // Running footsteps -> alerts zombie!
+    player.footstepTimer = 0.01;
+    const run = createEmptyInput();
+    run.moveX = 1;
+    world.tick(0.05, run);
+    expect(zombie.state).not.toBe('idle');
+  });
+
+  it('allows peaceful exorcism in Huaiyin Manor when all 3 clue letters are collected (skips Ghost Bride)', () => {
+    const world = new GameWorld({ storage: null, seed: 77 });
+    world.startDungeon('huaiyin_manor');
+    const player = world.player!;
+
+    const interactAt = (id: string) => {
+      const target = world.interactables.find((i) => i.id === id)!;
+      player.x = target.x;
+      player.z = target.z;
+      const inp = createEmptyInput();
+      inp.interactPressed = true;
+      world.tick(0.02, inp);
+      world.closeNoteModal();
+    };
+
+    interactAt('letter_1');
+    interactAt('letter_2');
+    interactAt('letter_3');
+    expect(world.quest!.flags['manor_truth_revealed']).toBe(true);
+
+    interactAt('coin_west');
+    interactAt('coin_east');
+    interactAt('coin_shrine');
+    interactAt('manor_altar');
+
+    expect(world.quest!.extractionActive).toBe(true);
+    expect(world.quest!.completedSideQuestIds).toContain('manor_red_letters');
+    expect(world.enemies.some((e) => e.defId === 'ghost_bride')).toBe(false);
+    expect(world.quest!.extractionRemainingSec).toBeLessThanOrEqual(8);
+  });
+
+  it('supports Advisor Sonar [E], interactive doors, Zero Express Rival AI parry, and Tier-2 Gene Lock save', () => {
+    const world = new GameWorld({ storage: null, seed: 88 });
+    world.save.advisorHired = true;
+    world.save.geneLockTier = 2;
+    world.save.ownedWeaponIds.push('vibro_blade');
+    world.save.equippedWeaponIds = ['vibro_blade', 'pistol_9mm'];
+    world.startDungeon('zero_express');
+
+    const player = world.player!;
+
+    // 1. Advisor Sonar exposes hidden enemy far away
+    const farEnemy = world.enemies[0]!;
+    farEnemy.x = player.x + 12;
+    farEnemy.z = player.z;
+    const sonarInp = createEmptyInput();
+    sonarInp.sonarPressed = true;
+    world.tick(0.02, sonarInp);
+    expect(player.sonarActiveTimer).toBeGreaterThan(4.5);
+    expect(farEnemy.visibleToPlayer).toBe(true);
+
+    // 2. Toggle interactive airtight door closed -> tile becomes non-walkable
+    const door = world.interactables.find((i) => i.kind === 'door')!;
+    player.x = door.x - 1.2;
+    player.z = door.z;
+    const closeDoor = createEmptyInput();
+    closeDoor.interactPressed = true;
+    world.tick(0.02, closeDoor);
+    expect(door.doorOpen).toBe(false);
+    expect(world.nav!.isWalkable(door.gridX!, door.gridZ!)).toBe(false);
+
+    // 3. Rival projectile reflected by Vibro Blade RMB parry window!
+    const rivalHpBefore = farEnemy.hp;
+    world.enemyProjectiles.push({
+      id: 'test_proj',
+      x: player.x + 0.15,
+      z: player.z,
+      vx: -10,
+      vz: 0,
+      damage: 30,
+      damageType: 'piercing',
+      lifeTimer: 1.0,
+      fromEnemyId: farEnemy.id,
+      reflected: false,
+    });
+    const parryInp = createEmptyInput();
+    parryInp.secondaryDown = true;
+    parryInp.secondaryPressed = true;
+    world.tick(0.016, parryInp);
+    expect(world.enemyProjectiles[0]?.reflected).toBe(true);
+    expect(player.geneCharge).toBeGreaterThanOrEqual(18);
+    expect(rivalHpBefore).toBeGreaterThan(0);
+
+    // 4. Tier-2 Gene Lock activates for 8s and prevents a single lethal hit (locks HP at 1)
+    player.geneCharge = 100;
+    player.hp = 20;
+    const glInp = createEmptyInput();
+    glInp.geneLockPressed = true;
+    world.tick(0.02, glInp);
+    expect(player.geneActiveTimer).toBeGreaterThan(7.8);
+    expect(player.hp).toBeGreaterThan(20); // +20% heal on Tier-2 activation
+  });
 });

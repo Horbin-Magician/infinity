@@ -22,7 +22,13 @@ interface GameUIStore {
   equipBloodline: (id: string) => void;
   buyWeapon: (id: string) => void;
   equipWeapon: (id: string, slot: 0 | 1) => void;
+  buyChip: (id: string) => void;
+  equipChip: (id: string | null, slot: 0 | 1) => void;
   buyConsumable: (id: string) => void;
+  hireAdvisor: () => void;
+  unlockGeneLockTier2: () => void;
+  storeToSafeBox: (slotIndex: 0 | 1 | 2 | 3) => void;
+  withdrawOrSellSafeBox: (safeBoxIndex: number) => void;
   repairTrauma: (id: TraumaId) => void;
   repairAllTraumas: () => void;
   exportSave: () => string;
@@ -99,6 +105,42 @@ export const useGameStore = create<GameUIStore>((set) => ({
 
   buyConsumable: (id) => {
     const ok = gameWorld.commandBuyConsumable(id);
+    audioManager.playUiSound(ok ? 'buy' : 'error');
+    set({ snapshot: gameWorld.getSnapshot() });
+  },
+
+  buyChip: (id) => {
+    const ok = gameWorld.commandBuyChip(id);
+    audioManager.playUiSound(ok ? 'buy' : 'error');
+    set({ snapshot: gameWorld.getSnapshot() });
+  },
+
+  equipChip: (id, slot) => {
+    audioManager.playUiSound('equip');
+    gameWorld.commandEquipChip(id, slot);
+    set({ snapshot: gameWorld.getSnapshot() });
+  },
+
+  hireAdvisor: () => {
+    const ok = gameWorld.commandHireAdvisor();
+    audioManager.playUiSound(ok ? 'buy' : 'error');
+    set({ snapshot: gameWorld.getSnapshot() });
+  },
+
+  unlockGeneLockTier2: () => {
+    const ok = gameWorld.commandUnlockGeneLockTier2();
+    audioManager.playUiSound(ok ? 'buy' : 'error');
+    set({ snapshot: gameWorld.getSnapshot() });
+  },
+
+  storeToSafeBox: (slotIndex) => {
+    const ok = gameWorld.commandStoreToSafeBox(slotIndex);
+    audioManager.playUiSound(ok ? 'equip' : 'error');
+    set({ snapshot: gameWorld.getSnapshot() });
+  },
+
+  withdrawOrSellSafeBox: (safeBoxIndex) => {
+    const ok = gameWorld.commandWithdrawOrSellSafeBox(safeBoxIndex);
     audioManager.playUiSound(ok ? 'buy' : 'error');
     set({ snapshot: gameWorld.getSnapshot() });
   },

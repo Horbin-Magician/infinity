@@ -21,6 +21,10 @@ export function createDefaultSave(reincarnatorName = '轮回者-07'): SaveDataV1
     unlockedBloodlineIds: ['mortal'],
     equippedWeaponIds: ['pistol_9mm', null],
     ownedWeaponIds: ['pistol_9mm'],
+    equippedChipIds: [null, null],
+    ownedChipIds: [],
+    advisorHired: false,
+    geneLockTier: 1,
     equippedConsumables: [
       { id: 'med_spray', count: 2 },
       { id: 'flare_stick', count: 2 },
@@ -29,7 +33,7 @@ export function createDefaultSave(reincarnatorName = '轮回者-07'): SaveDataV1
     ],
     safeBoxItemIds: [],
     activeTraumas: [],
-    unlockedDungeonIds: ['abyss_hive', 'huaiyin_manor'],
+    unlockedDungeonIds: ['abyss_hive', 'huaiyin_manor', 'zero_express'],
     completedSideQuestIds: [],
   };
 }

@@ -86,6 +86,27 @@ export const WeaponDefSchema = z.object({
 });
 export type WeaponDef = z.infer<typeof WeaponDefSchema>;
 
+export const ChipEffectTagSchema = z.enum([
+  'weapon_occult_35',
+  'melee_shield_charge',
+  'noise_reduce_45',
+  'gene_overclock',
+  'spirit_sanity_guard',
+  'boss_pierce_15',
+]);
+export type ChipEffectTag = z.infer<typeof ChipEffectTagSchema>;
+
+export const ChipDefSchema = z.object({
+  id: z.string().regex(/^[a-z0-9_]+$/),
+  name: z.string().min(1),
+  branch: SystemBranchSchema,
+  cost: GodCostSchema,
+  effectTag: ChipEffectTagSchema,
+  summary: z.string().min(1),
+  description: z.string(),
+});
+export type ChipDef = z.infer<typeof ChipDefSchema>;
+
 export const ConsumableDefSchema = z.object({
   id: z.string().regex(/^[a-z0-9_]+$/),
   name: z.string().min(1),
@@ -130,7 +151,7 @@ export const EnemyDefSchema = z.object({
       count: z.number().int().min(1),
     })
     .optional(),
-  aiBehavior: z.enum(['shambler', 'stalker', 'tyrant', 'phantom', 'bride_boss']),
+  aiBehavior: z.enum(['shambler', 'stalker', 'tyrant', 'phantom', 'bride_boss', 'rival_gunner']),
   silentSteps: z.boolean().default(false),
   sanityDrainPerSec: z.number().min(0).default(0),
   visualKey: z.string(),
@@ -156,6 +177,8 @@ export const RuleIdSchema = z.enum([
   'weak_yang',
   'red_candle',
   'sanity_erosion',
+  'gale_wind',
+  'rival_invasion',
 ]);
 export type RuleId = z.infer<typeof RuleIdSchema>;
 
@@ -179,6 +202,8 @@ export const InteractableKindSchema = z.enum([
   'altar',
   'clue_letter',
   'door',
+  'brake_lock',
+  'black_box',
 ]);
 export type InteractableKind = z.infer<typeof InteractableKindSchema>;
 
@@ -253,7 +278,7 @@ export const DungeonDefSchema = z.object({
     title: z.string(),
     description: z.string(),
     targetCount: z.number().int().min(1),
-    objectiveKind: z.enum(['generators', 'copper_coins']),
+    objectiveKind: z.enum(['generators', 'copper_coins', 'brake_locks']),
     rewardPoints: z.number().int().min(0),
   }),
   sideQuests: z.array(SideQuestDefSchema),
@@ -306,6 +331,12 @@ export const SaveDataV1Schema = z.object({
   unlockedBloodlineIds: z.array(z.string()).min(1),
   equippedWeaponIds: z.tuple([z.string(), z.string().nullable()]),
   ownedWeaponIds: z.array(z.string()).min(1),
+  equippedChipIds: z
+    .tuple([z.string().nullable(), z.string().nullable()])
+    .default([null, null]),
+  ownedChipIds: z.array(z.string()).default([]),
+  advisorHired: z.boolean().default(false),
+  geneLockTier: z.union([z.literal(1), z.literal(2)]).default(1),
   equippedConsumables: z.tuple([
     EquippedConsumableSlotSchema,
     EquippedConsumableSlotSchema,
