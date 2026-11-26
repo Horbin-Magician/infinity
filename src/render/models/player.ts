@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { bevelBox, cloth, plate, tube, detail, batchDetails } from './craft';
 import type { PlayerState } from '@/core/types';
 import { enableShadows } from './materials';
 import { createWeaponMount } from './weapons';
@@ -28,11 +29,11 @@ export function buildProceduralPlayerParts(group: THREE.Group): void {
 
   // Palette & PBR materials
   const undersuitMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.72, metalness: 0.25 });
-  const armorMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.42, metalness: 0.65 });
-  const plateAccentMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.34, metalness: 0.78 });
-  const trimSteelMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.28, metalness: 0.88 });
+  const armorMat = new THREE.MeshStandardMaterial({ color: 0x435764, roughness: 0.6, metalness: 0.38 });
+  const plateAccentMat = new THREE.MeshStandardMaterial({ color: 0xb9c4ba, roughness: 0.52, metalness: 0.38 });
+  const trimSteelMat = new THREE.MeshStandardMaterial({ color: 0xc2a574, roughness: 0.4, metalness: 0.72 });
   const capeMat = new THREE.MeshStandardMaterial({
-    color: 0x172536,
+    color: 0x9b4e35,
     roughness: 0.82,
     metalness: 0.1,
     side: THREE.DoubleSide,
@@ -41,14 +42,14 @@ export function buildProceduralPlayerParts(group: THREE.Group): void {
   const visorMat = new THREE.MeshStandardMaterial({
     color: 0x38bdf8,
     emissive: 0x38bdf8,
-    emissiveIntensity: 2.8,
+    emissiveIntensity: 1.25,
     roughness: 0.15,
     metalness: 0.3,
   });
   const watchMat = new THREE.MeshStandardMaterial({
     color: 0x38bdf8,
     emissive: 0x0ea5e9,
-    emissiveIntensity: 2.6,
+    emissiveIntensity: 1.4,
   });
 
   // --- Articulated Legs ---
@@ -60,7 +61,7 @@ export function buildProceduralPlayerParts(group: THREE.Group): void {
     thigh.position.y = -0.15;
     legPivot.add(thigh);
 
-    const kneePad = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.11, 0.12), plateAccentMat);
+    const kneePad = new THREE.Mesh(bevelBox(0.11, 0.11, 0.12), plateAccentMat);
     kneePad.position.set(0.045, -0.3, 0);
     legPivot.add(kneePad);
 
@@ -68,7 +69,7 @@ export function buildProceduralPlayerParts(group: THREE.Group): void {
     shin.position.y = -0.43;
     legPivot.add(shin);
 
-    const boot = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.11, 0.13), bootMat);
+    const boot = new THREE.Mesh(bevelBox(0.24, 0.11, 0.13), bootMat);
     boot.position.set(0.04, -0.55, 0);
     legPivot.add(boot);
 
@@ -89,12 +90,12 @@ export function buildProceduralPlayerParts(group: THREE.Group): void {
   bodyRoot.add(belt);
 
   // Belt buckle + side ammo pouches
-  const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.075, 0.1), trimSteelMat);
+  const buckle = new THREE.Mesh(bevelBox(0.06, 0.075, 0.1), trimSteelMat);
   buckle.position.set(0.22, 0.72, 0);
   bodyRoot.add(buckle);
 
   for (const side of [-1, 1]) {
-    const pouch = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.11, 0.08), plateAccentMat);
+    const pouch = new THREE.Mesh(bevelBox(0.11, 0.11, 0.08), plateAccentMat);
     pouch.position.set(0.04, 0.7, side * 0.23);
     bodyRoot.add(pouch);
   }
@@ -105,16 +106,16 @@ export function buildProceduralPlayerParts(group: THREE.Group): void {
   bodyRoot.add(torsoCore);
 
   // Layered chestplate
-  const chestPlate = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.34, 0.42), armorMat);
+  const chestPlate = new THREE.Mesh(bevelBox(0.32, 0.34, 0.42), armorMat);
   chestPlate.position.set(0.04, 1.0, 0);
   bodyRoot.add(chestPlate);
 
   // Angled sternum plate & subtle glowing tactical indicator
-  const sternum = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.2, 0.22), plateAccentMat);
+  const sternum = new THREE.Mesh(bevelBox(0.08, 0.2, 0.22), plateAccentMat);
   sternum.position.set(0.19, 1.02, 0);
   bodyRoot.add(sternum);
 
-  const chestCore = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.045, 0.11), watchMat);
+  const chestCore = new THREE.Mesh(bevelBox(0.04, 0.045, 0.11), watchMat);
   chestCore.position.set(0.225, 1.04, 0);
   bodyRoot.add(chestCore);
 
@@ -124,7 +125,7 @@ export function buildProceduralPlayerParts(group: THREE.Group): void {
   bodyRoot.add(collar);
 
   // Back tactical tech-pack (power cells & vents)
-  const backpack = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.36, 0.32), armorMat);
+  const backpack = new THREE.Mesh(bevelBox(0.2, 0.36, 0.32), armorMat);
   backpack.position.set(-0.22, 1.0, 0);
   bodyRoot.add(backpack);
 
@@ -134,12 +135,12 @@ export function buildProceduralPlayerParts(group: THREE.Group): void {
   packCellR.position.z = 0.09;
   bodyRoot.add(packCellL, packCellR);
 
-  const packLed = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.14, 0.04), watchMat);
+  const packLed = new THREE.Mesh(bevelBox(0.03, 0.14, 0.04), watchMat);
   packLed.position.set(-0.33, 1.02, 0);
   bodyRoot.add(packLed);
 
   // Flowing tactical half-cape / trench coat tail
-  const capeGeo = new THREE.PlaneGeometry(0.42, 0.62, 2, 3);
+  const capeGeo = cloth(0.58, 0.74, 4, -0.14);
   const cape = new THREE.Mesh(capeGeo, capeMat);
   cape.position.set(-0.24, 0.56, 0);
   cape.rotation.y = -Math.PI / 2;
@@ -152,12 +153,12 @@ export function buildProceduralPlayerParts(group: THREE.Group): void {
     armPivot.position.set(0.02, 1.12, side * 0.29);
 
     // Sculpted layered shoulder pauldron
-    const pauldron = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.18, 0.18), plateAccentMat);
+    const pauldron = new THREE.Mesh(bevelBox(0.24, 0.18, 0.18), plateAccentMat);
     pauldron.position.set(0, 0.03, side * 0.03);
     pauldron.rotation.x = side * -0.18;
     armPivot.add(pauldron);
 
-    const pauldronTrim = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.04, 0.19), trimSteelMat);
+    const pauldronTrim = new THREE.Mesh(bevelBox(0.25, 0.04, 0.19), trimSteelMat);
     pauldronTrim.position.set(0, 0.11, side * 0.02);
     pauldronTrim.rotation.x = side * -0.18;
     armPivot.add(pauldronTrim);
@@ -192,7 +193,7 @@ export function buildProceduralPlayerParts(group: THREE.Group): void {
   watchBand.position.set(0.28, -0.17, 0.04);
   leftArm.add(watchBand);
 
-  const watchGlow = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.05), watchMat);
+  const watchGlow = new THREE.Mesh(bevelBox(0.05, 0.05, 0.05), watchMat);
   watchGlow.position.set(0.28, -0.13, 0.04);
   leftArm.add(watchGlow);
 
@@ -206,12 +207,12 @@ export function buildProceduralPlayerParts(group: THREE.Group): void {
   headGroup.add(cranium);
 
   // Helmet top ridge crest
-  const crest = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.065, 0.085), plateAccentMat);
+  const crest = new THREE.Mesh(bevelBox(0.32, 0.065, 0.085), plateAccentMat);
   crest.position.set(-0.02, 0.17, 0);
   headGroup.add(crest);
 
   // Lower jaw / respirator mask
-  const mask = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.11, 0.24), undersuitMat);
+  const mask = new THREE.Mesh(bevelBox(0.18, 0.11, 0.24), undersuitMat);
   mask.position.set(0.1, -0.08, 0);
   headGroup.add(mask);
 
@@ -268,6 +269,92 @@ export function buildProceduralPlayerParts(group: THREE.Group): void {
   shieldShell.visible = false;
   group.add(shieldShell);
 
+  // Readable expedition silhouette: ivory breastplate, brass fasteners, rust cloth.
+  const tailoring = new THREE.Group();
+  const breast = detail(
+    tailoring,
+    plate(
+      [
+        [-0.19, 0.16],
+        [0.19, 0.16],
+        [0.17, -0.08],
+        [0, -0.18],
+        [-0.17, -0.08],
+      ],
+      0.045
+    ),
+    plateAccentMat,
+    0.218,
+    1.01,
+    0
+  );
+  breast.rotation.y = Math.PI / 2;
+  for (const side of [-1, 1]) {
+    const strap = detail(tailoring, bevelBox(0.04, 0.38, 0.045), bootMat, 0.245, 0.99, side * 0.14);
+    strap.rotation.x = side * 0.12;
+    detail(tailoring, bevelBox(0.045, 0.05, 0.055), trimSteelMat, 0.27, 0.94, side * 0.14);
+    const hip = detail(
+      tailoring,
+      plate(
+        [
+          [-0.09, 0.12],
+          [0.09, 0.12],
+          [0.12, -0.14],
+          [-0.07, -0.18],
+        ],
+        0.04
+      ),
+      armorMat,
+      0.02,
+      0.62,
+      side * 0.25
+    );
+    hip.rotation.x = side * 0.15;
+  }
+  for (let i = 0; i < 3; i++)
+    detail(tailoring, bevelBox(0.028, 0.025, 0.19), bootMat, -0.332, 0.92 + i * 0.055, 0);
+  tube(
+    tailoring,
+    [
+      [-0.28, 1.18, -0.14],
+      [-0.32, 1.29, -0.21],
+      [-0.12, 1.29, -0.26],
+      [0.05, 1.17, -0.25],
+    ],
+    0.02,
+    trimSteelMat
+  );
+  batchDetails(tailoring);
+  bodyRoot.add(tailoring);
+  // Crown plates and a segmented respirator prevent the helmet reading as a sphere.
+  const helmetDetails = new THREE.Group();
+  for (const side of [-1, 1]) {
+    const cheek = detail(
+      helmetDetails,
+      plate(
+        [
+          [-0.08, 0.04],
+          [0.09, 0.02],
+          [0.05, -0.1],
+          [-0.08, -0.06],
+        ],
+        0.024
+      ),
+      plateAccentMat,
+      0.09,
+      -0.03,
+      side * 0.15
+    );
+    cheek.rotation.y = side * 0.25;
+  }
+  for (let i = -1; i <= 1; i++)
+    detail(helmetDetails, bevelBox(0.018, 0.06, 0.022), trimSteelMat, 0.2, -0.085, i * 0.048);
+  batchDetails(helmetDetails);
+  headGroup.add(helmetDetails);
+  for (const arm of [leftArm, rightArm]) {
+    const stitch = detail(arm, bevelBox(0.12, 0.025, 0.19), capeMat, 0.01, 0.136, 0);
+    stitch.rotation.z = -0.18;
+  }
   enableShadows(bodyRoot);
 
   const refs: PlayerRigRefs = {

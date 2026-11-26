@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { bevelBox, plate, detail, tube, batchDetails } from './craft';
 import { enableShadows } from './materials';
 
 export type KnownWeaponId =
@@ -21,12 +22,12 @@ function buildPistol9mm(): THREE.Group {
   });
 
   // Slide
-  const slide = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.085, 0.068), gunmetal);
+  const slide = new THREE.Mesh(bevelBox(0.36, 0.085, 0.068), gunmetal);
   slide.position.set(0.14, 0.055, 0);
   g.add(slide);
 
   // Lower receiver rail
-  const frame = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.045, 0.06), darkPolymer);
+  const frame = new THREE.Mesh(bevelBox(0.32, 0.045, 0.06), darkPolymer);
   frame.position.set(0.12, 0.005, 0);
   g.add(frame);
 
@@ -37,13 +38,13 @@ function buildPistol9mm(): THREE.Group {
   g.add(barrel);
 
   // Angled pistol grip
-  const grip = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.16, 0.056), darkPolymer);
+  const grip = new THREE.Mesh(bevelBox(0.085, 0.16, 0.056), darkPolymer);
   grip.position.set(0.01, -0.075, 0);
   grip.rotation.z = 0.24;
   g.add(grip);
 
   // Underbarrel tactical laser module
-  const laserBody = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.036, 0.046), darkPolymer);
+  const laserBody = new THREE.Mesh(bevelBox(0.11, 0.036, 0.046), darkPolymer);
   laserBody.position.set(0.24, -0.026, 0);
   g.add(laserBody);
 
@@ -53,7 +54,7 @@ function buildPistol9mm(): THREE.Group {
   g.add(laserEmitter);
 
   // Rear glowing tritium sights
-  const sight = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.02, 0.048), laserMat);
+  const sight = new THREE.Mesh(bevelBox(0.02, 0.02, 0.048), laserMat);
   sight.position.set(-0.02, 0.105, 0);
   g.add(sight);
 
@@ -70,13 +71,13 @@ function buildShotgunPump(): THREE.Group {
   const brassMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.3, metalness: 0.85 });
 
   // Heavy stock
-  const stock = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.11, 0.068), stockMat);
+  const stock = new THREE.Mesh(bevelBox(0.26, 0.11, 0.068), stockMat);
   stock.position.set(-0.16, -0.02, 0);
   stock.rotation.z = 0.1;
   g.add(stock);
 
   // Receiver
-  const receiver = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.11, 0.085), receiverMat);
+  const receiver = new THREE.Mesh(bevelBox(0.28, 0.11, 0.085), receiverMat);
   receiver.position.set(0.09, 0.035, 0);
   g.add(receiver);
 
@@ -140,13 +141,13 @@ function buildFireAxe(): THREE.Group {
   g.add(grip);
 
   // Steel collar
-  const collar = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.1, 0.085), headMat);
+  const collar = new THREE.Mesh(bevelBox(0.11, 0.1, 0.085), headMat);
   collar.position.set(0.72, 0.02, 0);
   g.add(collar);
 
   // Heavy painted red/steel axe blade flaring downward/sideways for top-down readability
   const bladeBody = new THREE.Mesh(
-    new THREE.BoxGeometry(0.16, 0.055, 0.24),
+    plate([[-0.08,-0.12],[0.06,-0.1],[0.14,0.13],[0.07,0.16],[-0.12,0.12]],0.045).rotateX(Math.PI/2),
     new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.42, metalness: 0.65 })
   );
   bladeBody.position.set(0.74, 0.02, 0.14);
@@ -154,7 +155,7 @@ function buildFireAxe(): THREE.Group {
   g.add(bladeBody);
 
   // Gleaming forged cutting bevel
-  const bevel = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.025, 0.065), edgeMat);
+  const bevel = new THREE.Mesh(plate([[-0.12,-0.035],[0.14,-0.025],[0.12,0.035],[-0.13,0.025]],0.018).rotateX(Math.PI/2), edgeMat);
   bevel.position.set(0.75, 0.02, 0.27);
   bevel.rotation.y = 0.14;
   g.add(bevel);
@@ -188,7 +189,7 @@ function buildVibroBlade(): THREE.Group {
   g.add(hilt);
 
   // Angular crossguard
-  const guard = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.14, 0.18), spineMat);
+  const guard = new THREE.Mesh(bevelBox(0.06, 0.14, 0.18), spineMat);
   guard.position.set(0.11, 0.02, 0);
   g.add(guard);
 
@@ -199,12 +200,12 @@ function buildVibroBlade(): THREE.Group {
   g.add(cell);
 
   // Heavy dark alloy blade spine
-  const spine = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.032, 0.072), spineMat);
+  const spine = new THREE.Mesh(plate([[-0.42,-0.04],[0.32,-0.04],[0.51,0.015],[0.32,0.04],[-0.42,0.04]],0.028).rotateX(Math.PI/2), spineMat);
   spine.position.set(0.54, 0.02, -0.015);
   g.add(spine);
 
   // Glowing cyan vibro-plasma cutting edge
-  const edge = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.018, 0.048), energyMat);
+  const edge = new THREE.Mesh(bevelBox(0.86, 0.018, 0.048), energyMat);
   edge.position.set(0.56, 0.02, 0.04);
   g.add(edge);
 
@@ -233,13 +234,13 @@ function buildCinnabarRevolver(): THREE.Group {
   });
 
   // Curved rosewood grip
-  const grip = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.17, 0.058), wood);
+  const grip = new THREE.Mesh(bevelBox(0.095, 0.17, 0.058), wood);
   grip.position.set(-0.02, -0.075, 0);
   grip.rotation.z = 0.34;
   g.add(grip);
 
   // Frame
-  const frame = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.1, 0.062), darkIron);
+  const frame = new THREE.Mesh(bevelBox(0.24, 0.1, 0.062), darkIron);
   frame.position.set(0.12, 0.035, 0);
   g.add(frame);
 
@@ -262,7 +263,7 @@ function buildCinnabarRevolver(): THREE.Group {
   g.add(barrel);
 
   // Glowing cinnabar inlay rib along top of barrel
-  const rib = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.018, 0.022), cinnabar);
+  const rib = new THREE.Mesh(bevelBox(0.35, 0.018, 0.022), cinnabar);
   rib.position.set(0.39, 0.096, 0);
   g.add(rib);
 
@@ -273,7 +274,7 @@ function buildCinnabarRevolver(): THREE.Group {
   g.add(muzzle);
 
   // Hanging red talisman charm under barrel
-  const charm = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.12, 0.012), cinnabar);
+  const charm = new THREE.Mesh(bevelBox(0.035, 0.12, 0.012), cinnabar);
   charm.position.set(0.45, -0.02, 0);
   charm.rotation.z = -0.18;
   g.add(charm);
@@ -311,7 +312,7 @@ function buildPeachwoodSword(): THREE.Group {
   g.add(tassel);
 
   // Ornate Daoist cloud-scroll brass crossguard
-  const guardMain = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.055, 0.24), brass);
+  const guardMain = new THREE.Mesh(bevelBox(0.065, 0.055, 0.24), brass);
   guardMain.position.set(0.1, 0.02, 0);
   g.add(guardMain);
 
@@ -320,12 +321,12 @@ function buildPeachwoodSword(): THREE.Group {
   g.add(guardGem);
 
   // Carved double-edged peachwood jian blade
-  const blade = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.024, 0.088), peachwood);
+  const blade = new THREE.Mesh(plate([[-0.46,-0.045],[0.29,-0.035],[0.56,0],[0.29,0.035],[-0.46,0.045]],0.024).rotateX(Math.PI/2), peachwood);
   blade.position.set(0.58, 0.02, 0);
   g.add(blade);
 
   // Glowing inlaid jade thunder-talisman rune strip down center ridge
-  const runeLine = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.03, 0.026), jadeGlow);
+  const runeLine = new THREE.Mesh(bevelBox(0.84, 0.03, 0.026), jadeGlow);
   runeLine.position.set(0.56, 0.02, 0);
   g.add(runeLine);
 
@@ -359,6 +360,7 @@ export function createWeaponMount(): THREE.Group {
 
   for (const [id, fn] of Object.entries(builders)) {
     const wep = fn();
+    enrichWeapon(wep, id);
     wep.name = `weapon_model_${id}`;
     wep.visible = id === 'pistol_9mm';
     mount.add(wep);
@@ -385,4 +387,92 @@ export function setActiveWeaponModel(playerGroup: THREE.Group, weaponId: string)
     if (fallback) fallback.visible = true;
   }
   mount.userData.activeWeaponId = weaponId;
+}
+
+/** Functional silhouette details survive beveling and distinguish the six loadouts. */
+function enrichWeapon(weapon: THREE.Group, id: string): void {
+  const g = new THREE.Group();
+  const dark = new THREE.MeshStandardMaterial({ color: 0x101b22, roughness: 0.8 });
+  const steel = new THREE.MeshStandardMaterial({
+    color: 0x9faeac,
+    roughness: 0.4,
+    metalness: 0.65,
+  });
+  const gold = new THREE.MeshStandardMaterial({ color: 0xbba06c, roughness: 0.45, metalness: 0.7 });
+  if (id === 'pistol_9mm' || id === 'cinnabar_revolver' || id === 'shotgun_pump') {
+    const shotgun = id === 'shotgun_pump',
+      revolver = id === 'cinnabar_revolver';
+    const x = shotgun ? 0.785 : revolver ? 0.615 : 0.485,
+      y = shotgun ? 0.068 : revolver ? 0.065 : 0.052;
+    const bore = detail(g, new THREE.CircleGeometry(shotgun ? 0.021 : 0.017, 12), dark, x, y, 0);
+    bore.rotation.y = Math.PI / 2;
+    tube(
+      g,
+      [
+        [0.03, -0.03, -0.032],
+        [0.06, -0.1, -0.032],
+        [0.16, -0.1, -0.032],
+        [0.2, -0.02, -0.032],
+      ],
+      0.009,
+      revolver ? gold : steel
+    );
+    for (let i = 0; i < 5; i++) {
+      if (shotgun) {
+        const rib = detail(
+          g,
+          new THREE.TorusGeometry(0.043, 0.005, 4, 10),
+          steel,
+          0.34 + i * 0.04,
+          0.012,
+          0
+        );
+        rib.rotation.y = Math.PI / 2;
+      } else
+        for (const side of [-1, 1])
+          detail(
+            g,
+            bevelBox(0.01, 0.05, 0.006),
+            revolver ? gold : steel,
+            0.015 + i * 0.024,
+            0.055,
+            side * 0.037
+          );
+    }
+    if (revolver)
+      for (let i = 0; i < 6; i++) {
+        const a = (i * Math.PI) / 3;
+        detail(
+          g,
+          bevelBox(0.08, 0.014, 0.014),
+          dark,
+          0.13,
+          0.045 + Math.cos(a) * 0.055,
+          Math.sin(a) * 0.055
+        );
+      }
+  } else {
+    for (let i = 0; i < 7; i++) {
+      const wrap = detail(
+        g,
+        new THREE.TorusGeometry(0.033, 0.005, 4, 8),
+        id === 'peachwood_sword' ? gold : steel,
+        -0.14 + i * 0.032,
+        0.02,
+        0
+      );
+      wrap.rotation.y = Math.PI / 2;
+    }
+    if (id === 'peachwood_sword')
+      for (let i = 0; i < 5; i++) {
+        const rune = detail(g, bevelBox(0.018, 0.008, 0.06), gold, 0.3 + i * 0.115, 0.04, 0);
+        rune.rotation.y = (i % 2 ? 1 : -1) * 0.3;
+      }
+    if (id === 'vibro_blade')
+      for (let i = 0; i < 5; i++)
+        detail(g, bevelBox(0.05, 0.008, 0.015), steel, 0.25 + i * 0.12, 0.041, -0.02);
+  }
+  batchDetails(g);
+  enableShadows(g);
+  weapon.add(g);
 }

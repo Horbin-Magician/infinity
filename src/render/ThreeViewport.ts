@@ -1,9 +1,10 @@
+import { buildArchitecture } from './models/architecture';
 import * as THREE from 'three';
 import type { GameWorld } from '@/core/GameWorld';
 import { getEnemy, type DungeonDef } from '@/data/index';
 import { FogOfWarPass } from './FogOfWarPass';
 import { MeshRegistry } from './MeshRegistry';
-import { createDungeonTextures, createProceduralEnvMap } from './models/materials';
+import { createDungeonTextures, createProceduralEnvMap, disposeModel } from './models/materials';
 import { VFXManager } from './VFXManager';
 
 export class ThreeViewport {
@@ -214,7 +215,7 @@ export class ThreeViewport {
     }
 
     const wallHeight = 2.4;
-    const wallGeo = new THREE.BoxGeometry(nav.tileSize, wallHeight, nav.tileSize);
+    const wallGeo = new THREE.BoxGeometry(nav.tileSize - 0.18, wallHeight, nav.tileSize - 0.18);
     const wallSideMat = new THREE.MeshStandardMaterial({
       map: textures.wallMap,
       bumpMap: textures.wallBump,
@@ -248,6 +249,21 @@ export class ThreeViewport {
     });
     wallInst.instanceMatrix.needsUpdate = true;
     root.add(wallInst);
+    // Continuous cap conceals the seams of the recessed structural wall cores.
+    const caps = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(nav.tileSize, 0.12, nav.tileSize),
+      wallCapMat,
+      wallPositions.length
+    );
+    wallPositions.forEach((p, i) => {
+      dummy.position.set(p.x, wallHeight - 0.04, p.z);
+      dummy.updateMatrix();
+      caps.setMatrixAt(i, dummy.matrix);
+    });
+    caps.castShadow = true;
+    caps.receiveShadow = true;
+    root.add(caps);
+    root.add(buildArchitecture(nav, def.id));
 
     if (viralPositions.length > 0) {
       const vGeo = new THREE.PlaneGeometry(nav.tileSize * 0.98, nav.tileSize * 0.98);
@@ -481,6 +497,7 @@ export class ThreeViewport {
     for (const [id, mesh] of this.enemyMeshes) {
       if (!activeEnemyIds.has(id)) {
         this.dungeonRoot?.remove(mesh);
+        disposeModel(mesh);
         this.enemyMeshes.delete(id);
       }
     }
@@ -560,6 +577,7 @@ export class ThreeViewport {
     for (const [id, mesh] of this.enemyProjectileMeshes) {
       if (!activeProjIds.has(id)) {
         this.dungeonRoot?.remove(mesh);
+        disposeModel(mesh);
         this.enemyProjectileMeshes.delete(id);
       }
     }
@@ -584,6 +602,7 @@ export class ThreeViewport {
     for (const [id, mesh] of this.grenadeMeshes) {
       if (!activeGrenadeIds.has(id)) {
         this.dungeonRoot?.remove(mesh);
+        disposeModel(mesh);
         this.grenadeMeshes.delete(id);
       }
     }
@@ -610,6 +629,7 @@ export class ThreeViewport {
     for (const [id, group] of this.flareMeshes) {
       if (!activeFlareIds.has(id)) {
         this.dungeonRoot?.remove(group);
+        disposeModel(group);
         this.flareMeshes.delete(id);
       }
     }
@@ -646,6 +666,7 @@ export class ThreeViewport {
     }
     if (this.dungeonRoot) {
       this.dungeonScene.remove(this.dungeonRoot);
+      disposeModel(this.dungeonRoot);
       this.dungeonRoot = null;
     }
     for (const tex of this.dungeonTextures) {
@@ -678,6 +699,7 @@ export class ThreeViewport {
     this.pillarUnsub?.();
     this.resizeObserver.disconnect();
     this.clearDungeonScene();
+    disposeModel(this.hubDiorama);
     this.envMap.dispose();
     this.vfx.dispose();
     this.hubVfx.dispose();

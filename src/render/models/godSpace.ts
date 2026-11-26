@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { bevelBox, detail, batchDetails } from './craft';
 import { enableShadows, getSoftGlowTexture } from './materials';
 
 /**
@@ -124,7 +125,7 @@ export function buildGodSpaceDiorama(playerMesh: THREE.Group): THREE.Group {
     shaft.position.y = 3.1;
     floatingBody.add(shaft);
 
-    const strip = new THREE.Mesh(new THREE.BoxGeometry(0.08, 3.6, 0.08), obeliskStripMat);
+    const strip = new THREE.Mesh(bevelBox(0.08, 3.6, 0.08), obeliskStripMat);
     strip.position.set(0, 3.1, 0.34);
     floatingBody.add(strip);
 
@@ -139,11 +140,67 @@ export function buildGodSpaceDiorama(playerMesh: THREE.Group): THREE.Group {
     crystalRing.position.y = 5.45;
     floatingBody.add(crystalRing);
 
+    const metal = new THREE.MeshStandardMaterial({
+      color: 0xb6a178,
+      metalness: 0.65,
+      roughness: 0.45,
+    });
+    const ornament = new THREE.Group();
+    for (const y of [1.12, 2.0, 4.95]) {
+      const band = detail(
+        ornament,
+        new THREE.TorusGeometry(y === 4.95 ? 0.3 : 0.4, 0.045, 4, 6),
+        metal,
+        0,
+        y,
+        0
+      );
+      band.rotation.x = Math.PI / 2;
+    }
+    for (let n = 0; n < 4; n++)
+      detail(ornament, bevelBox(0.18 - (n % 2) * 0.08, 0.035, 0.035), metal, 0, 2.5 + n * 0.28, 0.37);
+    batchDetails(ornament);
+    floatingBody.add(ornament);
     pylon.add(floatingBody);
     obelisksGroup.add(pylon);
   }
   group.add(obelisksGroup);
 
+  // Ivory radial paving and brass astrolabe ticks give the sanctuary physical scale.
+  const paving = new THREE.Group();
+  const stone = new THREE.MeshStandardMaterial({
+    color: 0x899b9d,
+    roughness: 0.7,
+    metalness: 0.22,
+  });
+  const bronze = new THREE.MeshStandardMaterial({
+    color: 0x99815d,
+    roughness: 0.45,
+    metalness: 0.7,
+  });
+  for (let i = 0; i < 32; i++) {
+    const a = (i * Math.PI) / 16;
+    const stoneSegment = detail(
+      paving,
+      bevelBox(0.44, 0.06, 0.62),
+      i % 4 === 0 ? stone : tier2Mat,
+      Math.sin(a) * 5.5,
+      0.25,
+      Math.cos(a) * 5.5
+    );
+    stoneSegment.rotation.y = a;
+    const tick = detail(
+      paving,
+      bevelBox(0.035, 0.025, i % 4 === 0 ? 0.42 : 0.2),
+      bronze,
+      Math.sin(a) * 4.15,
+      0.44,
+      Math.cos(a) * 4.15
+    );
+    tick.rotation.y = a;
+  }
+  batchDetails(paving);
+  group.add(paving);
   // 4. The Main God Light Sphere (主神光球) — multi-layered radiant centerpiece
   const sphereCore = new THREE.Mesh(
     new THREE.SphereGeometry(2.05, 40, 40),
@@ -216,7 +273,7 @@ export function buildGodSpaceDiorama(playerMesh: THREE.Group): THREE.Group {
   for (let i = 0; i < 4; i++) {
     const a = (i / 4) * Math.PI * 2;
     const tick = new THREE.Mesh(
-      new THREE.BoxGeometry(0.28, 0.08, 0.08),
+      bevelBox(0.28, 0.08, 0.08),
       new THREE.MeshBasicMaterial({ color: 0xfef08a })
     );
     tick.position.set(Math.cos(a) * 4.15, Math.sin(a) * 4.15, 0);

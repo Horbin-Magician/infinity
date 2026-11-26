@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { bevelBox } from './craft';
+import { enrichProp } from './propDetails';
 import type { InteractableKind } from '@/data/schemas';
 import { createScreenTexture, enableShadows, getSoftGlowTexture } from './materials';
 
@@ -18,18 +20,18 @@ export function buildInteractableMesh(kind: InteractableKind, dungeonId?: string
       const steelMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.35, metalness: 0.85 });
 
       // Skid baseplate
-      const skid = new THREE.Mesh(new THREE.BoxGeometry(1.16, 0.1, 0.82), darkMetal);
+      const skid = new THREE.Mesh(bevelBox(1.16, 0.1, 0.82), darkMetal);
       skid.position.y = 0.05;
       group.add(skid);
 
       // Engine core housing
-      const engine = new THREE.Mesh(new THREE.BoxGeometry(0.94, 0.62, 0.58), yellowMat);
+      const engine = new THREE.Mesh(bevelBox(0.94, 0.62, 0.58), yellowMat);
       engine.position.set(0, 0.42, 0);
       group.add(engine);
 
       // Side radiator grille ribs
       for (let i = -2; i <= 2; i++) {
-        const rib = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.44, 0.62), darkMetal);
+        const rib = new THREE.Mesh(bevelBox(0.06, 0.44, 0.62), darkMetal);
         rib.position.set(i * 0.15, 0.42, 0);
         group.add(rib);
       }
@@ -117,11 +119,11 @@ export function buildInteractableMesh(kind: InteractableKind, dungeonId?: string
       coinGroup.add(outerRim);
 
       // Inner disc segments forming iconic square center hole (外圆内方)
-      const segA = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.12, 0.045), goldCoinMat);
+      const segA = new THREE.Mesh(bevelBox(0.42, 0.12, 0.045), goldCoinMat);
       segA.position.y = 0.15;
       const segB = segA.clone();
       segB.position.y = -0.15;
-      const segC = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.22, 0.045), goldCoinMat);
+      const segC = new THREE.Mesh(bevelBox(0.12, 0.22, 0.045), goldCoinMat);
       segC.position.x = 0.15;
       const segD = segC.clone();
       segD.position.x = -0.15;
@@ -190,17 +192,17 @@ export function buildInteractableMesh(kind: InteractableKind, dungeonId?: string
         const goldMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.3, metalness: 0.88 });
         const candleMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.6 });
 
-        const tableTop = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.1, 0.62), woodMat);
+        const tableTop = new THREE.Mesh(bevelBox(1.18, 0.1, 0.62), woodMat);
         tableTop.position.y = 0.86;
         group.add(tableTop);
 
-        const apron = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.16, 0.54), woodMat);
+        const apron = new THREE.Mesh(bevelBox(1.06, 0.16, 0.54), woodMat);
         apron.position.y = 0.74;
         group.add(apron);
 
         for (const lx of [-0.48, 0.48]) {
           for (const lz of [-0.22, 0.22]) {
-            const leg = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.84, 0.09), woodMat);
+            const leg = new THREE.Mesh(bevelBox(0.09, 0.84, 0.09), woodMat);
             leg.position.set(lx, 0.42, lz);
             group.add(leg);
           }
@@ -229,7 +231,7 @@ export function buildInteractableMesh(kind: InteractableKind, dungeonId?: string
 
         // Glowing spirit tablet / sealing talisman (status_beacon)
         const tablet = new THREE.Mesh(
-          new THREE.BoxGeometry(0.24, 0.46, 0.08),
+          bevelBox(0.24, 0.46, 0.08),
           new THREE.MeshStandardMaterial({
             color: 0x38bdf8,
             emissive: 0x38bdf8,
@@ -245,11 +247,11 @@ export function buildInteractableMesh(kind: InteractableKind, dungeonId?: string
         const ironMat = new THREE.MeshStandardMaterial({ color: 0x262220, roughness: 0.45, metalness: 0.82 });
         const brassMat = new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.28, metalness: 0.9 });
 
-        const base = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.94, 0.62), ironMat);
+        const base = new THREE.Mesh(bevelBox(0.96, 0.94, 0.62), ironMat);
         base.position.y = 0.47;
         group.add(base);
 
-        const brassTrim = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.08, 0.66), brassMat);
+        const brassTrim = new THREE.Mesh(bevelBox(1.0, 0.08, 0.66), brassMat);
         brassTrim.position.y = 0.96;
         group.add(brassTrim);
 
@@ -291,7 +293,7 @@ export function buildInteractableMesh(kind: InteractableKind, dungeonId?: string
         pedestal.position.y = 0.46;
         group.add(pedestal);
 
-        const desk = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.16, 0.52), trimMat);
+        const desk = new THREE.Mesh(bevelBox(0.76, 0.16, 0.52), trimMat);
         desk.position.set(0, 0.96, 0.04);
         desk.rotation.x = 0.28;
         group.add(desk);
@@ -299,7 +301,7 @@ export function buildInteractableMesh(kind: InteractableKind, dungeonId?: string
         // 4 subtle corner emitter pylons on the pad
         for (let i = 0; i < 4; i++) {
           const ang = (i / 4) * Math.PI * 2 + Math.PI / 4;
-          const pylon = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.36, 0.1), trimMat);
+          const pylon = new THREE.Mesh(bevelBox(0.1, 0.36, 0.1), trimMat);
           pylon.position.set(Math.cos(ang) * 0.98, 0.18, Math.sin(ang) * 0.98);
           group.add(pylon);
         }
@@ -307,7 +309,7 @@ export function buildInteractableMesh(kind: InteractableKind, dungeonId?: string
         // Floating angled holographic console display (status_beacon)
         const screenTex = createScreenTexture('#38bdf8', '#7dd3fc');
         const beacon = new THREE.Mesh(
-          new THREE.BoxGeometry(0.62, 0.36, 0.06),
+          bevelBox(0.62, 0.36, 0.06),
           new THREE.MeshStandardMaterial({
             map: screenTex,
             color: 0x38bdf8,
@@ -330,29 +332,29 @@ export function buildInteractableMesh(kind: InteractableKind, dungeonId?: string
       const darkSteel = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.42, metalness: 0.75 });
       const midSteel = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.38, metalness: 0.8 });
 
-      const base = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.1, 0.56), darkSteel);
+      const base = new THREE.Mesh(bevelBox(0.84, 0.1, 0.56), darkSteel);
       base.position.y = 0.05;
       group.add(base);
 
-      const cabinet = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.78, 0.44), darkSteel);
+      const cabinet = new THREE.Mesh(bevelBox(0.72, 0.78, 0.44), darkSteel);
       cabinet.position.y = 0.48;
       group.add(cabinet);
 
       // Sloped keyboard tray
-      const keyboard = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.08, 0.24), midSteel);
+      const keyboard = new THREE.Mesh(bevelBox(0.66, 0.08, 0.24), midSteel);
       keyboard.position.set(0, 0.86, 0.24);
       keyboard.rotation.x = 0.32;
       group.add(keyboard);
 
       // Monitor hood & bezel
-      const hood = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.46, 0.18), midSteel);
+      const hood = new THREE.Mesh(bevelBox(0.74, 0.46, 0.18), midSteel);
       hood.position.set(0, 1.12, -0.04);
       hood.rotation.x = -0.18;
       group.add(hood);
 
       const screenTex = createScreenTexture('#22d3ee', '#38bdf8');
       const screen = new THREE.Mesh(
-        new THREE.BoxGeometry(0.64, 0.36, 0.04),
+        bevelBox(0.64, 0.36, 0.04),
         new THREE.MeshStandardMaterial({
           map: screenTex,
           color: 0x22d3ee,
@@ -425,7 +427,7 @@ export function buildInteractableMesh(kind: InteractableKind, dungeonId?: string
       // Helical rungs spiraling around vial
       for (let i = 0; i < 5; i++) {
         const ang = (i / 5) * Math.PI * 2;
-        const rung = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.025, 0.025), virusMat);
+        const rung = new THREE.Mesh(bevelBox(0.24, 0.025, 0.025), virusMat);
         rung.position.y = -0.18 + i * 0.09;
         rung.rotation.y = ang;
         vialGroup.add(rung);
@@ -437,22 +439,22 @@ export function buildInteractableMesh(kind: InteractableKind, dungeonId?: string
     }
 
     case 'supply_crate': {
-      const oliveMat = new THREE.MeshStandardMaterial({ color: 0x365314, roughness: 0.58, metalness: 0.35 });
+      const oliveMat = new THREE.MeshStandardMaterial({ color: dungeonId === 'huaiyin_manor' ? 0x733537 : dungeonId === 'zero_express' ? 0x37605d : 0x65735a, roughness: 0.68, metalness: 0.25 });
       const cornerMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.42, metalness: 0.78 });
       const latchMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.28, metalness: 0.9 });
 
-      const body = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.44, 0.56), oliveMat);
+      const body = new THREE.Mesh(bevelBox(0.84, 0.44, 0.56), oliveMat);
       body.position.y = 0.22;
       group.add(body);
 
-      const lid = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.12, 0.6), oliveMat);
+      const lid = new THREE.Mesh(bevelBox(0.88, 0.12, 0.6), oliveMat);
       lid.position.y = 0.48;
       group.add(lid);
 
       // Corner reinforcing bumpers
       for (const bx of [-0.41, 0.41]) {
         for (const bz of [-0.27, 0.27]) {
-          const bumper = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.56, 0.1), cornerMat);
+          const bumper = new THREE.Mesh(bevelBox(0.1, 0.56, 0.1), cornerMat);
           bumper.position.set(bx, 0.28, bz);
           group.add(bumper);
         }
@@ -460,14 +462,14 @@ export function buildInteractableMesh(kind: InteractableKind, dungeonId?: string
 
       // Front heavy metal latches
       for (const lx of [-0.22, 0.22]) {
-        const latch = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.16, 0.05), latchMat);
+        const latch = new THREE.Mesh(bevelBox(0.08, 0.16, 0.05), latchMat);
         latch.position.set(lx, 0.42, 0.3);
         group.add(latch);
       }
 
       // Top glowing status trim strip (status_beacon)
       const stripe = new THREE.Mesh(
-        new THREE.BoxGeometry(0.68, 0.04, 0.14),
+        bevelBox(0.68, 0.04, 0.14),
         new THREE.MeshStandardMaterial({
           color: 0xfacc15,
           emissive: 0xeab308,
@@ -504,11 +506,11 @@ export function buildInteractableMesh(kind: InteractableKind, dungeonId?: string
 
       // Permanent doorframe (jambs + overhead lintel stays visible when open!)
       for (const sx of [-0.72, 0.72]) {
-        const jamb = new THREE.Mesh(new THREE.BoxGeometry(0.14, 2.34, 0.34), frameMat);
+        const jamb = new THREE.Mesh(bevelBox(0.14, 2.34, 0.34), frameMat);
         jamb.position.set(sx, 1.17, 0);
         group.add(jamb);
       }
-      const lintel = new THREE.Mesh(new THREE.BoxGeometry(1.58, 0.24, 0.36), frameMat);
+      const lintel = new THREE.Mesh(bevelBox(1.58, 0.24, 0.36), frameMat);
       lintel.position.set(0, 2.26, 0);
       group.add(lintel);
 
@@ -517,15 +519,15 @@ export function buildInteractableMesh(kind: InteractableKind, dungeonId?: string
       panelGroup.position.y = 1.08;
       panelGroup.name = 'door_panel';
 
-      const mainSlab = new THREE.Mesh(new THREE.BoxGeometry(1.32, 2.12, 0.2), panelMat);
+      const mainSlab = new THREE.Mesh(bevelBox(1.32, 2.12, 0.2), panelMat);
       panelGroup.add(mainSlab);
 
       // Center seam + horizontal reinforcement ribs
-      const seam = new THREE.Mesh(new THREE.BoxGeometry(0.05, 2.1, 0.23), frameMat);
+      const seam = new THREE.Mesh(bevelBox(0.05, 2.1, 0.23), frameMat);
       panelGroup.add(seam);
 
       for (const ry of [-0.62, 0, 0.62]) {
-        const rib = new THREE.Mesh(new THREE.BoxGeometry(1.26, 0.08, 0.24), trimMat);
+        const rib = new THREE.Mesh(bevelBox(1.26, 0.08, 0.24), trimMat);
         rib.position.y = ry;
         panelGroup.add(rib);
       }
@@ -533,7 +535,7 @@ export function buildInteractableMesh(kind: InteractableKind, dungeonId?: string
 
       // Overhead status LED bar (keeps 'status_beacon')
       const led = new THREE.Mesh(
-        new THREE.BoxGeometry(0.46, 0.1, 0.4),
+        bevelBox(0.46, 0.1, 0.4),
         new THREE.MeshStandardMaterial({
           color: 0x22c55e,
           emissive: 0x22c55e,
@@ -602,7 +604,7 @@ export function buildInteractableMesh(kind: InteractableKind, dungeonId?: string
       const orangeMat = new THREE.MeshStandardMaterial({
         color: 0xf97316,
         emissive: 0xc2410c,
-        emissiveIntensity: 1.3,
+        emissiveIntensity: 0.15,
         roughness: 0.32,
         metalness: 0.55,
       });
@@ -613,7 +615,7 @@ export function buildInteractableMesh(kind: InteractableKind, dungeonId?: string
         emissiveIntensity: 3.0,
       });
 
-      const pedestal = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.16, 0.48), bumperMat);
+      const pedestal = new THREE.Mesh(bevelBox(0.62, 0.16, 0.48), bumperMat);
       pedestal.position.y = 0.08;
       group.add(pedestal);
 
@@ -621,12 +623,12 @@ export function buildInteractableMesh(kind: InteractableKind, dungeonId?: string
       boxGroup.position.y = 0.52;
       boxGroup.name = 'spin_target';
 
-      const casing = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.38, 0.4), orangeMat);
+      const casing = new THREE.Mesh(bevelBox(0.54, 0.38, 0.4), orangeMat);
       boxGroup.add(casing);
 
       // Black protective framing rails
       for (const sx of [-0.26, 0.26]) {
-        const rail = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.42, 0.44), bumperMat);
+        const rail = new THREE.Mesh(bevelBox(0.06, 0.42, 0.44), bumperMat);
         rail.position.x = sx;
         boxGroup.add(rail);
       }
@@ -648,10 +650,10 @@ export function buildInteractableMesh(kind: InteractableKind, dungeonId?: string
     case 'altar': {
       const woodMat = new THREE.MeshStandardMaterial({ color: 0x451212, roughness: 0.5, metalness: 0.2 });
       const goldMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.3, metalness: 0.88 });
-      const top = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.12, 0.55), woodMat);
+      const top = new THREE.Mesh(bevelBox(1.0, 0.12, 0.55), woodMat);
       top.position.y = 0.8;
       group.add(top);
-      const stand = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.74, 0.44), woodMat);
+      const stand = new THREE.Mesh(bevelBox(0.84, 0.74, 0.44), woodMat);
       stand.position.y = 0.37;
       group.add(stand);
       const censer = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.11, 0.2, 12), goldMat);
@@ -685,11 +687,11 @@ export function buildInteractableMesh(kind: InteractableKind, dungeonId?: string
 
       if (isLetter) {
         const paper = new THREE.Mesh(
-          new THREE.BoxGeometry(0.36, 0.03, 0.46),
+          bevelBox(0.36, 0.03, 0.46),
           new THREE.MeshStandardMaterial({
             color: 0xfef3c7,
             emissive: 0xd97706,
-            emissiveIntensity: 0.95,
+            emissiveIntensity: 0.15,
             roughness: 0.7,
           })
         );
@@ -710,14 +712,14 @@ export function buildInteractableMesh(kind: InteractableKind, dungeonId?: string
       } else {
         // Sci-Fi glowing datapad tablet
         const tablet = new THREE.Mesh(
-          new THREE.BoxGeometry(0.36, 0.04, 0.48),
+          bevelBox(0.36, 0.04, 0.48),
           new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.35, metalness: 0.8 })
         );
         tablet.rotation.x = 0.35;
         itemGroup.add(tablet);
 
         const screen = new THREE.Mesh(
-          new THREE.BoxGeometry(0.3, 0.048, 0.38),
+          bevelBox(0.3, 0.048, 0.38),
           new THREE.MeshStandardMaterial({
             color: 0x38bdf8,
             emissive: 0x0ea5e9,
@@ -734,6 +736,7 @@ export function buildInteractableMesh(kind: InteractableKind, dungeonId?: string
     }
   }
 
+  enrichProp(group, kind, dungeonId);
   return group;
 }
 

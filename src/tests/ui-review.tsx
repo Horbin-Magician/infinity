@@ -11,7 +11,8 @@ const scenario = new URLSearchParams(location.search).get('state') ?? 'augment';
 if (scenario === 'hub') {
   gameWorld.enterHub();
 } else {
-  gameWorld.startDungeon('abyss_hive');
+  const dungeon = new URLSearchParams(location.search).get('dungeon') ?? 'abyss_hive';
+  gameWorld.startDungeon(dungeon);
   const run = gameWorld.expedition!;
   if (scenario === 'augment') {
     run.augmentChoices = ['power', 'vital', 'mind'];

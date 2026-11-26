@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { bevelBox, cloth, skirt } from './craft';
+import { enrichEnemy } from './enemyDetails';
 import type { EnemyEntity } from '@/core/types';
 import { enableShadows } from './materials';
 
@@ -43,7 +45,7 @@ function buildZombieResearcher(group: THREE.Group): void {
     const pant = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.068, 0.48, 8), pantsMat);
     pant.position.y = -0.24;
     leg.add(pant);
-    const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.09, 0.11), pantsMat);
+    const shoe = new THREE.Mesh(bevelBox(0.2, 0.09, 0.11), pantsMat);
     shoe.position.set(0.04, -0.51, 0);
     leg.add(shoe);
     return leg;
@@ -59,7 +61,7 @@ function buildZombieResearcher(group: THREE.Group): void {
   root.add(torso);
 
   // Tattered open coat lapels & bloodied chest wound
-  const chestStain = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.34, 0.24), stainMat);
+  const chestStain = new THREE.Mesh(bevelBox(0.14, 0.34, 0.24), stainMat);
   chestStain.position.set(0.19, 0.88, 0.02);
   chestStain.rotation.z = -0.18;
   root.add(chestStain);
@@ -73,7 +75,7 @@ function buildZombieResearcher(group: THREE.Group): void {
 
   // ID badge lanyard on chest
   const badge = new THREE.Mesh(
-    new THREE.BoxGeometry(0.02, 0.1, 0.07),
+    bevelBox(0.02, 0.1, 0.07),
     new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.4 })
   );
   badge.position.set(0.26, 0.96, -0.1);
@@ -93,7 +95,7 @@ function buildZombieResearcher(group: THREE.Group): void {
     forearm.position.set(0.4, -0.05, 0);
     arm.add(forearm);
 
-    const hand = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.06, 0.09), stainMat);
+    const hand = new THREE.Mesh(bevelBox(0.1, 0.06, 0.09), stainMat);
     hand.position.set(0.54, -0.06, 0);
     arm.add(hand);
     return arm;
@@ -114,7 +116,7 @@ function buildZombieResearcher(group: THREE.Group): void {
   skull.scale.set(1.05, 1.1, 0.92);
   head.add(skull);
 
-  const jaw = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.09, 0.15), stainMat);
+  const jaw = new THREE.Mesh(bevelBox(0.14, 0.09, 0.15), stainMat);
   jaw.position.set(0.09, -0.12, 0);
   head.add(jaw);
 
@@ -255,13 +257,13 @@ function buildTyrantBoss(group: THREE.Group): void {
     const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.16, 0.44, 10), armorMat);
     thigh.position.y = -0.22;
     leg.add(thigh);
-    const knee = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.18, 0.24), steelMat);
+    const knee = new THREE.Mesh(bevelBox(0.26, 0.18, 0.24), steelMat);
     knee.position.set(0.06, -0.44, 0);
     leg.add(knee);
     const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.19, 0.42, 10), armorMat);
     shin.position.y = -0.64;
     leg.add(shin);
-    const boot = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.16, 0.28), steelMat);
+    const boot = new THREE.Mesh(bevelBox(0.42, 0.16, 0.28), steelMat);
     boot.position.set(0.08, -0.8, 0);
     leg.add(boot);
     return leg;
@@ -281,7 +283,7 @@ function buildTyrantBoss(group: THREE.Group): void {
   root.add(torso);
 
   // Heavy restraint harness & dorsal mutagen tubes
-  const harness = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.2, 0.96), steelMat);
+  const harness = new THREE.Mesh(bevelBox(0.68, 0.2, 0.96), steelMat);
   harness.position.set(0, 1.82, 0);
   root.add(harness);
 
@@ -313,27 +315,27 @@ function buildTyrantBoss(group: THREE.Group): void {
   head.position.set(0.14, 2.08, 0);
   root.add(head);
 
-  const cranium = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.38, 0.34), skinMat);
+  const cranium = new THREE.Mesh(bevelBox(0.36, 0.38, 0.34), skinMat);
   head.add(cranium);
 
-  const helmetPlate = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.16, 0.36), armorMat);
+  const helmetPlate = new THREE.Mesh(bevelBox(0.38, 0.16, 0.36), armorMat);
   helmetPlate.position.y = 0.13;
   head.add(helmetPlate);
 
-  const eyes = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.065, 0.26), heartMat);
+  const eyes = new THREE.Mesh(bevelBox(0.08, 0.065, 0.26), heartMat);
   eyes.position.set(0.17, 0.02, 0);
   head.add(eyes);
 
   // Left heavy armored gauntlet arm
   const leftArm = new THREE.Group();
   leftArm.position.set(0.06, 1.78, -0.62);
-  const lPauldron = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.32, 0.34), armorMat);
+  const lPauldron = new THREE.Mesh(bevelBox(0.42, 0.32, 0.34), armorMat);
   leftArm.add(lPauldron);
   const lUpper = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.13, 0.5, 10), skinMat);
   lUpper.position.set(0.12, -0.32, 0);
   lUpper.rotation.z = 0.35;
   leftArm.add(lUpper);
-  const lGauntlet = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.24, 0.26), steelMat);
+  const lGauntlet = new THREE.Mesh(bevelBox(0.44, 0.24, 0.26), steelMat);
   lGauntlet.position.set(0.38, -0.46, 0);
   leftArm.add(lGauntlet);
   root.add(leftArm);
@@ -395,12 +397,12 @@ function buildPaperWraith(group: THREE.Group): void {
   const blushMat = new THREE.MeshBasicMaterial({ color: 0xdc2626 });
 
   // Multi-tiered pleated paper burial gown floating slightly off ground
-  const lowerSkirt = new THREE.Mesh(new THREE.ConeGeometry(0.42, 0.92, 8), paperMat);
-  lowerSkirt.position.y = 0.66;
+  const lowerSkirt = new THREE.Mesh(skirt(0.18,0.42,0.92,8), paperMat);
+  lowerSkirt.position.y = 1.12;
   root.add(lowerSkirt);
 
-  const upperTunic = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.56, 8), paperMat);
-  upperTunic.position.y = 1.12;
+  const upperTunic = new THREE.Mesh(skirt(0.16,0.28,0.56,8), paperMat);
+  upperTunic.position.y = 1.4;
   root.add(upperTunic);
 
   // Crimson funerary waist sash & collar trim
@@ -409,7 +411,7 @@ function buildPaperWraith(group: THREE.Group): void {
   sash.position.y = 0.94;
   root.add(sash);
 
-  const sashTail = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.55, 0.14), trimMat);
+  const sashTail = new THREE.Mesh(bevelBox(0.04, 0.55, 0.14), trimMat);
   sashTail.position.set(0.24, 0.68, 0);
   sashTail.rotation.z = -0.15;
   root.add(sashTail);
@@ -451,7 +453,7 @@ function buildPaperWraith(group: THREE.Group): void {
 
   // Painted black slit eyes & eerie crimson cheeks
   for (const side of [-1, 1]) {
-    const eye = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.025, 0.065), darkInkMat);
+    const eye = new THREE.Mesh(bevelBox(0.03, 0.025, 0.065), darkInkMat);
     eye.position.set(0.165, 0.04, side * 0.068);
     head.add(eye);
 
@@ -501,22 +503,22 @@ function buildGhostBrideBoss(group: THREE.Group): void {
   const silkCrimson = new THREE.MeshStandardMaterial({
     color: 0x991b1b,
     emissive: 0x6b1111,
-    emissiveIntensity: 0.75,
+    emissiveIntensity: 0.12,
     roughness: 0.42,
     metalness: 0.18,
   });
   const outerVeilMat = new THREE.MeshStandardMaterial({
     color: 0xdc2626,
     emissive: 0xef4444,
-    emissiveIntensity: 0.9,
+    emissiveIntensity: 0.12,
     transparent: true,
-    opacity: 0.62,
+    opacity: 0.82,
     side: THREE.DoubleSide,
   });
   const goldMat = new THREE.MeshStandardMaterial({
-    color: 0xfbbf24,
+    color: 0xc3a467,
     emissive: 0xd97706,
-    emissiveIntensity: 1.15,
+    emissiveIntensity: 0.08,
     roughness: 0.22,
     metalness: 0.92,
   });
@@ -527,13 +529,13 @@ function buildGhostBrideBoss(group: THREE.Group): void {
   });
 
   // Layered imperial crimson wedding gown (凤冠霞帔)
-  const lowerGown = new THREE.Mesh(new THREE.ConeGeometry(0.62, 1.35, 16), silkCrimson);
-  lowerGown.position.y = 0.88;
+  const lowerGown = new THREE.Mesh(skirt(0.22,0.62,1.35,12), silkCrimson);
+  lowerGown.position.y = 1.555;
   root.add(lowerGown);
 
   // Translucent spectral outer train
-  const outerTrain = new THREE.Mesh(new THREE.ConeGeometry(0.76, 1.15, 16, 1, true), outerVeilMat);
-  outerTrain.position.y = 0.72;
+  const outerTrain = new THREE.Mesh(skirt(0.25,0.76,1.15,12), outerVeilMat);
+  outerTrain.position.y = 1.295;
   root.add(outerTrain);
 
   // Gold-embroidered cloud-shoulder capelet (云肩)
@@ -542,7 +544,7 @@ function buildGhostBrideBoss(group: THREE.Group): void {
   root.add(cloudShoulder);
 
   // Crimson embroidered front stole (霞帔)
-  const stole = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.05, 0.24), goldMat);
+  const stole = new THREE.Mesh(bevelBox(0.06, 1.05, 0.24), goldMat);
   stole.position.set(0.34, 1.02, 0);
   stole.rotation.z = -0.24;
   root.add(stole);
@@ -556,8 +558,9 @@ function buildGhostBrideBoss(group: THREE.Group): void {
     upperSleeve.position.set(0.22, -0.08, side * 0.08);
     arm.add(upperSleeve);
 
-    const silkRibbon = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.05, 0.22), outerVeilMat);
-    silkRibbon.position.set(0.56, -0.22, side * 0.16);
+    const silkRibbon = new THREE.Mesh(cloth(0.24,0.58,3,0.18), silkCrimson);
+    silkRibbon.position.set(0.5, -0.47, side * 0.16);
+    silkRibbon.rotation.y = Math.PI / 2;
     silkRibbon.rotation.z = -0.35;
     arm.add(silkRibbon);
     return arm;
@@ -585,8 +588,8 @@ function buildGhostBrideBoss(group: THREE.Group): void {
   }
 
   // Draped crimson wedding veil
-  const veil = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.31, 0.46, 12, 1, true), outerVeilMat);
-  veil.position.y = -0.02;
+  const veil = new THREE.Mesh(skirt(0.24,0.31,0.46,8), outerVeilMat);
+  veil.position.y = 0.21;
   head.add(veil);
 
   // Golden Phoenix Crown tiers & filigree arcs
@@ -602,7 +605,7 @@ function buildGhostBrideBoss(group: THREE.Group): void {
 
   // Phoenix crest wings & hanging tassel beads
   for (const side of [-1, 1]) {
-    const wing = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.24, 0.18), goldMat);
+    const wing = new THREE.Mesh(bevelBox(0.05, 0.24, 0.18), goldMat);
     wing.position.set(0.04, 0.32, side * 0.24);
     wing.rotation.x = side * 0.45;
     head.add(wing);
@@ -649,8 +652,8 @@ function buildSteamAutomaton(group: THREE.Group): void {
   const root = new THREE.Group();
   group.add(root);
 
-  const brassMat = new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.28, metalness: 0.88 });
-  const darkBronzeMat = new THREE.MeshStandardMaterial({ color: 0x6b320c, roughness: 0.42, metalness: 0.8 });
+  const brassMat = new THREE.MeshStandardMaterial({ color: 0xb99a62, roughness: 0.45, metalness: 0.65 });
+  const darkBronzeMat = new THREE.MeshStandardMaterial({ color: 0x436665, roughness: 0.58, metalness: 0.5 });
   const ironMat = new THREE.MeshStandardMaterial({ color: 0x292524, roughness: 0.5, metalness: 0.78 });
   const furnaceMat = new THREE.MeshStandardMaterial({
     color: 0xfbbf24,
@@ -669,7 +672,7 @@ function buildSteamAutomaton(group: THREE.Group): void {
     kneeGear.rotation.x = Math.PI / 2;
     kneeGear.position.set(0, -0.28, side * 0.08);
     leg.add(kneeGear);
-    const boot = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.14, 0.2), darkBronzeMat);
+    const boot = new THREE.Mesh(bevelBox(0.32, 0.14, 0.2), darkBronzeMat);
     boot.position.set(0.06, -0.51, 0);
     leg.add(boot);
     return leg;
@@ -719,7 +722,7 @@ function buildSteamAutomaton(group: THREE.Group): void {
   gearDisc.rotation.y = Math.PI / 2;
   gearGroup.add(gearDisc);
   for (let i = 0; i < 6; i++) {
-    const tooth = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.08, 0.06), brassMat);
+    const tooth = new THREE.Mesh(bevelBox(0.05, 0.08, 0.06), brassMat);
     const a = (i / 6) * Math.PI * 2;
     tooth.position.set(0, Math.cos(a) * 0.24, Math.sin(a) * 0.24);
     tooth.rotation.x = -a;
@@ -736,7 +739,7 @@ function buildSteamAutomaton(group: THREE.Group): void {
   lArmBar.rotation.z = Math.PI / 2 - 0.35;
   lArmBar.position.set(0.24, -0.18, 0);
   leftArm.add(lArmBar);
-  const lClaw = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.16, 0.18), brassMat);
+  const lClaw = new THREE.Mesh(bevelBox(0.22, 0.16, 0.18), brassMat);
   lClaw.position.set(0.48, -0.26, 0);
   leftArm.add(lClaw);
   root.add(leftArm);
@@ -762,7 +765,7 @@ function buildSteamAutomaton(group: THREE.Group): void {
   const dome = new THREE.Mesh(new THREE.SphereGeometry(0.26, 14, 12), brassMat);
   head.add(dome);
 
-  const crest = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.12, 0.05), darkBronzeMat);
+  const crest = new THREE.Mesh(bevelBox(0.36, 0.12, 0.05), darkBronzeMat);
   crest.position.set(-0.02, 0.24, 0);
   head.add(crest);
 
@@ -818,10 +821,10 @@ function buildRivalWolfK(group: THREE.Group): void {
     const greave = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.065, 0.32, 10), gunmetalMat);
     greave.position.y = -0.44;
     leg.add(greave);
-    const thruster = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.18, 0.07), crimsonGlow);
+    const thruster = new THREE.Mesh(bevelBox(0.08, 0.18, 0.07), crimsonGlow);
     thruster.position.set(-0.08, -0.44, 0);
     leg.add(thruster);
-    const boot = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.1, 0.13), obsidianMat);
+    const boot = new THREE.Mesh(bevelBox(0.25, 0.1, 0.13), obsidianMat);
     boot.position.set(0.05, -0.57, 0);
     leg.add(boot);
     return leg;
@@ -835,7 +838,7 @@ function buildRivalWolfK(group: THREE.Group): void {
   torso.position.y = 0.94;
   root.add(torso);
 
-  const chestArmor = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.36, 0.44), gunmetalMat);
+  const chestArmor = new THREE.Mesh(bevelBox(0.32, 0.36, 0.44), gunmetalMat);
   chestArmor.position.set(0.04, 1.02, 0);
   root.add(chestArmor);
 
@@ -845,24 +848,24 @@ function buildRivalWolfK(group: THREE.Group): void {
   scarf.position.y = 1.24;
   root.add(scarf);
 
-  const coatTail = new THREE.Mesh(new THREE.PlaneGeometry(0.48, 0.72), crimsonCloth);
+  const coatTail = new THREE.Mesh(cloth(0.64,0.84,4,-0.18), crimsonCloth);
   coatTail.rotation.y = -Math.PI / 2;
   coatTail.rotation.z = 0.24;
   coatTail.position.set(-0.26, 0.62, 0);
   root.add(coatTail);
 
   // Backpack railgun power core
-  const pack = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.38, 0.34), obsidianMat);
+  const pack = new THREE.Mesh(bevelBox(0.22, 0.38, 0.34), obsidianMat);
   pack.position.set(-0.22, 1.02, 0);
   root.add(pack);
-  const packCore = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.26, 0.08), crimsonGlow);
+  const packCore = new THREE.Mesh(bevelBox(0.05, 0.26, 0.08), crimsonGlow);
   packCore.position.set(-0.34, 1.02, 0);
   root.add(packCore);
 
   // Arms
   const leftArm = new THREE.Group();
   leftArm.position.set(0.04, 1.14, -0.3);
-  const lPad = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.18, 0.18), crimsonCloth);
+  const lPad = new THREE.Mesh(bevelBox(0.26, 0.18, 0.18), crimsonCloth);
   leftArm.add(lPad);
   const lFore = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.055, 0.38, 8), obsidianMat);
   lFore.rotation.z = Math.PI / 2 - 0.15;
@@ -872,7 +875,7 @@ function buildRivalWolfK(group: THREE.Group): void {
 
   const rightArm = new THREE.Group();
   rightArm.position.set(0.04, 1.14, 0.3);
-  const rPad = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.18, 0.18), crimsonCloth);
+  const rPad = new THREE.Mesh(bevelBox(0.26, 0.18, 0.18), crimsonCloth);
   rightArm.add(rPad);
   const rFore = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.055, 0.38, 8), obsidianMat);
   rFore.rotation.z = Math.PI / 2 - 0.15;
@@ -882,13 +885,13 @@ function buildRivalWolfK(group: THREE.Group): void {
   // Heavy Electromagnetic Railgun mounted on right arm!
   const railgun = new THREE.Group();
   railgun.position.set(0.32, -0.14, -0.05);
-  const receiver = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.14, 0.11), gunmetalMat);
+  const receiver = new THREE.Mesh(bevelBox(0.42, 0.14, 0.11), gunmetalMat);
   railgun.add(receiver);
-  const upperRail = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.042, 0.075), chromeMat);
+  const upperRail = new THREE.Mesh(bevelBox(0.76, 0.042, 0.075), chromeMat);
   upperRail.position.set(0.42, 0.05, 0);
-  const lowerRail = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.038, 0.075), chromeMat);
+  const lowerRail = new THREE.Mesh(bevelBox(0.72, 0.038, 0.075), chromeMat);
   lowerRail.position.set(0.4, -0.04, 0);
-  const plasmaCore = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.032, 0.036), crimsonGlow);
+  const plasmaCore = new THREE.Mesh(bevelBox(0.68, 0.032, 0.036), crimsonGlow);
   plasmaCore.position.set(0.42, 0.005, 0);
   const scope = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.032, 0.24, 8), obsidianMat);
   scope.rotation.z = Math.PI / 2;
@@ -959,6 +962,7 @@ export function buildProceduralEnemyMesh(group: THREE.Group, visualKey: string):
       buildZombieResearcher(group);
       break;
   }
+  enrichEnemy(group, visualKey);
 }
 
 /**

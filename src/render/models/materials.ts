@@ -537,6 +537,7 @@ export function getSoftGlowTexture(): THREE.CanvasTexture {
   ctx.fillRect(0, 0, 128, 128);
   cachedGlowTexture = new THREE.CanvasTexture(canvas);
   cachedGlowTexture.colorSpace = THREE.SRGBColorSpace;
+  cachedGlowTexture.userData.shared = true;
   return cachedGlowTexture;
 }
 
@@ -554,4 +555,30 @@ export function enableShadows(obj: THREE.Object3D, cast = true, receive = true):
       }
     }
   });
+}
+
+/** Release scene-owned procedural resources; GLB templates and shared halos outlive a run. */
+export function disposeModel(root: THREE.Object3D): void {
+  const geometries = new Set<THREE.BufferGeometry>();
+  const materials = new Set<THREE.Material>();
+  const textures = new Set<THREE.Texture>();
+  const visit = (obj: THREE.Object3D) => {
+    if (obj.name.startsWith('glb_')) return;
+    const renderable = obj as THREE.Mesh;
+    if (renderable.geometry) geometries.add(renderable.geometry);
+    if (renderable.material) {
+      for (const mat of Array.isArray(renderable.material)
+        ? renderable.material
+        : [renderable.material]) {
+        materials.add(mat);
+        for (const value of Object.values(mat))
+          if (value instanceof THREE.Texture && !value.userData.shared) textures.add(value);
+      }
+    }
+    for (const child of obj.children) visit(child);
+  };
+  visit(root);
+  geometries.forEach((g) => g.dispose());
+  materials.forEach((m) => m.dispose());
+  textures.forEach((t) => t.dispose());
 }
