@@ -1,0 +1,95 @@
+import { useEffect, useRef, useState } from 'react';
+import { createEmptyInput } from '@/core/InputState';
+import type { ThreeViewport } from '@/render/ThreeViewport';
+import { ENEMY_MAP } from '@/data';
+import { bindControls } from './gameControls';
+import { audioManager, gameWorld as world, useGameStore } from './store';
+
+function syncMusic() {
+  const hasBoss = world.enemies.some(e => ENEMY_MAP.get(e.defId)?.tier === 'boss');
+  audioManager.updateMusicState({
+    phase: world.phase,
+    paused: world.paused || !!world.activeNoteModal,
+    outcome: world.lastRunResult?.outcome,
+    dungeonId: world.dungeon?.id ?? null,
+    tension: hasBoss ? 0.9 : world.quest?.extractionActive ? 0.75 :
+      world.player && world.player.hp / world.player.maxHp < 0.35 ? 0.45 : 0,
+    redCandleActive: world.rules?.redCandle.phase === 'active',
+    geneLockActive: (world.player?.geneActiveTimer ?? 0) > 0,
+  });
+}
+
+export function useGameRuntime() {
+  const container = useRef<HTMLDivElement>(null);
+  const viewport = useRef<ThreeViewport | null>(null);
+  const input = useRef(createEmptyInput());
+  const phase = useGameStore(s => s.snapshot.phase);
+  const [failed, setFailed] = useState(false);
+  const [attempt, retry] = useState(0);
+  const live = phase === 'dungeon' || phase === 'hub';
+  useEffect(() => bindControls(input.current, () => viewport.current), []);
+  useEffect(() => {
+    syncMusic();
+    // Leaving a dungeon disposes its meshes once. Keep the renderer and
+    // loaded actor templates warm for the next journey.
+    if (phase === 'result') viewport.current?.render(world, 0);
+  }, [phase]);
+  useEffect(() => () => {
+    viewport.current?.dispose();
+    viewport.current = null;
+  }, []);
+
+  // The illustrated menu and receipt have no simulation or WebGL work.
+  useEffect(() => {
+    if (!live) return;
+    let disposed = false;
+    let raf = 0;
+    setFailed(false);
+    const start = async () => {
+      const { ThreeViewport } = await import('@/render/ThreeViewport');
+      if (disposed || !container.current) return;
+      if (!viewport.current) {
+        viewport.current = new ThreeViewport(container.current);
+        viewport.current.bindWorld(world);
+      }
+      const scene = viewport.current;
+      let last = performance.now();
+      let elapsed = 0;
+      const frame = (now: number) => {
+        const dt = Math.max(0, Math.min((now - last) / 1000, 0.05));
+        last = now;
+        const controls = input.current;
+        const moving = world.phase === 'dungeon' && !world.paused && !world.activeNoteModal;
+        if (moving) {
+          const aim = scene.computeAimWorldPoint();
+          if (aim) {
+            controls.aimX = aim.x;
+            controls.aimZ = aim.z;
+          }
+        }
+        const { snapshot, syncSnapshot } = useGameStore.getState();
+        const ticking = moving || (world.phase === 'hub' && snapshot.toasts.length > 0);
+        if (ticking) world.tick(dt, controls);
+        scene.render(world, dt);
+        elapsed += dt;
+        if (elapsed >= 0.05 || world.phase !== snapshot.phase || !!world.activeNoteModal !== !!snapshot.activeNoteModal) {
+          elapsed = 0;
+          syncMusic();
+          if (ticking || world.phase !== snapshot.phase) syncSnapshot();
+        }
+        raf = requestAnimationFrame(frame);
+      };
+      raf = requestAnimationFrame(frame);
+    };
+    start().catch(error => {
+      if (disposed) return;
+      console.error('无法初始化 3D 场景', error);
+      setFailed(true);
+    });
+    return () => {
+      disposed = true;
+      cancelAnimationFrame(raf);
+    };
+  }, [live, attempt]);
+  return { container, phase, failed: live && failed, retry: () => retry(n => n + 1) };
+}

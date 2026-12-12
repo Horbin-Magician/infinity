@@ -165,6 +165,7 @@ export interface InteractableEntity {
   gridX?: number;
   gridZ?: number;
   doorOpen?: boolean;
+  doorTiles?: Array<{ gx: number; gz: number }>;
   roomName: string;
   completed: boolean;
   requiresFlag?: string;
@@ -206,6 +207,25 @@ export interface QuestRuntimeState {
   pendingSafeBoxLoots: string[];
 }
 
+export interface EchoStage {
+  id: string;
+  label: string;
+  roomName: string;
+  x: number;
+  z: number;
+  fragment: string;
+}
+
+export interface EchoState {
+  status: 'available' | 'active' | 'complete' | 'expired';
+  title: string;
+  progress: number;
+  durationSec: number;
+  remainingSec: number;
+  rewardPoints: number;
+  stages: EchoStage[];
+}
+
 export interface RunResult {
   anomalyName: string;
   seed: number;
@@ -214,6 +234,10 @@ export interface RunResult {
   dungeonName: string;
   mainQuestCompleted: boolean;
   mainRewardPoints: number;
+  echo: EchoState | null;
+  echoRewardPoints: number;
+  safeBoxOverflow: string[];
+  newBestTime: boolean;
   combatAndLootPoints: number;
   sideQuestsCompleted: Array<{
     id: string;
@@ -235,6 +259,7 @@ export interface RunResult {
 export interface WorldSnapshot {
   paused: boolean;
   expedition: ExpeditionState | null;
+  echo: EchoState | null;
   phase: GamePhase;
   save: SaveDataV1;
   debtModeActive: boolean;
@@ -258,11 +283,14 @@ export interface WorldSnapshot {
     maxSanity: number;
     viralToxin: number;
     isSneaking: boolean;
+    dashCooldown: number;
+    dashReady: boolean;
     bloodlineId: string;
     activeWeaponSlot: 0 | 1;
     weapons: [WeaponRuntimeState, WeaponRuntimeState | null];
     reloadProgress: number; // 0..1, 0 when not reloading
     inPerfectReloadWindow: boolean;
+    perfectReloadUsed: boolean;
     consumables: [
       ConsumableSlotRuntime | null,
       ConsumableSlotRuntime | null,

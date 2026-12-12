@@ -4,17 +4,32 @@ import type { WorldSnapshot } from '@/core/types';
 import type { TraumaId } from '@/data/schemas';
 import { AudioManager } from '@/render/AudioManager';
 
-export const gameWorld = new GameWorld(import.meta.env.MODE === 'review' ? { storage: null, seed: 42 } : undefined);
+const review = import.meta.env.MODE === 'review';
+export const gameWorld = new GameWorld(review ? { storage: null, seed: 42 } : undefined);
 export const audioManager = new AudioManager();
 audioManager.bindEvents(gameWorld.events);
 
-interface GameUIStore {
+interface Sound { muted: boolean; volume: number }
+const soundKey = 'project_infinity_sound';
+function getSound(): Sound {
+  if (!review) {
+    try {
+      const saved = JSON.parse(localStorage.getItem(soundKey) ?? 'null');
+      if (saved && typeof saved.muted === 'boolean' &&
+        typeof saved.volume === 'number' && saved.volume > 0 && saved.volume <= 1) return saved;
+    } catch { /* Private browsing or malformed preferences. */ }
+  }
+  return { muted: false, volume: 1 };
+}
+
+interface GameUIStore extends Sound {
   snapshot: WorldSnapshot;
-  muted: boolean;
   syncSnapshot: () => void;
   toggleMute: () => void;
+  setVolume: (value: number) => void;
   enterHub: (fresh?: boolean) => void;
   returnToHub: () => void;
+  returnToTitle: () => void;
   startDungeon: (dungeonId: string) => void;
   toggleWatch: (force?: boolean) => void;
   closeNoteModal: () => void;
@@ -36,138 +51,76 @@ interface GameUIStore {
   abortRun: () => void;
 }
 
-export const useGameStore = create<GameUIStore>((set) => ({
-  snapshot: gameWorld.getSnapshot(),
-  muted: false,
-
-  syncSnapshot: () => set({ snapshot: gameWorld.getSnapshot() }),
-
-  toggleMute: () =>
-    set((state) => {
-      const next = !state.muted;
-      audioManager.setMuted(next);
-      return { muted: next };
-    }),
-
-  enterHub: (fresh = false) => {
-    audioManager.playUiSound('confirm');
-    gameWorld.enterHub(fresh);
-    set({ snapshot: gameWorld.getSnapshot() });
-  },
-
-  returnToHub: () => {
-    audioManager.playUiSound('confirm');
-    gameWorld.returnToHub();
-    set({ snapshot: gameWorld.getSnapshot() });
-  },
-
-  startDungeon: (dungeonId: string) => {
-    audioManager.playUiSound('confirm');
-    gameWorld.startDungeon(dungeonId);
-    gameWorld.togglePause(true);
-    set({ snapshot: gameWorld.getSnapshot() });
-  },
-
-  toggleWatch: (force) => {
-    audioManager.playUiSound('watch');
-    gameWorld.toggleWatch(force);
-    set({ snapshot: gameWorld.getSnapshot() });
-  },
-
-  closeNoteModal: () => {
-    audioManager.playUiSound('click');
-    gameWorld.closeNoteModal();
-    set({ snapshot: gameWorld.getSnapshot() });
-  },
-
-  buyBloodline: (id) => {
-    const ok = gameWorld.commandBuyBloodline(id);
-    audioManager.playUiSound(ok ? 'buy' : 'error');
-    set({ snapshot: gameWorld.getSnapshot() });
-  },
-
-  equipBloodline: (id) => {
-    audioManager.playUiSound('equip');
-    gameWorld.commandEquipBloodline(id);
-    set({ snapshot: gameWorld.getSnapshot() });
-  },
-
-  buyWeapon: (id) => {
-    const ok = gameWorld.commandBuyWeapon(id);
-    audioManager.playUiSound(ok ? 'buy' : 'error');
-    set({ snapshot: gameWorld.getSnapshot() });
-  },
-
-  equipWeapon: (id, slot) => {
-    audioManager.playUiSound('equip');
-    gameWorld.commandEquipWeapon(id, slot);
-    set({ snapshot: gameWorld.getSnapshot() });
-  },
-
-  buyConsumable: (id) => {
-    const ok = gameWorld.commandBuyConsumable(id);
-    audioManager.playUiSound(ok ? 'buy' : 'error');
-    set({ snapshot: gameWorld.getSnapshot() });
-  },
-
-  buyPassiveItem: (id) => {
-    const ok = gameWorld.commandBuyPassiveItem(id);
-    audioManager.playUiSound(ok ? 'buy' : 'error');
-    set({ snapshot: gameWorld.getSnapshot() });
-  },
-
-  equipPassiveItem: (id, slot) => {
-    audioManager.playUiSound('equip');
-    gameWorld.commandEquipPassiveItem(id, slot);
-    set({ snapshot: gameWorld.getSnapshot() });
-  },
-
-  hireAdvisor: () => {
-    const ok = gameWorld.commandHireAdvisor();
-    audioManager.playUiSound(ok ? 'buy' : 'error');
-    set({ snapshot: gameWorld.getSnapshot() });
-  },
-
-  unlockGeneLockTier2: () => {
-    const ok = gameWorld.commandUnlockGeneLockTier2();
-    audioManager.playUiSound(ok ? 'buy' : 'error');
-    set({ snapshot: gameWorld.getSnapshot() });
-  },
-
-  storeToSafeBox: (slotIndex) => {
-    const ok = gameWorld.commandStoreToSafeBox(slotIndex);
-    audioManager.playUiSound(ok ? 'equip' : 'error');
-    set({ snapshot: gameWorld.getSnapshot() });
-  },
-
-  withdrawOrSellSafeBox: (safeBoxIndex) => {
-    const ok = gameWorld.commandWithdrawOrSellSafeBox(safeBoxIndex);
-    audioManager.playUiSound(ok ? 'buy' : 'error');
-    set({ snapshot: gameWorld.getSnapshot() });
-  },
-
-  repairTrauma: (id) => {
-    const ok = gameWorld.commandRepairTrauma(id);
-    audioManager.playUiSound(ok ? 'buy' : 'error');
-    set({ snapshot: gameWorld.getSnapshot() });
-  },
-
-  repairAllTraumas: () => {
-    const ok = gameWorld.commandRepairAllTraumas();
-    audioManager.playUiSound(ok ? 'buy' : 'error');
-    set({ snapshot: gameWorld.getSnapshot() });
-  },
-
-  exportSave: () => gameWorld.exportSaveJson(),
-
-  importSave: (json) => {
-    const ok = gameWorld.importSaveJson(json);
-    set({ snapshot: gameWorld.getSnapshot() });
+export const useGameStore = create<GameUIStore>((set, get) => {
+  const sound = getSound();
+  audioManager.setVolume(sound.volume);
+  audioManager.setMuted(sound.muted);
+  const changeSound = (muted: boolean, volume: number) => {
+    audioManager.setVolume(volume);
+    audioManager.setMuted(muted);
+    set({ muted, volume });
+    if (!review) {
+      try { localStorage.setItem(soundKey, JSON.stringify({ muted, volume })); }
+      catch { /* Keep in memory when the browser disallows persistence. */ }
+    }
+  };
+  const syncSnapshot = () => set({ snapshot: gameWorld.getSnapshot() });
+  const feedback = (ok: boolean, tone: 'buy' | 'equip' | 'confirm' = 'buy') => {
+    audioManager.playUiSound(ok ? tone : 'error');
+    syncSnapshot();
     return ok;
-  },
-
-  abortRun: () => {
-    gameWorld.finishRun('died');
-    set({ snapshot: gameWorld.getSnapshot() });
-  },
-}));
+  };
+  return {
+    ...sound,
+    snapshot: gameWorld.getSnapshot(),
+    syncSnapshot,
+    toggleMute: () => changeSound(!get().muted, get().volume),
+    setVolume: value => changeSound(value <= 0, value > 0 ? Math.min(1, value) : get().volume),
+    enterHub: fresh => {
+      gameWorld.enterHub(fresh);
+      feedback(true, 'confirm');
+    },
+    returnToHub: () => {
+      gameWorld.returnToHub();
+      feedback(true, 'confirm');
+    },
+    returnToTitle: () => {
+      if (!gameWorld.returnToTitle()) return;
+      feedback(true, 'confirm');
+    },
+    startDungeon: id => {
+      gameWorld.startDungeon(id);
+      gameWorld.togglePause(true);
+      feedback(true, 'confirm');
+    },
+    toggleWatch: force => {
+      audioManager.playUiSound('watch');
+      gameWorld.toggleWatch(force);
+      syncSnapshot();
+    },
+    closeNoteModal: () => {
+      audioManager.playUiSound('click');
+      gameWorld.closeNoteModal();
+      syncSnapshot();
+    },
+    buyBloodline: id => feedback(gameWorld.commandBuyBloodline(id)),
+    equipBloodline: id => feedback(gameWorld.commandEquipBloodline(id), 'equip'),
+    buyWeapon: id => feedback(gameWorld.commandBuyWeapon(id)),
+    equipWeapon: (id, slot) => feedback(gameWorld.commandEquipWeapon(id, slot), 'equip'),
+    buyConsumable: id => feedback(gameWorld.commandBuyConsumable(id)),
+    buyPassiveItem: id => feedback(gameWorld.commandBuyPassiveItem(id)),
+    equipPassiveItem: (id, slot) => feedback(gameWorld.commandEquipPassiveItem(id, slot), 'equip'),
+    hireAdvisor: () => feedback(gameWorld.commandHireAdvisor()),
+    unlockGeneLockTier2: () => feedback(gameWorld.commandUnlockGeneLockTier2()),
+    storeToSafeBox: slot => feedback(gameWorld.commandStoreToSafeBox(slot), 'equip'),
+    withdrawOrSellSafeBox: index => feedback(gameWorld.commandWithdrawOrSellSafeBox(index)),
+    repairTrauma: id => feedback(gameWorld.commandRepairTrauma(id)),
+    repairAllTraumas: () => feedback(gameWorld.commandRepairAllTraumas()),
+    exportSave: () => gameWorld.exportSaveJson(),
+    importSave: json => feedback(gameWorld.importSaveJson(json), 'confirm'),
+    abortRun: () => {
+      gameWorld.finishRun('died');
+      syncSnapshot();
+    },
+  };
+});

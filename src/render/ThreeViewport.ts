@@ -5,9 +5,12 @@ import { buildArchitecture } from './models/architecture';
 import * as THREE from 'three';
 import type { GameWorld } from '@/core/GameWorld';
 import { getEnemy, type DungeonDef } from '@/data/index';
+import { DungeonAtmosphere, placeDoor } from './DungeonAtmosphere';
+import { PlayerCutaway } from './PlayerCutaway';
 import { FogOfWarPass } from './FogOfWarPass';
 import { MeshRegistry } from './MeshRegistry';
-import { createDungeonTextures, createProceduralEnvMap, disposeModel } from './models/materials';
+import { createDungeonTextures, createProceduralEnvTarget, disposeModel } from './models/materials';
+import { animateScarf, createScarf } from './models/scarf';
 import { VFXManager } from './VFXManager';
 
 export class ThreeViewport {
@@ -19,7 +22,7 @@ export class ThreeViewport {
   private readonly registry = new MeshRegistry();
   private readonly vfx = new VFXManager();
   private readonly hubVfx = new VFXManager();
-  private readonly envMap: THREE.Texture;
+  private readonly envMap: THREE.WebGLRenderTarget;
 
   private readonly raycaster = new THREE.Raycaster();
   private readonly aimPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -1.0);
@@ -29,10 +32,13 @@ export class ThreeViewport {
   private hubDiorama: THREE.Group;
   private builtDungeon: DungeonDef | null = null;
   private dungeonRoot: THREE.Group | null = null;
-  private dungeonTextures: THREE.Texture[] = [];
+  private atmosphere: DungeonAtmosphere | null = null;
+  private readonly cutaway = new PlayerCutaway();
   private fogPass: FogOfWarPass | null = null;
 
   private playerMesh: THREE.Group | null = null;
+  private scarf: THREE.Group | null = null;
+  private frozenFrame = false;
   private flashlight: THREE.SpotLight | null = null;
   private flashlightTarget = new THREE.Object3D();
   private playerCloseLight: THREE.PointLight | null = null;
@@ -44,10 +50,16 @@ export class ThreeViewport {
   private interactableMeshes = new Map<string, THREE.Group>();
   private grenadeMeshes = new Map<string, THREE.Group>();
   private flareMeshes = new Map<string, THREE.Group>();
-  private flickeringLights: Array<{ light: THREE.PointLight; baseIntensity: number; phase: number }> = [];
+  private flickeringLights: Array<{
+    light: THREE.PointLight;
+    baseIntensity: number;
+    phase: number;
+  }> = [];
 
   private shakeMagnitude = 0;
-  private elapsed = 0;
+  private readonly cameraOffset = new THREE.Vector2();
+  private hubElapsed = 0;
+  private readonly reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   private gameplayElapsed = 0;
   private keyLight: THREE.DirectionalLight | null = null;
   private corpses: Array<{ mesh: THREE.Group; age: number; death: ActorDeath }> = [];
@@ -56,7 +68,10 @@ export class ThreeViewport {
 
   constructor(container: HTMLElement) {
     this.container = container;
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    this.renderer = new THREE.WebGLRenderer({
+      antialias: true,
+      powerPreference: 'high-performance',
+    });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -70,18 +85,20 @@ export class ThreeViewport {
     this.renderer.setSize(w, h);
 
     // Lightweight procedural PBR environment map so armor, brass, gold, and blades shine
-    this.envMap = createProceduralEnvMap(this.renderer);
-    this.hubScene.environment = this.envMap;
+    this.envMap = createProceduralEnvTarget(this.renderer);
+    this.hubScene.environment = this.envMap.texture;
     this.hubScene.environmentIntensity = 0.85;
-    this.dungeonScene.environment = this.envMap;
+    this.dungeonScene.environment = this.envMap.texture;
     this.dungeonScene.environmentIntensity = 0.55;
 
     // Preload optional .glb asset manifest (gracefully falls back to procedural meshes)
-    this.registry.preloadManifest();
+    void this.registry.preloadManifest().then(() => {
+      this.frozenFrame = false;
+    });
 
     // Setup Hub Scene (Main God's Space)
     this.hubScene.background = new THREE.Color(0x04070d);
-    this.hubScene.fog = new THREE.FogExp2(0x04070d, 0.022);
+    this.hubScene.fog = new THREE.Fog(0x89a99e, 10, 38);
     this.hubDiorama = this.registry.createGodSpaceDiorama();
     this.hubScene.add(this.hubDiorama);
     this.hubScene.add(this.hubVfx.root);
@@ -99,7 +116,7 @@ export class ThreeViewport {
     this.pillarUnsub?.();
     this.pillarUnsub = world.events.on('god_pillar', (e) => {
       if (e.kind === 'repair') {
-        this.hubVfx.spawnGodLightPillar(0, 3.2, 0xe0f2fe, 1.8);
+        this.hubVfx.spawnGodLightPillar(0, 4.15, 0x85ddd6, 1.8);
       } else if (world.player) {
         this.vfx.spawnGodLightPillar(world.player.x, world.player.z, 0xfef08a, 1.5);
       }
@@ -122,46 +139,57 @@ export class ThreeViewport {
 
   render(world: GameWorld, rawDt: number): void {
     const dt = Math.min(rawDt, 0.05);
-    this.elapsed += dt;
 
     if (world.phase === 'dungeon' && world.dungeon && world.nav && world.player) {
       if (this.builtDungeon !== world.dungeon || !this.dungeonRoot) {
         this.buildDungeonScene(world.dungeon, world);
       }
+      // Beyond the first paused frame only resizes and loaded models need a redraw.
+      const frozen = world.paused || !!world.activeNoteModal;
+      if (this.frozenFrame && frozen) return;
+      this.frozenFrame = frozen;
       this.syncDungeonScene(world, dt);
       this.renderer.render(this.dungeonScene, this.camera);
       if (import.meta.env.MODE === 'review') {
-        this.renderer.domElement.dataset.playerModel = this.playerMesh?.userData.importedActor ? 'skeletal' : 'procedural';
+        this.renderer.domElement.dataset.playerModel = this.playerMesh?.userData.importedActor
+          ? 'skeletal'
+          : 'procedural';
         this.renderer.domElement.dataset.modelErrors = this.registry.errors.join('; ');
         this.renderer.domElement.dataset.drawCalls = String(this.renderer.info.render.calls);
         this.renderer.domElement.dataset.triangles = String(this.renderer.info.render.triangles);
         this.renderer.domElement.dataset.resources = JSON.stringify(this.renderer.info.memory);
-        this.renderer.domElement.dataset.visibleEnemies = String([...this.enemyMeshes.values()].filter(m => m.visible).length);
+        this.renderer.domElement.dataset.visibleEnemies = String(
+          [...this.enemyMeshes.values()].filter((m) => m.visible).length
+        );
       }
-    } else {
+      return;
+    }
+
+    if (this.dungeonRoot) this.clearDungeonScene();
+    if (world.phase === 'hub') {
       this.renderHubScene(world, dt);
       this.renderer.render(this.hubScene, this.camera);
     }
   }
 
   private renderHubScene(world: GameWorld, dt: number): void {
+    const motionDt = this.reducedMotion.matches ? 0 : dt;
+    this.hubElapsed += motionDt;
     this.hubVfx.update(dt);
-    this.registry.animateGodSpace(this.hubDiorama, this.elapsed, dt);
+    this.registry.animateGodSpace(this.hubDiorama, this.hubElapsed, motionDt);
 
-    const hubPlayer = this.hubDiorama.getObjectByName('hub_player') as THREE.Group | undefined;
-    if (hubPlayer) {
-      const primaryWeaponId = world.save.equippedWeaponIds[0] ?? 'pistol_9mm';
-      this.registry.syncPlayerWeaponVisual(hubPlayer, primaryWeaponId);
-      this.registry.animatePlayer(hubPlayer, null, this.elapsed, dt);
+    const hero = this.hubDiorama.getObjectByName('hub_player') as THREE.Group;
+    this.registry.syncPlayerWeaponVisual(hero, world.save.equippedWeaponIds[0] ?? 'pistol_9mm');
+    this.registry.animatePlayer(hero, null, this.hubElapsed, motionDt);
+    // The imported actor can replace its placeholder asynchronously.
+    for (const name of ['flashlight_beam', 'player_ring']) {
+      const node = hero.getObjectByName(name);
+      if (node) node.visible = false;
     }
 
-    // Gentle orbital camera framing the Main God Sphere and standing hero
-    const camAngle = Math.sin(this.elapsed * 0.16) * 0.3;
-    // Keep both the orbital rings and the hero inside the dedicated hub scene,
-    // including narrow desktop columns. Other phases retain the cinematic framing.
-    const distance = world.phase === 'hub' ? Math.max(15.5, 12 / this.camera.aspect) : 13.5;
-    this.camera.position.set(Math.sin(camAngle) * distance, 6.2, Math.cos(camAngle) * distance);
-    this.camera.lookAt(0, 3.5, 0);
+    const distance = Math.max(14.6, 6.5 / this.camera.aspect);
+    this.camera.position.set(Math.sin(this.hubElapsed * 0.14) * 0.6, 3.48, distance);
+    this.camera.lookAt(0, 2.95, 0);
   }
 
   private buildDungeonScene(def: DungeonDef, world: GameWorld): void {
@@ -189,14 +217,6 @@ export class ThreeViewport {
       nav.width,
       nav.height
     );
-    this.dungeonTextures.push(
-      textures.floorMap,
-      textures.floorBump,
-      textures.wallMap,
-      textures.wallBump,
-      textures.wallCapMap,
-      textures.hazardMap
-    );
 
     const floorMesh = new THREE.Mesh(
       new THREE.PlaneGeometry(worldW, worldH),
@@ -214,7 +234,9 @@ export class ThreeViewport {
     root.add(floorMesh);
     const dressing = buildRoomDressing(def, nav);
     root.add(dressing);
-    root.add(buildExtractionLandmark(nav, def.id));
+    const landmark = buildExtractionLandmark(nav, def.id);
+    this.atmosphere = new DungeonAtmosphere(nav, def.id, landmark);
+    root.add(landmark, this.atmosphere.root);
 
     // 2. InstancedMesh for architectural Walls, Hazard zones, Extraction tiles
     const wallPositions: Array<{ x: number; z: number }> = [];
@@ -254,7 +276,11 @@ export class ThreeViewport {
       wallSideMat,
       wallSideMat,
     ];
-    const wallInst = new THREE.InstancedMesh(wallGeo, wallMaterials, Math.max(1, wallPositions.length));
+    const wallInst = new THREE.InstancedMesh(
+      wallGeo,
+      wallMaterials,
+      Math.max(1, wallPositions.length)
+    );
     wallInst.castShadow = true;
     wallInst.receiveShadow = true;
     const dummy = new THREE.Object3D();
@@ -280,7 +306,14 @@ export class ThreeViewport {
     caps.castShadow = true;
     caps.receiveShadow = true;
     root.add(caps);
-    root.add(buildArchitecture(nav, def.id, new Set(dressing.userData.fixtureFaces as string[])));
+    const architecture = buildArchitecture(
+      nav,
+      def.id,
+      new Set(dressing.userData.fixtureFaces as string[])
+    );
+    root.add(architecture);
+    for (const structure of [wallInst, caps, architecture, dressing])
+      this.cutaway.attach(structure);
 
     if (viralPositions.length > 0) {
       const vGeo = new THREE.PlaneGeometry(nav.tileSize * 0.98, nav.tileSize * 0.98);
@@ -299,6 +332,8 @@ export class ThreeViewport {
       });
       vInst.instanceMatrix.needsUpdate = true;
       root.add(vInst);
+    } else {
+      textures.hazardMap.dispose();
     }
 
     if (extractPositions.length > 0) {
@@ -334,23 +369,33 @@ export class ThreeViewport {
     this.flickeringLights = [];
     for (const al of def.ambientLights) {
       const pos = nav.gridToWorldCenter(al.gridX, al.gridZ);
-      const light = new THREE.PointLight(al.color, al.intensity * 1.15, al.distance, 1.55);
+      const light = new THREE.PointLight(al.color, al.intensity * 4.2, al.distance, 1.55);
       light.position.set(pos.x, 2.2, pos.z);
       root.add(light);
       if (al.flicker) {
         this.flickeringLights.push({
           light,
-          baseIntensity: al.intensity * 1.15,
-          phase: Math.random() * Math.PI * 2,
+          baseIntensity: al.intensity * 4.2,
+          phase: al.gridX * 1.9 + al.gridZ * 0.8,
         });
       }
     }
 
     // Broad overhead key gives silhouettes, cloth and wall relief a readable value hierarchy.
-    this.keyLight = new THREE.DirectionalLight(def.id === 'huaiyin_manor' ? 0xe2c6ac : def.id === 'zero_express' ? 0xead5ac : 0xc4d3d5, 1.5);
+    this.keyLight = new THREE.DirectionalLight(
+      def.id === 'huaiyin_manor' ? 0xe2c6ac : def.id === 'zero_express' ? 0xead5ac : 0xc4d3d5,
+      1.5
+    );
     this.keyLight.castShadow = true;
     this.keyLight.shadow.mapSize.set(2048, 2048);
-    Object.assign(this.keyLight.shadow.camera, { left: -15, right: 15, top: 15, bottom: -15, near: 0.5, far: 40 });
+    Object.assign(this.keyLight.shadow.camera, {
+      left: -15,
+      right: 15,
+      top: 15,
+      bottom: -15,
+      near: 0.5,
+      far: 40,
+    });
     this.keyLight.shadow.normalBias = 0.035;
     this.keyLight.shadow.bias = -0.00015;
     root.add(this.keyLight, this.keyLight.target);
@@ -358,6 +403,8 @@ export class ThreeViewport {
     // 4. Player mesh & Tactical Flashlight SpotLight
     this.playerMesh = this.registry.createPlayerMesh();
     root.add(this.playerMesh);
+    this.scarf = createScarf();
+    root.add(this.scarf);
 
     this.flashlight = new THREE.SpotLight(0xe0f2fe, 24, 19, (35 * Math.PI) / 180, 0.45, 1.32);
     this.flashlight.castShadow = true;
@@ -369,7 +416,12 @@ export class ThreeViewport {
     root.add(this.flashlight);
     root.add(this.flashlightTarget);
 
-    this.playerCloseLight = new THREE.PointLight(def.id === 'abyss_hive' ? 0x93c5fd : 0xd7bda5, 2.6, 5.8, 1.45);
+    this.playerCloseLight = new THREE.PointLight(
+      def.id === 'abyss_hive' ? 0x93c5fd : 0xd7bda5,
+      2.6,
+      5.8,
+      1.45
+    );
     root.add(this.playerCloseLight);
 
     // 5. Fog of War overlay pass
@@ -380,13 +432,18 @@ export class ThreeViewport {
     for (const item of world.interactables) {
       const mesh = this.registry.createInteractableMesh(item.kind, def.id);
       mesh.position.set(item.x, 0, item.z);
+      if (item.kind === 'door') {
+        placeDoor(mesh, item, nav);
+        this.cutaway.attach(mesh);
+      }
       root.add(mesh);
       this.interactableMeshes.set(item.id, mesh);
     }
 
     // Snap camera immediately to player spawn
     const p = world.player!;
-    this.camera.position.set(p.x, 14.5, p.z + 10.5);
+    this.cameraOffset.set(0, 0);
+    this.camera.position.set(p.x, 14.2, p.z + 9.8);
     this.camera.lookAt(p.x, 0.5, p.z);
   }
 
@@ -396,9 +453,14 @@ export class ThreeViewport {
     const def = world.dungeon!;
 
     const animationDt = world.paused || world.activeNoteModal ? 0 : rawDt;
-    this.gameplayElapsed += animationDt * world.worldTimeScale;
+    const worldDt = animationDt * world.worldTimeScale;
+    this.cutaway.focus.set(player.x, 0.9, player.z);
+    this.gameplayElapsed += worldDt;
+    const reduced = this.reducedMotion.matches;
+    const motionTime = reduced ? 0 : this.gameplayElapsed;
     const redCandleDark = world.rules?.redCandle.phase === 'active';
     const geneActive = player.geneActiveTimer > 0;
+    this.atmosphere?.update(world, motionTime, reduced ? 0 : worldDt, redCandleDark);
 
     // Update ambient mood for Red Candle / Gene Lock
     if (this.ambientLight) {
@@ -409,18 +471,18 @@ export class ThreeViewport {
           : def.theme.ambientIntensity;
     }
     if (this.hemiLight) {
-      this.hemiLight.intensity = redCandleDark ? 0.05 : geneActive ? 0.48 : 0.32;
+      this.hemiLight.intensity = redCandleDark ? 0.05 : geneActive ? 0.94 : 0.6;
     }
 
     for (const fl of this.flickeringLights) {
-      const flicker = 0.72 + 0.28 * Math.sin(this.elapsed * 9 + fl.phase);
+      const flicker = 0.88 + 0.12 * Math.sin(motionTime * 6 + fl.phase);
       fl.light.intensity = redCandleDark ? fl.baseIntensity * 0.08 : fl.baseIntensity * flicker;
     }
 
     if (this.keyLight) {
       this.keyLight.position.set(player.x - 6, 15, player.z - 4);
       this.keyLight.target.position.set(player.x, 0, player.z);
-      this.keyLight.intensity = redCandleDark ? 0.08 : 1.5;
+      this.keyLight.intensity = redCandleDark ? 0.1 : 2.35;
     }
 
     // Sync Player Mesh, Articulated Animation & Flashlight
@@ -436,19 +498,18 @@ export class ThreeViewport {
       if (visor) {
         const mat = visor.material as THREE.MeshStandardMaterial;
         mat.emissive.setHex(
-          geneActive
-            ? 0xfacc15
-            : player.isBlocking
-              ? 0x22d3ee
-              : isMist
-                ? 0xef4444
-                : 0x38bdf8
+          geneActive ? 0xfacc15 : player.isBlocking ? 0x22d3ee : isMist ? 0xef4444 : 0x38bdf8
         );
       }
 
       const activeWepRt = player.weapons[player.activeWeaponSlot] ?? player.weapons[0];
       this.registry.syncPlayerWeaponVisual(this.playerMesh, activeWepRt.weaponId);
-      this.registry.animatePlayer(this.playerMesh, player, this.gameplayElapsed, animationDt * world.playerTimeScale);
+      this.registry.animatePlayer(
+        this.playerMesh,
+        player,
+        this.gameplayElapsed,
+        animationDt * world.playerTimeScale
+      );
 
       const beam = this.playerMesh.getObjectByName('flashlight_beam') as THREE.Mesh | undefined;
       if (beam) {
@@ -463,6 +524,20 @@ export class ThreeViewport {
       }
     }
 
+    if (this.scarf && this.playerMesh) {
+      // Use the live skeleton when available so the scarf follows crouching and dodges.
+      const head = this.playerMesh.getObjectByName('Head');
+      if (head) {
+        head.getWorldPosition(this.scarf.position);
+        this.scarf.position.y -= 0.025;
+      } else {
+        this.scarf.position.set(player.x, player.isSneaking ? 1.19 : 1.41, player.z);
+      }
+      this.scarf.rotation.y = Math.PI - player.facingAngle - 0.28;
+      this.scarf.scale.set(player.isMoving ? 0.78 : 0.56, 1, 1);
+      animateScarf(this.scarf, motionTime * 1.9);
+    }
+
     if (this.flashlight && this.playerCloseLight) {
       this.flashlight.position.set(player.x, 1.38, player.z);
       this.flashlightTarget.position.set(
@@ -473,8 +548,8 @@ export class ThreeViewport {
       this.flashlight.angle = player.isAiming ? (24 * Math.PI) / 180 : (35 * Math.PI) / 180;
       this.flashlight.intensity = redCandleDark ? 4.5 : geneActive ? 30 : player.isAiming ? 28 : 24;
       this.flashlight.color.setHex(geneActive ? 0xfef08a : 0xe0f2fe);
-      this.playerCloseLight.position.set(player.x, 1.75, player.z);
-      this.playerCloseLight.intensity = redCandleDark ? 0.6 : 2.6;
+      this.playerCloseLight.position.set(player.x + 0.4, 2.25, player.z + 0.95);
+      this.playerCloseLight.intensity = redCandleDark ? 1.4 : 5.2;
     }
 
     // Update Fog of War mask
@@ -499,7 +574,7 @@ export class ThreeViewport {
 
       // Subtle scale cues for Gene Lock / Windup / Stun
       if (enemy.geneActiveTimer > 0) {
-        mesh.scale.setScalar(1.12 + Math.sin(this.elapsed * 16) * 0.04);
+        mesh.scale.setScalar(1.12 + Math.sin(motionTime * 16) * 0.04);
       } else if (enemy.state === 'windup') {
         mesh.scale.setScalar(1.06);
       } else if (enemy.stunTimer > 0) {
@@ -509,8 +584,37 @@ export class ThreeViewport {
       }
 
       if (enemy.visibleToPlayer) {
-        this.registry.animateEnemy(mesh, enemy, this.gameplayElapsed, animationDt * world.worldTimeScale);
+        this.registry.animateEnemy(
+          mesh,
+          enemy,
+          this.gameplayElapsed,
+          animationDt * world.worldTimeScale
+        );
       }
+
+      // Only visible enemies announce their windup. The ring contracts
+      // towards their feet, remaining legible against the explored floor.
+      let tell = mesh.getObjectByName('windup') as THREE.Mesh | undefined;
+      if (enemy.visibleToPlayer && enemy.state === 'windup') {
+        if (!tell) {
+          tell = new THREE.Mesh(
+            new THREE.RingGeometry(0.92, 1, 36),
+            new THREE.MeshBasicMaterial({
+              color: 0xff6848,
+              toneMapped: false,
+              transparent: true,
+              depthWrite: false,
+            })
+          );
+          tell.name = 'windup';
+          tell.rotation.x = -Math.PI / 2;
+          tell.position.y = 0.15;
+          tell.renderOrder = 10;
+          mesh.add(tell);
+        }
+        tell.visible = true;
+        tell.scale.setScalar(enemy.radius + 0.24 + (reduced ? 0.25 : enemy.windupTimer * 2.1));
+      } else if (tell) tell.visible = false;
 
       // Floating mini HP bar (always camera-facing on Y!)
       const hpBg = mesh.getObjectByName('hp_bg');
@@ -531,6 +635,8 @@ export class ThreeViewport {
     for (const [id, mesh] of this.enemyMeshes) {
       if (!activeEnemyIds.has(id)) {
         if (mesh.visible) {
+          const tell = mesh.getObjectByName('windup');
+          if (tell) tell.visible = false;
           this.corpses.push({ mesh, age: 0, death: new ActorDeath(mesh) });
         } else {
           this.dungeonRoot?.remove(mesh);
@@ -545,7 +651,9 @@ export class ThreeViewport {
       corpse.age += animationDt * world.worldTimeScale;
       corpse.death.update(animationDt * world.worldTimeScale);
       if (corpse.age >= 4 || this.corpses.length > 12) {
-        corpse.mesh.removeFromParent(); disposeModel(corpse.mesh); this.corpses.splice(i, 1);
+        corpse.mesh.removeFromParent();
+        disposeModel(corpse.mesh);
+        this.corpses.splice(i, 1);
       }
     }
 
@@ -555,10 +663,14 @@ export class ThreeViewport {
       if (!mesh) continue;
       const spin = mesh.getObjectByName('spin_target');
       if (spin) {
-        spin.rotation.y = this.elapsed * 2.2;
-        if (item.kind === 'copper_coin' || item.kind === 'clue_letter' || item.kind === 'lore_note') {
+        spin.rotation.y = motionTime * 2.2;
+        if (
+          item.kind === 'copper_coin' ||
+          item.kind === 'clue_letter' ||
+          item.kind === 'lore_note'
+        ) {
           const baseY = item.kind === 'copper_coin' ? 1.12 : 0.54;
-          spin.position.y = baseY + Math.sin(this.elapsed * 3.0) * 0.06;
+          spin.position.y = baseY + Math.sin(motionTime * 3.0) * 0.06;
         }
         spin.visible = !item.completed;
       }
@@ -581,8 +693,16 @@ export class ThreeViewport {
       if (item.kind === 'door') {
         const panel = mesh.getObjectByName('door_panel');
         if (panel) {
-          panel.position.y = item.doorOpen ? -0.95 : 1.08;
-          panel.visible = !item.doorOpen;
+          const target = item.doorOpen ? -1.1 : 1.08;
+          panel.position.y = this.reducedMotion.matches
+            ? target
+            : THREE.MathUtils.damp(
+                panel.position.y,
+                target,
+                24,
+                animationDt * world.worldTimeScale
+              );
+          panel.visible = panel.position.y > -1.06;
         }
         if (beacon) {
           const mat = beacon.material as THREE.MeshStandardMaterial;
@@ -592,9 +712,7 @@ export class ThreeViewport {
         }
       } else if (
         item.completed &&
-        (item.kind === 'copper_coin' ||
-          item.kind === 'clue_letter' ||
-          item.kind === 'black_box')
+        (item.kind === 'copper_coin' || item.kind === 'clue_letter' || item.kind === 'black_box')
       ) {
         mesh.visible = false;
       }
@@ -642,8 +760,8 @@ export class ThreeViewport {
       if (mesh) {
         const arc = Math.sin(Math.min(1, 1 - g.fuseTimer / g.maxFuse) * Math.PI) * 1.4;
         mesh.position.set(g.x, 0.25 + arc, g.z);
-        mesh.rotation.x = this.elapsed * 9;
-        mesh.rotation.z = this.elapsed * 6;
+        mesh.rotation.x = this.gameplayElapsed * 9;
+        mesh.rotation.z = this.gameplayElapsed * 6;
       }
     }
     for (const [id, mesh] of this.grenadeMeshes) {
@@ -668,7 +786,7 @@ export class ThreeViewport {
         group.position.set(f.x, 0, f.z);
         const flame = group.getObjectByName('flare_flame');
         if (flame) {
-          const s = 0.85 + Math.sin(this.elapsed * 28) * 0.22;
+          const s = 0.85 + Math.sin(motionTime * 18) * 0.22;
           flame.scale.set(s, s, s);
         }
       }
@@ -682,34 +800,37 @@ export class ThreeViewport {
     }
 
     // Update VFX
-    this.vfx.update(rawDt * world.worldTimeScale);
+    this.vfx.update(worldDt);
 
     // Smooth camera follow with subtle look-ahead & screen shake
-    const lookAheadX = Math.cos(player.facingAngle) * 1.65;
-    const lookAheadZ = Math.sin(player.facingAngle) * 1.65;
-    const desiredX = player.x + lookAheadX;
-    const desiredZ = player.z + 9.8 + lookAheadZ * 0.7;
-    const lerpFactor = Math.min(1, rawDt * 7.5);
+    if (animationDt === 0) return;
+    const lead = reduced ? 0 : player.isAiming ? 2.2 : 1.3;
+    const lerpFactor = 1 - Math.exp(-rawDt * 8);
+    this.cameraOffset.x += (Math.cos(player.facingAngle) * lead - this.cameraOffset.x) * lerpFactor;
+    this.cameraOffset.y += (Math.sin(player.facingAngle) * lead - this.cameraOffset.y) * lerpFactor;
+    const { x: lookAheadX, y: lookAheadZ } = this.cameraOffset;
 
-    this.shakeMagnitude = Math.max(0, this.shakeMagnitude - rawDt * 2.2);
+    this.shakeMagnitude = reduced ? 0 : Math.max(0, this.shakeMagnitude - rawDt * 2.2);
     const shakeX = (Math.random() - 0.5) * this.shakeMagnitude;
     const shakeZ = (Math.random() - 0.5) * this.shakeMagnitude;
 
-    this.camera.position.x += (desiredX - this.camera.position.x) * lerpFactor + shakeX;
-    this.camera.position.y += (14.2 - this.camera.position.y) * lerpFactor;
-    this.camera.position.z += (desiredZ - this.camera.position.z) * lerpFactor + shakeZ;
-    this.camera.lookAt(
-      player.x + lookAheadX * 0.45,
-      0.4,
-      player.z + lookAheadZ * 0.45
+    // Shake offsets are per-frame, never integrated into the next camera position.
+    this.camera.position.set(
+      player.x + lookAheadX + shakeX,
+      14.2,
+      player.z + 9.8 + lookAheadZ * 0.7 + shakeZ
     );
+    this.camera.lookAt(player.x + lookAheadX * 0.45, 0.4, player.z + lookAheadZ * 0.45);
   }
 
   private clearDungeonScene(): void {
     this.vfx.clear();
+    this.shakeMagnitude = 0;
+    this.gameplayElapsed = 0;
     this.corpses = [];
     this.keyLight = null;
     if (this.fogPass) {
+      this.fogPass.mesh.removeFromParent();
       this.fogPass.dispose();
       this.fogPass = null;
     }
@@ -718,10 +839,7 @@ export class ThreeViewport {
       disposeModel(this.dungeonRoot);
       this.dungeonRoot = null;
     }
-    for (const tex of this.dungeonTextures) {
-      tex.dispose();
-    }
-    this.dungeonTextures = [];
+    this.atmosphere = null;
     this.enemyMeshes.clear();
     this.enemyProjectileMeshes.clear();
     this.interactableMeshes.clear();
@@ -729,6 +847,9 @@ export class ThreeViewport {
     this.flareMeshes.clear();
     this.flickeringLights = [];
     this.playerMesh = null;
+    this.frozenFrame = false;
+    this.scarf = null;
+    this.flashlightTarget.removeFromParent();
     this.flashlight = null;
     this.playerCloseLight = null;
     this.ambientLight = null;
@@ -737,6 +858,7 @@ export class ThreeViewport {
   }
 
   private handleResize(): void {
+    this.frozenFrame = false;
     const w = Math.max(1, this.container.clientWidth);
     const h = Math.max(1, this.container.clientHeight);
     this.camera.aspect = w / h;

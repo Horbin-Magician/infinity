@@ -1,420 +1,313 @@
 import * as THREE from 'three';
-import { bevelBox, detail, batchDetails } from './craft';
-import { enableShadows, getSoftGlowTexture } from './materials';
+import { createRng } from '@/core/math/vec2';
+import { batchDetails, detail, tube } from './craft';
+import { createScarf, animateScarf } from './scarf';
+import { finishMaterial } from './surfaceFinish';
 
-/**
- * Builds the iconic Main God's Space (主神空间) 3D sanctuary diorama:
- * A vast obsidian void plaza with stepped sacred ritual dais, 8 floating obsidian
- * obelisks with cyan runes, rising luminous star motes, and the radiant multi-layered
- * Main God Light Sphere orbited by precision celestial astrolabe rings.
- */
+// The eclipse, drowned causeway and scarf form one composition from the title
+// through the hub. All three are rendered locally, including the rippled sky.
+const noise = `
+  float hash(vec2 p) {
+    vec3 v = fract(p.xyx * 0.1031);
+    v += dot(v, v.yzx + 33.33);
+    return fract((v.x + v.y) * v.z);
+  }
+  float noise2(vec2 p) {
+    vec2 q = floor(p), f = fract(p);
+    f = f*f*(3.0-2.0*f);
+    return mix(mix(hash(q), hash(q+vec2(1,0)), f.x),
+               mix(hash(q+vec2(0,1)), hash(q+1.0), f.x), f.y);
+  }
+  float clouds(vec2 p) {
+    return noise2(p)*0.52 + noise2(p*2.3)*0.26 + noise2(p*5.3)*0.14 + noise2(p*12.0)*0.08;
+  }
+`;
+
+function surface(clock: THREE.IUniform<number>, fragment: string): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    uniforms: { time: clock },
+    vertexShader: `
+      varying vec3 point;
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        point = (modelMatrix * vec4(position, 1.0)).xyz;
+        gl_Position = projectionMatrix * viewMatrix * vec4(point, 1.0);
+      }`,
+    fragmentShader: `
+      varying vec3 point;
+      varying vec2 vUv;
+      uniform float time;
+      ${noise}
+      void main() {
+        ${fragment}
+        #include <colorspace_fragment>
+      }`,
+  });
+}
+
+function addHorizon(scene: THREE.Group, clock: THREE.IUniform<number>) {
+  const sky = surface(
+    clock,
+    `
+    vec2 p = (point.xy-vec2(0.0, 4.0)) * 0.048;
+    float strata = clouds(p*vec2(3.0, 4.2) + vec2(time*0.018, -p.x*1.7));
+    float light = clamp((1.0 - length(p*vec2(1.3, 0.76))) * 0.86 + (strata-0.48)*0.7, 0.0, 1.0);
+    vec3 dusk = mix(vec3(0.012,0.029,0.032), vec3(0.25,0.43,0.38), light);
+    dusk = mix(dusk, vec3(0.93,0.79,0.53), smoothstep(0.5,0.95,light));
+    gl_FragColor = vec4(dusk + (hash(gl_FragCoord.xy)-0.5)*0.008, 1.0);
+  `
+  );
+  detail(scene, new THREE.PlaneGeometry(100, 70), sky, 0, 4, -37);
+
+  const water = surface(
+    clock,
+    `
+    vec2 p = point.xz;
+    float ripple = clouds(p*vec2(0.8,4.2) + vec2(0.16,-0.7)*time);
+    float depth = smoothstep(1.0, 30.0, -p.y);
+    float shine = max(0.0, ripple - 0.39)*0.68;
+    float path = exp(-abs(p.x+(ripple-0.5)*3.1)*1.4);
+    vec3 color = vec3(0.004,0.014,0.017) + shine*vec3(0.19,0.39,0.34);
+    color += path * smoothstep(0.44,0.74,ripple)*vec3(0.96,0.13,0.03);
+    gl_FragColor = vec4(mix(color, vec3(0.31,0.45,0.41), depth), 1.0);
+  `
+  );
+  detail(scene, new THREE.PlaneGeometry(96, 96), water, 0, 0, 0).rotation.x = -Math.PI / 2;
+}
+
+/** Fractured colonnades in receding planes of mist. */
+function addCauseway(scene: THREE.Group, random: () => number) {
+  const ruin = new THREE.Group();
+  const basalt = new THREE.MeshStandardMaterial({ color: 0x293338, roughness: 0.83 });
+  const copper = new THREE.MeshStandardMaterial({
+    color: 0xbd774e,
+    roughness: 0.44,
+    metalness: 0.5,
+  });
+  finishMaterial(basalt, 'stone');
+  const block = (x: number, y: number, z: number, w: number, h: number, d: number, tilt = 0) => {
+    const b = detail(ruin, new THREE.BoxGeometry(w, h, d), basalt, x, y, z);
+    b.rotation.z = tilt;
+  };
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 4; i++) {
+      const z = 3.5 - i * 6.2;
+      const x = (i === 0 ? 3.4 : 0.17 * (13 - z) + 1.8 + random() * 1.2) * side;
+      const h = i === 0 ? 3.5 : 2.5 + random() * 4.4;
+      block(x, h / 2 - 1, z, 0.94, h + 2, 1.2, (random() - 0.5) * 0.12);
+      block(x, h, z, 1.4, 0.62, 1.5);
+      block(x, h + 0.58, z, 1.2, 0.55, 3.6, -0.09 * side);
+      block(x + side * 1.9, h + 0.95, z, 6.4, 0.29, 2.4, side * 0.01);
+      for (let j = 0; j < 5; j++) {
+        block(x + side * (j * 0.5 - 0.72), h + 1.32, z + 1.08, 0.05, 0.48, 0.05);
+      }
+      block(x + side * 0.36, h + 1.56, z + 1.08, 2.34, 0.04, 0.04);
+      for (let j = 0; j < 8; j++) {
+        const w = 0.12 + random() * 0.45;
+        const offset = side * (random() * 3.0 - 1.36);
+        block(
+          x + offset,
+          h + 0.5 - random() * 0.68,
+          z + random(),
+          w,
+          w * (1 + random() * 4),
+          w,
+          random() * 0.9 - 0.45
+        );
+        block(x + offset, h - 0.4, z + random(), 0.034, 1 + random() * 2.4, 0.042);
+      }
+      for (let k = 0; k < 2; k++) {
+        tube(
+          ruin,
+          [
+            [x - side, h + 0.8, z],
+            [x - side * 1.42, h - 0.1, z - 0.26],
+            [x - side * 1.28, h - 0.4 - k * 0.4, z - 0.5],
+            [x - side * 0.98, h - 1.6 - k * 0.5, z - 0.9],
+          ],
+          0.018,
+          basalt
+        );
+      }
+    }
+    for (let i = 0; i < 20; i++) {
+      const w = 0.23 + random() * 0.76;
+      block(
+        (2.8 + random() * 5) * side,
+        random() * 0.4 - 0.3,
+        7 - random() * 28,
+        w,
+        w * (random() * 2 + 0.6),
+        w,
+        random() - 0.5
+      );
+    }
+  }
+  // A dark, suspended skyline in place of a ceiling.
+  for (let i = 0; i < 52; i++) {
+    const x = (random() - 0.5) * 28,
+      z = -random() * 23;
+    const h = 5.5 + random() * 3.75 + Math.abs(x) * 0.28;
+    block(x, 18 - h / 2, z, 0.26 + random(), h, 0.8, random() * 0.09 - 0.045);
+    block(x, 13.8 - h * 0.5, z, 0.06, h * 0.32, 0.04);
+  }
+  for (let i = 0; i < 6; i++) {
+    block(0, -0.28, 4.7 + i * 0.68, 4.6, 0.74 - i * 0.025, 0.62);
+  }
+  for (const r of [1.29, 1.38, 1.83]) {
+    const ring = detail(ruin, new THREE.RingGeometry(r, r + 0.018, 96), copper, 0, 0.275, 4.15);
+    ring.rotation.x = -Math.PI / 2;
+  }
+  batchDetails(ruin);
+  scene.add(ruin);
+  const dais = detail(
+    scene,
+    new THREE.CylinderGeometry(2.05, 2.18, 0.36, 24),
+    basalt,
+    0,
+    0.09,
+    4.15
+  );
+  dais.receiveShadow = true;
+}
+
+function addEclipse(scene: THREE.Group, clock: THREE.IUniform<number>) {
+  const group = new THREE.Group();
+  group.name = 'god_eclipse';
+  group.position.y = 4.65;
+  scene.add(group);
+  const sun = surface(
+    clock,
+    `
+    // Polar corona. Noise sampled in Cartesian space avoids a radial seam.
+    vec2 p = (vUv - 0.5) * 4.0;
+    float r = length(p);
+    vec2 dir = p/max(r,0.001);
+    float n = clouds(dir*12.0 + vec2(r*7.0-time*0.3,r*4.6));
+    float d = max(0.0, r-1.0)+(1.0-smoothstep(0.49,0.8,n))*0.018;
+    float fire = exp(-d*(8.0+n*9.2)) + 0.9*exp(-d*4.4)*n;
+    float star = exp(-length((p+vec2(0.0,1.0))*5.0)*4.0);
+    vec3 core = vec3(0.005,0.011,0.012) + vec3(0.095,0.012,0.004)*pow(min(1.0,r),15.0)*n;
+    vec3 glow = vec3(0.98,0.13,0.025)*fire + vec3(1.0,0.62,0.18)*exp(-d*85.0);
+    float edge = smoothstep(0.988,1.005,r);
+    vec3 color = mix(core,glow,edge) + star * vec3(2.8,1.6,0.65);
+    gl_FragColor = vec4(color, 1.0-smoothstep(1.04,1.85,r+0.2-n*0.4));
+  `
+  );
+  sun.transparent = true;
+  sun.depthWrite = false;
+  const core = detail(group, new THREE.PlaneGeometry(6.6, 6.6), sun, 0, 0, 0);
+  core.name = 'god_sphere_core';
+  // Minute marks in a slowly turning armillary. The gaps echo the broken bridge.
+  const dial = new THREE.Group();
+  dial.name = 'god_dial';
+  const brass = new THREE.MeshBasicMaterial({
+    color: 0xffd593,
+    transparent: true,
+    opacity: 0.8,
+    toneMapped: false,
+    depthWrite: false,
+  });
+  for (let i = 0; i < 4; i++) {
+    const a = (i * Math.PI) / 2 + 0.1;
+    detail(dial, new THREE.RingGeometry(2.07, 2.085, 64, 1, a, 1.37), brass, 0, 0, 0);
+    for (let k = 0; k < 22; k++) {
+      const b = a + (k * 1.37) / 21;
+      detail(
+        dial,
+        new THREE.BoxGeometry(0.013, k % 7 ? 0.046 : 0.16, 0.012),
+        brass,
+        Math.cos(b) * 2.16,
+        Math.sin(b) * 2.16,
+        0
+      ).rotation.z = b - Math.PI / 2;
+    }
+  }
+  batchDetails(dial);
+  dial.children.forEach((o) => {
+    o.castShadow = false;
+    o.renderOrder = 1;
+  });
+  group.add(dial);
+  const glint = detail(
+    group,
+    new THREE.OctahedronGeometry(0.075),
+    new THREE.MeshBasicMaterial({ color: 0xfff1ce, toneMapped: false }),
+    0,
+    -1.66,
+    0.05
+  );
+  glint.scale.y = 1.6;
+  const ray = detail(group, new THREE.RingGeometry(2.42, 2.44, 160), brass, 0, 0, -0.1);
+  ray.scale.y = 0.26;
+  ray.rotation.z = 0.19;
+  ray.renderOrder = 1;
+}
+
 export function buildGodSpaceDiorama(playerMesh: THREE.Group): THREE.Group {
   const group = new THREE.Group();
+  const clock = { value: 0 };
+  group.userData.time = clock;
+  const random = createRng(145);
+  addHorizon(group, clock);
+  addCauseway(group, random);
+  addEclipse(group, clock);
+  const scarf = createScarf();
+  scarf.position.set(0, 1.67, 4.19);
+  group.add(scarf);
 
-  // 1. Vast dark obsidian reflective plaza floor
-  const floor = new THREE.Mesh(
-    new THREE.CircleGeometry(48, 64),
-    new THREE.MeshStandardMaterial({
-      color: 0x070b13,
-      roughness: 0.22,
-      metalness: 0.82,
-    })
-  );
-  floor.rotation.x = -Math.PI / 2;
-  floor.receiveShadow = true;
-  group.add(floor);
-
-  // Subtle sacred coordinate grid
-  const grid = new THREE.GridHelper(64, 44, 0x38bdf8, 0x132033);
-  grid.position.y = 0.02;
-  const gridMats = Array.isArray(grid.material) ? grid.material : [grid.material];
-  for (const m of gridMats) {
-    m.transparent = true;
-    m.opacity = 0.28;
+  const positions = new Float32Array(280 * 3);
+  for (let i = 0; i < positions.length; i += 3) {
+    positions[i] = random() * 16 - 8;
+    positions[i + 1] = random() * 9;
+    positions[i + 2] = random() * 16 - 9;
   }
-  group.add(grid);
-
-  // 2. Stepped multi-tier sacred ritual dais
-  const tier1Mat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.34, metalness: 0.72 });
-  const tier2Mat = new THREE.MeshStandardMaterial({ color: 0x162032, roughness: 0.28, metalness: 0.78 });
-  const accentCyan = new THREE.MeshBasicMaterial({
-    color: 0x7dd3fc,
-    side: THREE.DoubleSide,
-    transparent: true,
-    opacity: 0.72,
-    depthWrite: false,
-  });
-  const accentGold = new THREE.MeshBasicMaterial({
-    color: 0xfef08a,
-    side: THREE.DoubleSide,
-    transparent: true,
-    opacity: 0.55,
-    depthWrite: false,
-  });
-
-  const lowerDais = new THREE.Mesh(new THREE.CylinderGeometry(6.2, 6.8, 0.22, 16), tier1Mat);
-  lowerDais.position.y = 0.11;
-  group.add(lowerDais);
-
-  const upperDais = new THREE.Mesh(new THREE.CylinderGeometry(4.65, 5.15, 0.22, 32), tier2Mat);
-  upperDais.position.y = 0.31;
-  group.add(upperDais);
-
-  // Concentric inlaid luminous circuit rings on dais
-  const outerRing = new THREE.Mesh(new THREE.RingGeometry(6.05, 6.22, 64), accentCyan);
-  outerRing.rotation.x = -Math.PI / 2;
-  outerRing.position.y = 0.23;
-  group.add(outerRing);
-
-  const innerRing = new THREE.Mesh(new THREE.RingGeometry(4.45, 4.64, 64), accentCyan);
-  innerRing.rotation.x = -Math.PI / 2;
-  innerRing.position.y = 0.43;
-  group.add(innerRing);
-
-  const centerSigil = new THREE.Mesh(new THREE.RingGeometry(1.85, 1.98, 48), accentGold);
-  centerSigil.rotation.x = -Math.PI / 2;
-  centerSigil.position.y = 0.435;
-  group.add(centerSigil);
-
-  // 8 radial light conduits across the plaza leading toward the Main God Sphere
-  for (let i = 0; i < 8; i++) {
-    const ang = (i / 8) * Math.PI * 2;
-    const spoke = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.11, 14),
-      new THREE.MeshBasicMaterial({
-        color: 0x38bdf8,
-        transparent: true,
-        opacity: 0.22,
-        side: THREE.DoubleSide,
-        depthWrite: false,
-      })
-    );
-    spoke.rotation.x = -Math.PI / 2;
-    spoke.rotation.z = -ang;
-    spoke.position.set(Math.sin(ang) * 11.5, 0.03, Math.cos(ang) * 11.5);
-    group.add(spoke);
-  }
-
-  // 3. Eight Floating Obsidian Dimensional Obelisks framing the sanctuary
-  const obeliskMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.28, metalness: 0.85 });
-  const obeliskStripMat = new THREE.MeshStandardMaterial({
-    color: 0x38bdf8,
-    emissive: 0x38bdf8,
-    emissiveIntensity: 2.8,
-  });
-  const obelisksGroup = new THREE.Group();
-  obelisksGroup.name = 'god_obelisks';
-
-  for (let i = 0; i < 8; i++) {
-    const ang = (i / 8) * Math.PI * 2 + Math.PI / 8;
-    const radius = 9.2;
-    const pylon = new THREE.Group();
-    pylon.position.set(Math.cos(ang) * radius, 0, Math.sin(ang) * radius);
-    pylon.lookAt(0, 0, 0);
-
-    const basePlinth = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.72, 0.4, 6), tier1Mat);
-    basePlinth.position.y = 0.2;
-    pylon.add(basePlinth);
-
-    // Floating monolith shaft
-    const floatingBody = new THREE.Group();
-    floatingBody.name = `obelisk_float_${i}`;
-    floatingBody.userData.phase = i * 0.85;
-
-    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.42, 4.4, 6), obeliskMat);
-    shaft.position.y = 3.1;
-    floatingBody.add(shaft);
-
-    const strip = new THREE.Mesh(bevelBox(0.08, 3.6, 0.08), obeliskStripMat);
-    strip.position.set(0, 3.1, 0.34);
-    floatingBody.add(strip);
-
-    // Hovering pyramidal capstone crystal
-    const cap = new THREE.Mesh(new THREE.OctahedronGeometry(0.34, 0), obeliskMat);
-    cap.scale.set(1, 1.5, 1);
-    cap.position.y = 5.85;
-    floatingBody.add(cap);
-
-    const crystalRing = new THREE.Mesh(new THREE.TorusGeometry(0.46, 0.02, 6, 18), accentCyan);
-    crystalRing.rotation.x = Math.PI / 2;
-    crystalRing.position.y = 5.45;
-    floatingBody.add(crystalRing);
-
-    const metal = new THREE.MeshStandardMaterial({
-      color: 0xb6a178,
-      metalness: 0.65,
-      roughness: 0.45,
-    });
-    const ornament = new THREE.Group();
-    for (const y of [1.12, 2.0, 4.95]) {
-      const band = detail(
-        ornament,
-        new THREE.TorusGeometry(y === 4.95 ? 0.3 : 0.4, 0.045, 4, 6),
-        metal,
-        0,
-        y,
-        0
-      );
-      band.rotation.x = Math.PI / 2;
-    }
-    for (let n = 0; n < 4; n++)
-      detail(ornament, bevelBox(0.18 - (n % 2) * 0.08, 0.035, 0.035), metal, 0, 2.5 + n * 0.28, 0.37);
-    batchDetails(ornament);
-    floatingBody.add(ornament);
-    pylon.add(floatingBody);
-    obelisksGroup.add(pylon);
-  }
-  group.add(obelisksGroup);
-
-  // Ivory radial paving and brass astrolabe ticks give the sanctuary physical scale.
-  const paving = new THREE.Group();
-  const stone = new THREE.MeshStandardMaterial({
-    color: 0x899b9d,
-    roughness: 0.7,
-    metalness: 0.22,
-  });
-  const bronze = new THREE.MeshStandardMaterial({
-    color: 0x99815d,
-    roughness: 0.45,
-    metalness: 0.7,
-  });
-  for (let i = 0; i < 32; i++) {
-    const a = (i * Math.PI) / 16;
-    const stoneSegment = detail(
-      paving,
-      bevelBox(0.44, 0.06, 0.62),
-      i % 4 === 0 ? stone : tier2Mat,
-      Math.sin(a) * 5.5,
-      0.25,
-      Math.cos(a) * 5.5
-    );
-    stoneSegment.rotation.y = a;
-    const tick = detail(
-      paving,
-      bevelBox(0.035, 0.025, i % 4 === 0 ? 0.42 : 0.2),
-      bronze,
-      Math.sin(a) * 4.15,
-      0.44,
-      Math.cos(a) * 4.15
-    );
-    tick.rotation.y = a;
-  }
-  batchDetails(paving);
-  group.add(paving);
-  // 4. The Main God Light Sphere (主神光球) — multi-layered radiant centerpiece
-  const sphereCore = new THREE.Mesh(
-    new THREE.SphereGeometry(2.05, 40, 40),
-    new THREE.MeshBasicMaterial({ color: 0xffffff })
-  );
-  sphereCore.position.set(0, 5.2, 0);
-  sphereCore.name = 'god_sphere_core';
-  group.add(sphereCore);
-
-  const sphereHalo = new THREE.Mesh(
-    new THREE.SphereGeometry(2.55, 36, 36),
-    new THREE.MeshBasicMaterial({
-      color: 0xbae6fd,
-      transparent: true,
-      opacity: 0.28,
-      side: THREE.BackSide,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    })
-  );
-  sphereHalo.position.set(0, 5.2, 0);
-  sphereHalo.name = 'god_sphere_halo';
-  group.add(sphereHalo);
-
-  // Large soft volumetric bloom sprite behind the Main God Sphere
-  const bloomSprite = new THREE.Sprite(
-    new THREE.SpriteMaterial({
-      map: getSoftGlowTexture(),
-      color: 0x93c5fd,
-      transparent: true,
-      opacity: 0.52,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    })
-  );
-  bloomSprite.position.set(0, 5.2, 0);
-  bloomSprite.scale.set(11.5, 11.5, 1);
-  bloomSprite.name = 'god_sphere_bloom';
-  group.add(bloomSprite);
-
-  // 5. Celestial Astrolabe Orbital Rings (keeps 'god_ring_1', 'god_ring_2' + new 'god_ring_3')
-  const ring1 = new THREE.Group();
-  ring1.position.set(0, 5.2, 0);
-  ring1.name = 'god_ring_1';
-  const r1Main = new THREE.Mesh(
-    new THREE.TorusGeometry(3.35, 0.045, 10, 72),
-    new THREE.MeshBasicMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.72 })
-  );
-  ring1.add(r1Main);
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * Math.PI * 2;
-    const node = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.14, 0),
-      new THREE.MeshBasicMaterial({ color: 0xe0f2fe })
-    );
-    node.position.set(Math.cos(a) * 3.35, Math.sin(a) * 3.35, 0);
-    ring1.add(node);
-  }
-  group.add(ring1);
-
-  const ring2 = new THREE.Group();
-  ring2.position.set(0, 5.2, 0);
-  ring2.rotation.x = Math.PI / 3;
-  ring2.name = 'god_ring_2';
-  const r2Main = new THREE.Mesh(
-    new THREE.TorusGeometry(4.15, 0.035, 10, 72),
-    new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0.55 })
-  );
-  ring2.add(r2Main);
-  for (let i = 0; i < 4; i++) {
-    const a = (i / 4) * Math.PI * 2;
-    const tick = new THREE.Mesh(
-      bevelBox(0.28, 0.08, 0.08),
-      new THREE.MeshBasicMaterial({ color: 0xfef08a })
-    );
-    tick.position.set(Math.cos(a) * 4.15, Math.sin(a) * 4.15, 0);
-    tick.rotation.z = a;
-    ring2.add(tick);
-  }
-  group.add(ring2);
-
-  const ring3 = new THREE.Mesh(
-    new THREE.TorusGeometry(2.85, 0.025, 8, 64),
-    new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.42 })
-  );
-  ring3.position.set(0, 5.2, 0);
-  ring3.rotation.y = Math.PI / 4;
-  ring3.name = 'god_ring_3';
-  group.add(ring3);
-
-  // 6. Rising Luminous Energy Motes (Particle Cloud)
-  const moteCount = 140;
-  const positions = new Float32Array(moteCount * 3);
-  for (let i = 0; i < moteCount; i++) {
-    const r = 1.6 + Math.random() * 14;
-    const theta = Math.random() * Math.PI * 2;
-    positions[i * 3] = Math.cos(theta) * r;
-    positions[i * 3 + 1] = Math.random() * 11;
-    positions[i * 3 + 2] = Math.sin(theta) * r;
-  }
-  const moteGeo = new THREE.BufferGeometry();
-  moteGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
   const motes = new THREE.Points(
-    moteGeo,
+    new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(positions, 3)),
     new THREE.PointsMaterial({
-      color: 0xbae6fd,
-      size: 0.16,
-      map: getSoftGlowTexture(),
+      color: 0xff9852,
+      size: 0.049,
       transparent: true,
-      opacity: 0.72,
-      blending: THREE.AdditiveBlending,
+      opacity: 0.8,
       depthWrite: false,
+      toneMapped: false,
     })
   );
   motes.name = 'god_motes';
   group.add(motes);
-
-  // 7. Standing Reincarnator Hero facing the Main God Sphere
-  playerMesh.position.set(0, 0.42, 3.15);
+  playerMesh.position.set(0, 0.27, 4.15);
   playerMesh.rotation.y = Math.PI / 2;
   playerMesh.name = 'hub_player';
-  // Hide dungeon flashlight beam in the brightly lit hub plaza
-  const hubBeam = playerMesh.getObjectByName('flashlight_beam');
-  if (hubBeam) hubBeam.visible = false;
   group.add(playerMesh);
 
-  // 8. Cinematic Multi-Point Lighting
-  const mainLight = new THREE.PointLight(0xe0f2fe, 18, 42, 1.35);
-  mainLight.position.set(0, 5.2, 0);
-  mainLight.castShadow = true;
-  group.add(mainLight);
-
-  const heroRimLight = new THREE.PointLight(0x38bdf8, 5.5, 14, 1.5);
-  heroRimLight.position.set(-2.6, 2.8, 5.2);
-  group.add(heroRimLight);
-
-  const warmFill = new THREE.PointLight(0xf59e0b, 3.2, 22, 1.6);
-  warmFill.position.set(5.5, 3.5, 4.5);
-  group.add(warmFill);
-
-  const hemi = new THREE.HemisphereLight(0x38bdf8, 0x090d16, 0.75);
-  group.add(hemi);
-
-  enableShadows(lowerDais, true, true);
-  enableShadows(upperDais, true, true);
-  enableShadows(obelisksGroup, true, true);
-
+  // Single small shadow frustum for the hero. The distant ruins are silhouettes.
+  const rim = new THREE.DirectionalLight(0xffbd82, 4.1);
+  rim.position.set(4, 6, -2);
+  rim.target.position.copy(playerMesh.position);
+  rim.castShadow = true;
+  rim.shadow.mapSize.set(512, 512);
+  rim.shadow.normalBias = 0.022;
+  Object.assign(rim.shadow.camera, { left: -3, right: 3, top: 3, bottom: -3, near: 0.5, far: 13 });
+  const fill = new THREE.PointLight(0x86cecd, 9, 9, 1.6);
+  fill.position.set(-2.2, 3.6, 5.9);
+  const sun = new THREE.PointLight(0xff6131, 27, 9, 1.45);
+  sun.position.set(0, 2.2, 2.2);
+  group.add(rim, rim.target, fill, sun, new THREE.HemisphereLight(0xb8dcd9, 0x152122, 0.72));
   return group;
 }
 
-/**
- * Animates the floating obelisks, rising star motes, and astrolabe rings in the Main God's Space.
- */
-export function animateGodSpaceDiorama(diorama: THREE.Group, elapsed: number, dt: number): void {
-  const sphereCore = diorama.getObjectByName('god_sphere_core');
-  const sphereHalo = diorama.getObjectByName('god_sphere_halo');
-  const sphereBloom = diorama.getObjectByName('god_sphere_bloom');
-  const ring1 = diorama.getObjectByName('god_ring_1');
-  const ring2 = diorama.getObjectByName('god_ring_2');
-  const ring3 = diorama.getObjectByName('god_ring_3');
-  const obelisks = diorama.getObjectByName('god_obelisks');
-  const motes = diorama.getObjectByName('god_motes') as THREE.Points | undefined;
-
-  const hoverY = 5.2 + Math.sin(elapsed * 1.2) * 0.16;
-  const pulse = 1 + Math.sin(elapsed * 1.8) * 0.03;
-
-  if (sphereCore) {
-    sphereCore.position.y = hoverY;
-    sphereCore.scale.setScalar(pulse);
-  }
-  if (sphereHalo) {
-    sphereHalo.position.y = hoverY;
-    sphereHalo.scale.setScalar(1 + Math.sin(elapsed * 1.8 + 0.6) * 0.06);
-  }
-  if (sphereBloom) {
-    sphereBloom.position.y = hoverY;
-    const s = 11.5 + Math.sin(elapsed * 1.4) * 0.85;
-    sphereBloom.scale.set(s, s, 1);
-  }
-  if (ring1) {
-    ring1.position.y = hoverY;
-    ring1.rotation.z = elapsed * 0.26;
-    ring1.rotation.x = Math.PI / 2.2 + Math.sin(elapsed * 0.5) * 0.16;
-  }
-  if (ring2) {
-    ring2.position.y = hoverY;
-    ring2.rotation.y = -elapsed * 0.34;
-    ring2.rotation.z = elapsed * 0.18;
-  }
-  if (ring3) {
-    ring3.position.y = hoverY;
-    ring3.rotation.x = elapsed * 0.42;
-    ring3.rotation.y = elapsed * 0.28;
-  }
-
-  if (obelisks) {
-    for (const pylon of obelisks.children) {
-      const floatPart = pylon.children[1];
-      if (floatPart) {
-        const phase = (floatPart.userData.phase as number | undefined) ?? 0;
-        floatPart.position.y = Math.sin(elapsed * 1.1 + phase) * 0.22;
-      }
+export function animateGodSpaceDiorama(scene: THREE.Group, elapsed: number, dt: number): void {
+  scene.userData.time.value = elapsed;
+  const dial = scene.getObjectByName('god_dial')!;
+  dial.rotation.z = elapsed * 0.055;
+  const motes = scene.getObjectByName('god_motes') as THREE.Points;
+  const points = motes.geometry.getAttribute('position');
+  if (dt > 0) {
+    for (let i = 0; i < points.count; i++) {
+      points.setY(i, (points.getY(i) + dt * (0.2 + (i % 6) * 0.065)) % 9);
     }
+    points.needsUpdate = true;
   }
-
-  if (motes) {
-    const posAttr = motes.geometry.getAttribute('position') as THREE.BufferAttribute;
-    const arr = posAttr.array as Float32Array;
-    for (let i = 0; i < posAttr.count; i++) {
-      const idx = i * 3 + 1;
-      const nextY = (arr[idx] ?? 0) + dt * 0.55;
-      arr[idx] = nextY > 11 ? 0.2 : nextY;
-    }
-    posAttr.needsUpdate = true;
-    motes.rotation.y = elapsed * 0.04;
-  }
+  animateScarf(scene.getObjectByName('scarf') as THREE.Group, elapsed);
 }

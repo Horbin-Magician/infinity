@@ -1,6 +1,13 @@
 import type { DamageType, RuleId, TraumaId } from '@/data/schemas';
+import type { EchoState } from './types';
 
 export interface GameEventMap {
+  echo: {
+    status: EchoState['status'];
+    progress: number;
+    x: number;
+    z: number;
+  };
   fire: {
     x: number;
     z: number;

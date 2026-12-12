@@ -1,8 +1,10 @@
 import type { EventBus } from '@/core/EventBus';
-import type { GamePhase } from '@/core/types';
+import type { GamePhase, RunResult } from '@/core/types';
 
 export interface MusicState {
   phase: GamePhase;
+  paused?: boolean;
+  outcome?: RunResult['outcome'];
   dungeonId: string | null;
   tension: number; // 0 (calm) .. 1 (boss / extraction / gene lock / red candle)
   redCandleActive: boolean;
@@ -16,6 +18,10 @@ const HUB_CHORD_NOTES = [130.81, 196.0, 246.94, 293.66]; // C3 G3 B3 D4 ethereal
 export class AudioManager {
   private ctx: AudioContext | null = null;
   private muted = false;
+  private volume = 1;
+  private master: GainNode | null = null;
+  private mix: DynamicsCompressorNode | null = null;
+  private noise: AudioBuffer | null = null;
   private unsubscribers: Array<() => void> = [];
   private bgmInterval: number | null = null;
   private bgmStep = 0;
@@ -35,6 +41,18 @@ export class AudioManager {
         (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
       if (AudioCtx) {
         this.ctx = new AudioCtx();
+        this.master = this.ctx.createGain();
+        this.master.gain.value = this.muted ? 0 : this.volume;
+        this.master.connect(this.ctx.destination);
+        // Headroom for simultaneous impacts, notes and room ambience.
+        this.mix = this.ctx.createDynamicsCompressor();
+        this.mix.threshold.value = -13;
+        this.mix.knee.value = 9;
+        this.mix.ratio.value = 5;
+        this.mix.attack.value = 0.004;
+        this.mix.release.value = 0.18;
+        this.mix.connect(this.master);
+        document.addEventListener('visibilitychange', this.applyVolume);
       }
     }
     if (this.ctx && this.ctx.state === 'suspended') {
@@ -45,13 +63,34 @@ export class AudioManager {
 
   setMuted(muted: boolean): void {
     this.muted = muted;
+    this.applyVolume();
   }
+
+  setVolume(volume: number): void {
+    if (!Number.isFinite(volume)) return;
+    this.volume = Math.max(0, Math.min(1, volume));
+    this.applyVolume();
+  }
+
+  private readonly applyVolume = () => {
+    if (!this.master || !this.ctx) return;
+    const target = this.muted || document.hidden ? 0 : this.volume;
+    // Also fade notes already playing when the user mutes or changes tab.
+    this.master.gain.setTargetAtTime(target, this.ctx.currentTime, 0.008);
+  };
 
   isMuted(): boolean {
     return this.muted;
   }
 
   updateMusicState(next: MusicState): void {
+    if (next.phase !== this.musicState.phase || next.dungeonId !== this.musicState.dungeonId) {
+      this.bgmStep = 0;
+      if (next.phase === 'result' && next.outcome) {
+        if (next.outcome === 'extracted') this.chime([261.63, 392, 493.88, 587.33], 0.14);
+        else this.chime([220, 207.65, 146.83], 0.23);
+      }
+    }
     this.musicState = next;
   }
 
@@ -65,6 +104,7 @@ export class AudioManager {
 
   private tickBgmStep(): void {
     if (this.muted || !this.ctx || this.ctx.state !== 'running') return;
+    if (this.musicState.paused || document.hidden || this.volume === 0) return;
     const step = this.bgmStep++;
     const { phase, dungeonId, tension, redCandleActive, geneLockActive } = this.musicState;
 
@@ -95,7 +135,7 @@ export class AudioManager {
       }
       const pluckMod = highTension ? 2 : 6;
       if (step % pluckMod === 0) {
-        const idx = (step * 3) % PENTATONIC_MANOR.length;
+        const idx = [0, 3, 4, 2, 1, 5, 3, 2][(step / pluckMod) % 8]!;
         const freq = PENTATONIC_MANOR[idx]! * (highTension ? 2 : 1);
         this.playTone(freq, freq * 0.985, 0.55, 'triangle', highTension ? 0.038 : 0.024);
       }
@@ -120,7 +160,13 @@ export class AudioManager {
       // Abyss Hive: cold dark sci-fi industrial sub-pulse
       if (step % 4 === 0) {
         const bass = HIVE_BASS_NOTES[Math.floor(step / 4) % HIVE_BASS_NOTES.length]!;
-        this.playPadTone(bass, 0.9, 'sawtooth', highTension ? 0.042 : 0.024, highTension ? 360 : 180);
+        this.playPadTone(
+          bass,
+          0.9,
+          'sawtooth',
+          highTension ? 0.042 : 0.024,
+          highTension ? 360 : 180
+        );
       }
       if (highTension && step % 2 === 0) {
         this.playTone(110, 52, 0.13, 'triangle', 0.05);
@@ -132,7 +178,8 @@ export class AudioManager {
   }
 
   playUiSound(kind: 'hover' | 'click' | 'confirm' | 'buy' | 'equip' | 'error' | 'watch'): void {
-    this.unlock();
+    // Pointer hover alone cannot grant browser audio permissions.
+    if (kind !== 'hover') this.unlock();
     if (kind === 'hover') {
       this.playTone(920, 1080, 0.025, 'sine', 0.03);
     } else if (kind === 'click') {
@@ -212,8 +259,25 @@ export class AudioManager {
       events.on('rule_violation', () => {
         this.playTone(190, 48, 0.5, 'sawtooth', 0.32);
       }),
-      events.on('interact', () => {
-        this.playTone(480, 720, 0.12, 'sine', 0.14);
+      events.on('interact', ({ kind }) => {
+        if (kind === 'door' || kind === 'extraction') return;
+        if (kind === 'generator' || kind === 'brake_lock' || kind === 'copper_coin') {
+          const notes = kind === 'copper_coin' ? [293.66, 440, 587.33] : [196, 293.66, 392];
+          this.chime(notes, 0.095);
+        } else {
+          this.playTone(480, 720, 0.12, 'sine', 0.11);
+        }
+      }),
+      events.on('echo', ({ status, progress }) => {
+        if (status === 'expired') this.chime([392, 246.94], 0.1);
+        else if (status === 'complete') this.chime([493.88, 587.33, 783.99, 987.77], 0.1);
+        else {
+          const root = [261.63, 392, 493.88][progress] ?? 587.33;
+          this.chime([root, root * 2], 0.12);
+        }
+      }),
+      events.on('extraction_start', () => {
+        this.chime([220, 164.81, 220], 0.17);
       }),
       events.on('god_pillar', () => {
         this.playTone(261.6, 523.2, 0.65, 'sine', 0.16);
@@ -244,6 +308,14 @@ export class AudioManager {
     );
   }
 
+  /** Schedule a short phrase against the audio clock, without timer drift. */
+  private chime(notes: readonly number[], spacing: number): void {
+    notes.forEach((note, i) => {
+      this.playTone(note, note * 0.995, 0.76, 'sine', 0.088, i * spacing);
+      this.playTone(note * 2, note * 2, 0.27, 'triangle', 0.026, i * spacing + 0.025);
+    });
+  }
+
   private playPadTone(
     freq: number,
     durationSec: number,
@@ -268,7 +340,7 @@ export class AudioManager {
 
     osc.connect(filter);
     filter.connect(gain);
-    gain.connect(this.ctx.destination);
+    gain.connect(this.mix!);
     osc.start(now);
     osc.stop(now + durationSec + 0.03);
   }
@@ -278,10 +350,11 @@ export class AudioManager {
     endFreq: number,
     durationSec: number,
     type: OscillatorType,
-    volume: number
+    volume: number,
+    delay = 0
   ): void {
     if (this.muted || !this.ctx || this.ctx.state !== 'running') return;
-    const now = this.ctx.currentTime;
+    const now = this.ctx.currentTime + delay;
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
     osc.type = type;
@@ -292,7 +365,7 @@ export class AudioManager {
     gain.gain.exponentialRampToValueAtTime(0.001, now + durationSec);
 
     osc.connect(gain);
-    gain.connect(this.ctx.destination);
+    gain.connect(this.mix!);
     osc.start(now);
     osc.stop(now + durationSec + 0.02);
   }
@@ -300,15 +373,15 @@ export class AudioManager {
   private playNoiseBurst(durationSec: number, filterFreq: number, volume: number): void {
     if (this.muted || !this.ctx || this.ctx.state !== 'running') return;
     const now = this.ctx.currentTime;
-    const sampleCount = Math.max(1, Math.floor(this.ctx.sampleRate * durationSec));
-    const buffer = this.ctx.createBuffer(1, sampleCount, this.ctx.sampleRate);
-    const data = buffer.getChannelData(0);
-    for (let i = 0; i < sampleCount; i++) {
-      data[i] = Math.random() * 2 - 1;
+    if (!this.noise) {
+      this.noise = this.ctx.createBuffer(1, this.ctx.sampleRate, this.ctx.sampleRate);
+      const data = this.noise.getChannelData(0);
+      for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
     }
 
     const src = this.ctx.createBufferSource();
-    src.buffer = buffer;
+    src.buffer = this.noise;
+    src.loop = true;
 
     const filter = this.ctx.createBiquadFilter();
     filter.type = 'lowpass';
@@ -320,8 +393,8 @@ export class AudioManager {
 
     src.connect(filter);
     filter.connect(gain);
-    gain.connect(this.ctx.destination);
-    src.start(now);
+    gain.connect(this.mix!);
+    src.start(now, Math.random());
     src.stop(now + durationSec + 0.02);
   }
 
@@ -332,6 +405,14 @@ export class AudioManager {
 
   dispose(): void {
     this.unbindEvents();
+    if (this.ctx) {
+      document.removeEventListener('visibilitychange', this.applyVolume);
+      void this.ctx.close().catch(() => {});
+      this.ctx = null;
+      this.master = null;
+      this.mix = null;
+      this.noise = null;
+    }
     if (this.bgmInterval !== null && typeof window !== 'undefined') {
       window.clearInterval(this.bgmInterval);
       this.bgmInterval = null;

@@ -1,257 +1,149 @@
-import {
-  AlertTriangle,
-  Award,
-  Clock,
-  FileText,
-  Heart,
-  Radio,
-  ShieldAlert,
-  X,
-} from 'lucide-react';
+import { useState } from 'react';
+import { Check, Clock3, Compass, HeartPulse, Pause, Pin, Radio, X } from 'lucide-react';
+import type { EchoState } from '@/core/types';
 import { BLOODLINE_MAP, getDungeon, RULE_MAP, WEAPON_MAP } from '@/data/index';
-import { CornerBrackets, KeyCap, RANK_STYLE } from '../components/GamePrimitives';
-import { gameWorld, useGameStore } from '../store';
+import { audioManager, gameWorld, useGameStore } from '../store';
+import { togglePause } from '../hud/ExpeditionOverlay';
+import { FieldDialog } from '../hud/FieldDialog';
+import { MiniRadar, RouteLabel, type Navigation } from '../hud/MiniRadar';
+import { clockText, missionCopy } from '../hud/navigation';
 
-export function GodWatchOverlay() {
-  const snapshot = useGameStore((s) => s.snapshot);
-  const toggleWatch = useGameStore((s) => s.toggleWatch);
-  const syncSnapshot = useGameStore((s) => s.syncSnapshot);
-
-  if (!snapshot.watchOpen || !snapshot.dungeonId || !snapshot.quest || !snapshot.player) {
-    return null;
-  }
-
-  const dungeon = getDungeon(snapshot.dungeonId);
-  const bloodline = BLOODLINE_MAP.get(snapshot.player.bloodlineId);
-  const activeWep = WEAPON_MAP.get(
-    (snapshot.player.weapons[snapshot.player.activeWeaponSlot] ?? snapshot.player.weapons[0])
-      .weaponId
+function EchoLog({ echo, closed, start }: { echo: EchoState; closed: boolean; start: () => void }) {
+  const status = {
+    available: closed ? '撤离已启动，本次信号关闭' : '可接取',
+    active: '追迹中 ' + clockText(echo.remainingSec),
+    complete: '已收录 · 等待撤离',
+    expired: '信号已消散',
+  };
+  return (
+    <>
+      <h3 className="field-echo"><Radio size={17} /> {echo.title}<span>{status[echo.status]}</span></h3>
+      <p>在 {echo.durationSec} 秒内依次靠近 {echo.stages.length} 处青色信标，自动收录回声。每次收录都会惊动附近敌人。</p>
+      <p>每局限一次，全部收录并成功撤离可额外获得 {echo.rewardPoints} 点。</p>
+      {echo.stages.map((stage, i) => (
+        <article key={stage.id}>
+          <h4>{i + 1}　{stage.roomName}
+            <span>{i < echo.progress ? '已收录' : stage.label}</span>
+          </h4>
+          {i < echo.progress && <p>{stage.fragment}</p>}
+        </article>
+      ))}
+      {echo.status === 'available' && !closed && (
+        <button className="field-action" onClick={start}>接取并开始追迹</button>
+      )}
+    </>
   );
-  const objPct =
-    snapshot.quest.mainObjectiveTarget > 0
-      ? Math.min(
-          100,
-          (snapshot.quest.mainObjectiveProgress / snapshot.quest.mainObjectiveTarget) * 100
-        )
-      : 100;
+}
+
+const pages = ['任务', '回声追迹', '规则', '线索'] as const;
+type Page = typeof pages[number];
+
+export function GodWatchOverlay({ navigation }: { navigation: Navigation }) {
+  const snapshot = useGameStore(s => s.snapshot);
+  const toggleWatch = useGameStore(s => s.toggleWatch);
+  const { player, quest, dungeonId, echo } = snapshot;
+  const [page, setPage] = useState<Page>(echo?.status === 'active' ? '回声追迹' : '任务');
+  if (!snapshot.watchOpen || !dungeonId || !quest || !player) return null;
+
+  const dungeon = getDungeon(dungeonId);
+  const mission = missionCopy(dungeon, quest);
+  const weapon = player.weapons[player.activeWeaponSlot] ?? player.weapons[0];
+  const focusOptions = navigation.targets.filter(t => t.type !== 'exit' || quest.mainReadyToExtract);
+  const select = (id: string | null) => {
+    audioManager.playUiSound('click');
+    navigation.pin(id);
+  };
 
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center p-4 bg-[#03060d]/72 backdrop-blur-sm pointer-events-auto">
-      <div className="pointer-events-none fixed inset-0 bg-crt-lines opacity-35" />
-
-      <div className="relative w-full max-w-4xl max-h-[88vh] flex flex-col hud-panel bg-tac-grid clip-chamfer-lg border-sky-400/65 shadow-[0_0_70px_rgba(14,165,233,0.3)] overflow-hidden">
-        <CornerBrackets color="cyan" size="md" />
-
-        {/* Holographic Watch Header */}
-        <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-4 bg-sky-950/55 border-b border-sky-400/35">
-          <div className="flex items-center gap-3.5">
-            <div className="relative w-10 h-10 rounded-full border-2 border-sky-400/75 bg-sky-950/80 flex items-center justify-center shadow-[0_0_20px_rgba(56,189,248,0.45)]">
-              <Clock
-                className="w-5 h-5 text-sky-300 animate-spin"
-                style={{ animationDuration: '9s' }}
-              />
-            </div>
-            <div>
-              <div className="flex items-center gap-2.5">
-                <span className="font-display text-lg font-black text-white tracking-wider">
-                  主神腕表
-                </span>
-                <span className="text-[10px] font-mono-tech font-bold px-2 py-0.5 bg-sky-400/20 border border-sky-300/60 text-sky-200 tracking-widest">
-                  TIME DILATION · 15%
-                </span>
-              </div>
-              <div className="text-xs text-sky-300/80 font-mono-tech mt-0.5">
-                位面：《{dungeon.name}》 // 区域：{snapshot.currentRoomName}
-              </div>
-            </div>
-          </div>
-
-          <button
-            onClick={() => toggleWatch(false)}
-            className="clip-chamfer-sm flex items-center gap-2 px-3.5 py-1.5 bg-slate-950/90 border border-sky-500/50 hover:border-sky-300 text-xs font-bold text-sky-100 cursor-pointer transition"
-          >
-            <X className="w-4 h-4" />
-            <span>恢复流速</span>
-            <KeyCap size="xs" accent="cyan">
-              TAB
-            </KeyCap>
-          </button>
-        </div>
-
-        {/* Live Bio Telemetry Strip */}
-        <div className="px-6 py-2.5 bg-slate-950/90 border-b border-slate-800/90 flex flex-wrap items-center justify-between gap-3 text-xs font-mono-tech">
-          <div className="flex flex-wrap items-center gap-4">
-            <span className="flex items-center gap-1.5 text-rose-300 font-bold">
-              <Heart className="w-3.5 h-3.5" /> HP {snapshot.player.hp}/{snapshot.player.maxHp}
-            </span>
-            <span className="text-purple-300">
-              理智 {snapshot.player.sanity}/{snapshot.player.maxSanity}
-            </span>
-            <span className="text-emerald-300">
-              灵力 {snapshot.player.spirit}/{snapshot.player.maxSpirit}
-            </span>
-            <span className="text-amber-300 font-bold">
-              潜能 {snapshot.player.geneCharge}%
-            </span>
-          </div>
-          <div className="text-slate-400">
-            强化：<strong className="text-slate-100">{bloodline?.name}</strong> · 武器：
-            <strong className="text-sky-200">{activeWep?.name}</strong>
-          </div>
-        </div>
-
-        {/* Watch Body */}
-        <div className="p-5 md:p-6 overflow-y-auto grid grid-cols-1 md:grid-cols-2 gap-5">
-          {/* Left: Missions & Wisdom Channel */}
-          <div className="space-y-4">
-            <div className="p-4 bg-slate-950/85 border border-sky-500/35 clip-chamfer-sm">
-              <div className="flex items-center justify-between text-[10px] font-mono-tech text-sky-400 uppercase tracking-widest mb-1.5">
-                <span>// MAIN DIRECTIVE · 主线任务</span>
-                <span className="text-emerald-300 font-bold">
-                  {snapshot.quest.mainObjectiveProgress} / {snapshot.quest.mainObjectiveTarget}
-                </span>
-              </div>
-              <div className="text-base font-bold text-white">{dungeon.mainQuest.title}</div>
-              <p className="text-xs text-slate-400 mt-1 leading-relaxed">
-                {dungeon.mainQuest.description}
-              </p>
-              <div className="h-2 w-full bg-slate-900 border border-slate-800 mt-3 overflow-hidden">
-                <div
-                  className="h-full bg-gradient-to-r from-sky-500 to-emerald-400"
-                  style={{ width: `${snapshot.quest.mainReadyToExtract ? 100 : objPct}%` }}
-                />
-              </div>
-              {snapshot.quest.mainReadyToExtract && (
-                <div className="mt-2 text-xs font-bold text-emerald-300">
-                  ✓ 主线条件已满足，请立即前往撤离点启动回归光柱！
-                </div>
-              )}
-            </div>
-
-            <div className="p-4 bg-slate-950/85 border border-purple-500/35 clip-chamfer-sm">
-              <div className="flex items-center gap-1.5 text-[10px] font-mono-tech text-purple-300 uppercase tracking-widest mb-2.5">
-                <Award className="w-3.5 h-3.5" />
-                <span>// HIDDEN SIDE QUESTS · 隐藏支线</span>
-              </div>
-              <div className="space-y-2">
-                {dungeon.sideQuests.map((sq) => {
-                  const done = snapshot.quest!.completedSideQuestIds.includes(sq.id);
-                  const rankStyle = RANK_STYLE[sq.rewardSideQuest.rank];
-                  return (
-                    <div
-                      key={sq.id}
-                      className={`p-2.5 border text-xs ${
-                        done
-                          ? 'bg-emerald-950/45 border-emerald-400/55 text-emerald-100'
-                          : 'bg-slate-900/75 border-slate-800 text-slate-300'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-2 font-bold">
-                        <span>{sq.name}</span>
-                        {done ? (
-                          <span className="font-mono-tech text-emerald-300 text-[11px]">
-                            ✓ 已达成
-                          </span>
-                        ) : (
-                          <span
-                            className={`px-1.5 py-0.5 text-[10px] font-mono-tech border ${rankStyle.active}`}
-                          >
-                            {sq.rewardSideQuest.count}×{sq.rewardSideQuest.rank}
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-[11px] opacity-80 mt-0.5">{sq.description}</p>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="p-4 bg-sky-950/35 border border-sky-500/35 border-l-4 border-l-sky-400">
-              <div className="flex items-center gap-1.5 text-xs font-bold text-sky-300 mb-1">
-                <Radio className="w-3.5 h-3.5 animate-pulse" /> 后方智者加密频道
-              </div>
-              <p className="text-xs text-sky-100/90 leading-relaxed">{dungeon.wisdomHint}</p>
-            </div>
-          </div>
-
-          {/* Right: World Rules & Discovered Lore Notes */}
-          <div className="space-y-4">
-            <div className="p-4 bg-slate-950/85 border border-rose-500/35 clip-chamfer-sm">
-              <div className="flex items-center gap-1.5 text-[10px] font-mono-tech text-rose-300 uppercase tracking-widest mb-2.5">
-                <ShieldAlert className="w-3.5 h-3.5" />
-                <span>// WORLD RULES · 世界强制规则</span>
-              </div>
-              <div className="space-y-2">
-                {snapshot.activeRules.map((rId) => {
-                  const rule = RULE_MAP.get(rId);
-                  if (!rule) return null;
-                  return (
-                    <div
-                      key={rId}
-                      className={`p-2.5 border border-l-4 bg-slate-900/80 ${
-                        rule.severity === 'lethal'
-                          ? 'border-rose-500/45 border-l-rose-400'
-                          : rule.severity === 'danger'
-                            ? 'border-amber-500/40 border-l-amber-400'
-                            : 'border-slate-700 border-l-sky-400'
-                      }`}
-                    >
-                      <div className="text-xs font-bold text-white">{rule.name}</div>
-                      <p className="text-[11px] text-slate-400 mt-0.5 leading-snug">
-                        {rule.description}
-                      </p>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="p-4 bg-slate-950/85 border border-slate-800 clip-chamfer-sm">
-              <div className="flex items-center gap-1.5 text-[10px] font-mono-tech text-amber-300 uppercase tracking-widest mb-2">
-                <FileText className="w-3.5 h-3.5" />
-                <span>// INTEL LOGS · 已收集线索 ({snapshot.quest.discoveredNotes.length})</span>
-              </div>
-              {snapshot.quest.discoveredNotes.length === 0 ? (
-                <p className="text-xs text-slate-500">尚未在副本中阅读任何备忘录或终端密钥。</p>
-              ) : (
-                <div className="space-y-2 max-h-40 overflow-y-auto pr-1">
-                  {snapshot.quest.discoveredNotes.map((note) => (
-                    <div
-                      key={note.id}
-                      className="p-2.5 bg-slate-900/90 border border-amber-500/25"
-                    >
-                      <div className="text-xs font-bold text-amber-200">
-                        {note.title}{' '}
-                        <span className="text-slate-500 font-normal font-mono-tech">
-                          [{note.roomName}]
-                        </span>
-                      </div>
-                      <p className="text-[11px] text-slate-300 whitespace-pre-line mt-1 leading-relaxed">
-                        {note.body}
-                      </p>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            {/* Emergency Abort */}
-            <div className="flex items-center justify-between gap-3 p-3 bg-rose-950/35 border border-rose-500/40">
-              <div className="flex items-center gap-2 text-xs text-rose-200/90">
-                <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
-                <span>紧急脱离将按阵亡扣费结算</span>
-              </div>
-              <button
-                onClick={() => { gameWorld.togglePause(true); syncSnapshot(); }}
-                className="clip-chamfer-sm shrink-0 px-3.5 py-1.5 bg-rose-950 hover:bg-rose-700 border border-rose-400/70 text-rose-100 text-xs font-bold cursor-pointer transition"
-              >
-                打开暂停菜单
+    <FieldDialog label="主神腕表" mode="watch">
+      <header>
+        <Clock3 size={17} /> 主神腕表
+        <strong>时间仍以 15% 流速运行</strong>
+        {snapshot.redCandle.phase !== 'calm' &&
+          <strong className="field-danger">
+            {snapshot.redCandle.phase === 'active' ? '红烛已熄 · 保持静止' : '红烛将熄'}
+            {' '}{snapshot.redCandle.timer.toFixed(1)} s
+          </strong>}
+        <samp>{clockText(quest.timeRemainingSec)}</samp>
+        <button onClick={() => togglePause(true)}><Pause size={14} /> 暂停</button>
+        <button data-initial onClick={() => toggleWatch(false)}><X size={16} /> 恢复流速 <kbd>Tab</kbd></button>
+      </header>
+      <div className="field-watch-body">
+        <div className="field-preview">
+          <div className="field-location"><Compass size={16} /> {dungeon.name} · {snapshot.currentRoomName}</div>
+          <MiniRadar detailed navigation={navigation} />
+          <div className="field-location">导航至 <RouteLabel route={navigation.route} /></div>
+          <div className="field-pins" aria-label="导航目标">
+            <button aria-pressed={!navigation.pinned} onClick={() => select(null)}>自动</button>
+            {focusOptions.map(target => (
+              <button key={target.id} aria-pressed={navigation.pinned === target.id}
+                onClick={() => select(target.id)}>
+                {target.type === 'echo' ? <Radio size={13} /> : <Pin size={13} />} {target.roomName}
               </button>
-            </div>
+            ))}
+          </div>
+        </div>
+        <div className="field-log">
+          <nav aria-label="腕表功能">
+            {pages.map(label => (
+              <button key={label} aria-pressed={page === label} onClick={() => setPage(label)}>
+                {label}{label === '线索' && ' ' + quest.discoveredNotes.length}
+              </button>
+            ))}
+          </nav>
+          <div key={page} className="field-page">
+            {page === '任务' && (
+              <>
+                <h3>{mission.title}<samp>{quest.mainObjectiveProgress}/{quest.mainObjectiveTarget}</samp></h3>
+                <p>{mission.description}</p>
+                {dungeon.sideQuests.map(sq => (
+                  <article key={sq.id}>
+                    <h4>{sq.name.replace('隐藏支线：', '')}
+                      <span>{quest.completedSideQuestIds.includes(sq.id)
+                        ? <><Check size={14} /> 已达成</>
+                        : `${sq.rewardSideQuest.rank} ×${sq.rewardSideQuest.count}　+${sq.rewardPoints} 点`}</span>
+                    </h4>
+                    <p>{sq.description}</p>
+                  </article>
+                ))}
+                <p>{dungeon.wisdomHint}</p>
+              </>
+            )}
+            {page === '回声追迹' && echo && (
+              <EchoLog echo={echo} closed={quest.extractionActive} start={() => {
+                if (gameWorld.startEcho()) {
+                  navigation.pin(null);
+                  toggleWatch(false);
+                }
+              }} />
+            )}
+            {page === '规则' && snapshot.activeRules.map(id => {
+              const rule = RULE_MAP.get(id);
+              if (!rule) return null;
+              return (
+                <article key={id}>
+                  <h4 className={rule.severity === 'lethal' ? 'field-danger' : 'field-main'}>{rule.name}</h4>
+                  <p>{rule.description}</p>
+                </article>
+              );
+            })}
+            {page === '线索' && (quest.discoveredNotes.length > 0 ? quest.discoveredNotes.map(note => (
+              <article key={note.id}>
+                <h4>{note.title} <span>{note.roomName}</span></h4>
+                <p>{note.body}</p>
+              </article>
+            )) : <p>靠近文献或终端按 F 阅读，内容会自动收录到腕表。</p>)}
           </div>
         </div>
       </div>
-    </div>
+      <footer>
+        <span><HeartPulse size={16} /> {player.hp}/{player.maxHp}</span>
+        <span>理智 {player.sanity}/{player.maxSanity}</span>
+        <span>灵力 {player.spirit}/{player.maxSpirit}</span>
+        <span>潜能 {player.geneCharge}%</span>
+        <span>{BLOODLINE_MAP.get(player.bloodlineId)?.name} · {WEAPON_MAP.get(weapon.weaponId)?.name}</span>
+        <span>方向键选择 · Enter 确定</span>
+      </footer>
+    </FieldDialog>
   );
 }

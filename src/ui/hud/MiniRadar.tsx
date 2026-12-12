@@ -1,173 +1,117 @@
-import { useEffect, useRef } from 'react';
-import { CornerBrackets } from '../components/GamePrimitives';
+import { useMemo } from 'react';
+import { ArrowRight, Diamond, Navigation2, Radio, Square } from 'lucide-react';
+import type { GridNav } from '@/core/nav/GridNav';
 import { gameWorld } from '../store';
+import { measure, nextTurn, type Destination, type Route } from './navigation';
 
-export function MiniRadar() {
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+export type Navigation = {
+  targets: Destination[];
+  route: Route | null;
+  pinned: string | null;
+  pin: (id: string | null) => void;
+};
 
-  useEffect(() => {
-    let rafId = 0;
+// Run-length encode each row, keeping the map to a few paths even in explored areas.
+function floorPlan(grid: GridNav, include: (x: number, z: number) => boolean) {
+  let path = '';
+  for (let z = 0; z < grid.height; z++) {
+    let x = 0;
+    while (x < grid.width) {
+      const start = x;
+      while (x < grid.width && include(x, z)) x++;
+      if (x > start) path += `M${10 * start} ${10 * z}h${10 * (x - start)}v10H${10 * start}Z`;
+      x++;
+    }
+  }
+  return path;
+}
 
-    const draw = (now: number) => {
-      const canvas = canvasRef.current;
-      const nav = gameWorld.nav;
-      const player = gameWorld.player;
-      if (canvas && nav && player && gameWorld.phase === 'dungeon') {
-        const ctx = canvas.getContext('2d');
-        if (ctx) {
-          const w = canvas.width;
-          const h = canvas.height;
-          const cellW = w / nav.width;
-          const cellH = h / nav.height;
-          const t = now * 0.001;
-
-          // Deep radar background
-          ctx.fillStyle = '#03060c';
-          ctx.fillRect(0, 0, w, h);
-
-          // Explored tiles
-          for (let gz = 0; gz < nav.height; gz++) {
-            for (let gx = 0; gx < nav.width; gx++) {
-              if (!nav.isExplored(gx, gz)) continue;
-              const tile = nav.getTile(gx, gz);
-              if (tile === 'wall') {
-                ctx.fillStyle = '#384860';
-              } else if (tile === 'viral') {
-                ctx.fillStyle = '#14532d';
-              } else if (tile === 'extraction') {
-                ctx.fillStyle = '#0284c7';
-              } else {
-                ctx.fillStyle = '#0f1b2d';
-              }
-              ctx.fillRect(gx * cellW, gz * cellH, Math.ceil(cellW), Math.ceil(cellH));
-            }
-          }
-
-          // Subtle tactical coordinate grid overlay
-          ctx.strokeStyle = 'rgba(56, 189, 248, 0.07)';
-          ctx.lineWidth = 1;
-          for (let x = 32; x < w; x += 32) {
-            ctx.beginPath();
-            ctx.moveTo(x, 0);
-            ctx.lineTo(x, h);
-            ctx.stroke();
-          }
-          for (let y = 32; y < h; y += 32) {
-            ctx.beginPath();
-            ctx.moveTo(0, y);
-            ctx.lineTo(w, y);
-            ctx.stroke();
-          }
-
-          const px = (player.x / nav.tileSize) * cellW;
-          const pz = (player.z / nav.tileSize) * cellH;
-
-          // Subtle rotating watch sonar sweep centered on player
-          const sweepAngle = (t * 2.1) % (Math.PI * 2);
-          ctx.fillStyle = 'rgba(56, 189, 248, 0.09)';
-          ctx.beginPath();
-          ctx.moveTo(px, pz);
-          ctx.arc(px, pz, 46, sweepAngle - 0.45, sweepAngle);
-          ctx.closePath();
-          ctx.fill();
-
-          // Objectives (Generators, Copper Coins, Extraction, Clues)
-          const pulse = (Math.sin(t * 5) + 1) * 0.5;
-          for (const item of gameWorld.interactables) {
-            const gx = item.x / nav.tileSize;
-            const gz = item.z / nav.tileSize;
-            const ix = gx * cellW;
-            const iz = gz * cellH;
-            if (item.completed && item.kind !== 'extraction') continue;
-
-            if (item.kind === 'generator' || item.kind === 'copper_coin') {
-              ctx.strokeStyle = `rgba(250, 204, 21, ${0.35 + pulse * 0.45})`;
-              ctx.lineWidth = 1;
-              ctx.beginPath();
-              ctx.arc(ix, iz, 4.5 + pulse * 2.5, 0, Math.PI * 2);
-              ctx.stroke();
-
-              ctx.fillStyle = '#facc15';
-              ctx.beginPath();
-              ctx.arc(ix, iz, 2.8, 0, Math.PI * 2);
-              ctx.fill();
-            } else if (item.kind === 'extraction') {
-              const ready = Boolean(gameWorld.quest?.mainReadyToExtract);
-              ctx.strokeStyle = ready ? '#4ade80' : '#38bdf8';
-              ctx.lineWidth = ready ? 2 : 1.5;
-              ctx.beginPath();
-              ctx.arc(ix, iz, 5 + (ready ? pulse * 3 : 0), 0, Math.PI * 2);
-              ctx.stroke();
-            } else if (
-              nav.isExplored(Math.floor(gx), Math.floor(gz)) &&
-              (item.kind === 'terminal' || item.kind === 'sample_case' || item.kind === 'clue_letter')
-            ) {
-              ctx.fillStyle = '#c084fc';
-              ctx.fillRect(ix - 2, iz - 2, 4, 4);
-            }
-          }
-
-          // Visible enemies (or all enemies if Eye of Heaven active)
-          for (const enemy of gameWorld.enemies) {
-            if (!enemy.visibleToPlayer && player.eyeOfHeavenTimer <= 0) continue;
-            const ex = (enemy.x / nav.tileSize) * cellW;
-            const ez = (enemy.z / nav.tileSize) * cellH;
-
-            ctx.fillStyle = 'rgba(239, 68, 68, 0.28)';
-            ctx.beginPath();
-            ctx.arc(ex, ez, 5.2, 0, Math.PI * 2);
-            ctx.fill();
-
-            ctx.fillStyle = '#f43f5e';
-            ctx.beginPath();
-            ctx.arc(ex, ez, 2.4, 0, Math.PI * 2);
-            ctx.fill();
-          }
-
-          // Player flashlight FOV cone
-          ctx.fillStyle = 'rgba(56, 189, 248, 0.24)';
-          ctx.beginPath();
-          ctx.moveTo(px, pz);
-          ctx.arc(px, pz, 22, player.facingAngle - 0.52, player.facingAngle + 0.52);
-          ctx.closePath();
-          ctx.fill();
-
-          // Player directional chevron
-          ctx.save();
-          ctx.translate(px, pz);
-          ctx.rotate(player.facingAngle);
-          ctx.fillStyle = '#7dd3fc';
-          ctx.beginPath();
-          ctx.moveTo(5, 0);
-          ctx.lineTo(-3.2, -3);
-          ctx.lineTo(-1.8, 0);
-          ctx.lineTo(-3.2, 3);
-          ctx.closePath();
-          ctx.fill();
-          ctx.restore();
-        }
-      }
-      rafId = requestAnimationFrame(draw);
-    };
-
-    rafId = requestAnimationFrame(draw);
-    return () => cancelAnimationFrame(rafId);
-  }, []);
-
+export function RouteLabel({ route }: { route: Route | null }) {
+  const player = gameWorld.player;
+  if (!route || !player) return null;
   return (
-    <div className="relative hud-panel clip-chamfer-sm p-2 backdrop-blur-md">
-      <CornerBrackets color="cyan" size="xs" />
-      <div className="flex items-center justify-between text-[9px] font-mono-tech text-sky-300/80 px-1 mb-1 uppercase tracking-widest">
-        <span className="flex items-center gap-1.5">
-          <span className="w-1.5 h-1.5 bg-emerald-400 shadow-[0_0_6px_#34d399] animate-pulse" />
-          WATCH RADAR
-        </span>
-        <span className="text-amber-300">● OBJ</span>
-      </div>
-      <div className="relative overflow-hidden border border-sky-500/25">
-        <canvas ref={canvasRef} width={172} height={128} className="block" />
-        <div className="pointer-events-none absolute inset-0 bg-crt-lines opacity-35" />
-      </div>
-    </div>
+    <span className={'field-bearing field-' + route.target.type}>
+      <ArrowRight size={17} style={{ transform: `rotate(${nextTurn(player, route)}rad)` }} />
+      <strong>{route.target.roomName}</strong>
+      <samp>{Math.ceil(measure(player, route.path))} m</samp>
+      {route.viaClosedDoor && '需开门'}
+    </span>
+  );
+}
+
+export function MiniRadar({ navigation, detailed = false }: { navigation: Navigation; detailed?: boolean }) {
+  const { route, targets } = navigation;
+  const { nav, player, interactables, enemies } = gameWorld;
+  const floor = useMemo(() => nav && floorPlan(nav, (x, z) => nav.getTile(x, z) !== 'wall'), [nav]);
+  if (!nav || !player) return null;
+
+  const scale = 10 / nav.tileSize;
+  const { x, z } = player;
+  const known = floorPlan(nav, (x, z) => nav.isExplored(x, z) && nav.getTile(x, z) !== 'wall');
+  const hazard = floorPlan(nav, (x, z) => nav.isExplored(x, z) && nav.getTile(x, z) === 'viral');
+  const hazardLabel = gameWorld.dungeon?.id === 'zero_express' ? '逆风'
+    : gameWorld.dungeon?.id === 'huaiyin_manor' ? '阴气' : '毒雾';
+  const angle = player.facingAngle * 180 / Math.PI;
+  const track = route && [{x, z}, ...route.path].map(p => `${p.x * scale},${p.z * scale}`).join(' ');
+  return (
+    <figure className={detailed ? 'field-atlas' : 'field-radar'}>
+      <svg className="field-map" viewBox={`0 0 ${nav.width * 10} ${nav.height * 10}`}
+        role="img" aria-label={`位面地图，向上为北。导航至${route?.target.roomName ?? '未知地点'}`}>
+        <path d={floor!} fill="#1c3035" stroke="#486267" strokeWidth="1.25" paintOrder="stroke" />
+        <path d={known} fill="#446469" />
+        <path d={hazard} fill="#ae7040" />
+        {route && track && (
+          <polyline className={'field-' + route.target.type} points={track}
+            stroke="currentColor" strokeWidth="3" strokeDasharray="5 3" fill="none" />
+        )}
+        {interactables.map(item => {
+          if (item.completed || item.gridX == null || item.gridZ == null || !nav.isExplored(item.gridX, item.gridZ))
+            return null;
+          const tx = item.x * scale, tz = item.z * scale;
+          if (item.kind === 'door' && !item.doorOpen)
+            return <path key={item.id} d={`M${tx-4} ${tz-4}l8 8m0 -8l-8 8`} stroke="#ff6848" strokeWidth="3" />;
+          if (!['terminal', 'sample_case', 'clue_letter', 'black_box', 'supply_crate', 'lore_note'].includes(item.kind))
+            return null;
+          return <rect key={item.id} x={tx-3} y={tz-3} width="6" height="6" fill="#f3efdf" />;
+        })}
+        {targets.map(t => {
+          const selected = route?.target.id === t.id;
+          // A signal may be right on a live objective. Keep both encodings.
+          const shared = t.type === 'echo' && targets.some(other =>
+            other.type === 'main' && other.x === t.x && other.z === t.z);
+          return (
+            <g key={t.id} transform={`translate(${t.x * scale} ${t.z * scale})`} className={'field-' + t.type}>
+              <title>{t.label} · {t.roomName}</title>
+              {selected && <circle r="11" stroke="currentColor" strokeWidth="2" fill="#0b1216" />}
+              {t.type === 'main' && <path d="M0 -7L7 0L0 7L-7 0Z" fill="currentColor" />}
+              {t.type === 'exit' && <rect x="-6" y="-6" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="3" />}
+              {shared && <path d="M0 -6L6 0L0 6L-6 0Z" fill="#efc071" />}
+              {t.type === 'echo' && <path
+                d={shared ? 'M-8 -4v8M8 -4v8' : 'M-5 -4v8M0 -7v14M5 -4v8'}
+                stroke="currentColor" strokeWidth="3" />}
+            </g>
+          );
+        })}
+        {enemies.map(e => {
+          if (!e.visibleToPlayer && player.eyeOfHeavenTimer <= 0) return null;
+          return <circle key={e.id} cx={e.x * scale} cy={e.z * scale} r="4.5" fill="#ff6848" stroke="#491713" strokeWidth="1.5" />;
+        })}
+        <g transform={`translate(${x * scale} ${z * scale}) rotate(${angle})`}>
+          <path d="M0 0L34 -21A40 40 0 0 1 34 21Z" fill="#ffffff2a" />
+          <path d="M11 0L-7 7L-4 0L-7 -7Z" fill="white" stroke="#0b1216" strokeWidth="1.6" />
+        </g>
+      </svg>
+      {detailed && (
+        <figcaption>
+          <span><Navigation2 fill="currentColor" /> 位置</span>
+          <span className="field-main"><Diamond fill="currentColor" /> 主线</span>
+          <span className="field-exit"><Square /> 撤离</span>
+          {targets.some(t => t.type === 'echo') && <span className="field-echo"><Radio /> 回声</span>}
+          <span><i /> 物资与线索</span>
+          <span><i className="field-hostile" /> 敌人</span>
+          {hazard && <span><i className="field-hazard" /> {hazardLabel}</span>}
+        </figcaption>
+      )}
+    </figure>
   );
 }

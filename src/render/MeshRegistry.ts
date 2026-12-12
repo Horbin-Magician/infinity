@@ -205,10 +205,6 @@ export class MeshRegistry {
     return createFlareMesh(lightRadius);
   }
 
-  /**
-   * Builds the iconic Main God's Space 3D diorama:
-   * A vast dark void plaza dominated by the levitating luminous Main God Light Sphere.
-   */
   createGodSpaceDiorama(): THREE.Group {
     const hubPlayer = this.createPlayerMesh();
     return buildGodSpaceDiorama(hubPlayer);

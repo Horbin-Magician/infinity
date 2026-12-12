@@ -1,0 +1,100 @@
+.title-screen {
+  position: absolute; inset: 0; isolation: isolate; overflow: auto;
+  display: grid; grid-template-rows: 1fr auto;
+  background: linear-gradient(0deg,#0209099c,transparent 18%), url(/assets/art/eclipse.webp) 72% 36% / cover;
+}
+.title-lockup {
+  width: clamp(290px, min(32vw, 56vh), 585px); margin-left: 7vw;
+  padding: 9vh 0 3vh; align-self: center;
+  animation: title-appear .72s ease-out both;
+}
+.title-lockup h1 { width: 104%; margin-left: -2%; }
+.title-lockup img { width: 100%; filter: drop-shadow(0 4px 10px #04100d77); }
+.title-translation {
+  white-space: nowrap;
+  display: flex; align-items: center; justify-content: center; gap: 1em; margin: 4% auto 0;
+  color: #f4e6c8; font: 500 clamp(13px, min(1.17vw, 2vh), 21px)/1.2 Georgia, serif;
+  text-transform: uppercase; letter-spacing: .43em; padding-left: .43em;
+}
+.title-translation::before, .title-translation::after {
+  content: ""; width: 12%; height: 1px; background: linear-gradient(90deg,transparent,#efceb896);
+}
+.title-translation::after { transform: rotate(180deg); }
+.title-screen nav {
+  width: 82%; margin: clamp(30px,7.5vh,92px) auto 0;
+  display: flex; flex-direction: column; gap: clamp(5px,.8vh,12px);
+}
+.title-screen nav button {
+  position: relative; isolation: isolate; display: flex; align-items: center; justify-content: center;
+  min-height: clamp(40px,5.6vh,66px); gap: 14px; letter-spacing: .22em; padding-left: .22em;
+  font: 600 clamp(16px,1.28vw,23px)/1.4 var(--font-title);
+  text-shadow: 0 1px 5px #0008; color: var(--paper);
+}
+.title-screen nav button > * { pointer-events: none; }
+.title-screen nav button > svg { stroke-width: 1.6; color: #ead9b9; }
+.title-screen nav button:hover { color: #ff926f; transform: translateX(4px); }
+.title-screen nav .title-start {
+  margin-bottom: clamp(10px,1.4vh,24px); color: #1b1712; letter-spacing: .28em;
+  font-size: clamp(20px,1.62vw,30px); font-weight: 900;
+  min-height: clamp(54px,7.8vh,80px); text-shadow: none;
+}
+.title-start::before {
+  content: ""; position: absolute; inset: -3px -2%; z-index: -1;
+  background: linear-gradient(92deg,#c63b21,#ff6942 23%,#fa764c 65%,#d64a28);
+  mask: url(/assets/art/stroke.svg) center / 100% 100% no-repeat;
+}
+.title-screen nav .title-start:hover { color: #120d0a; transform: scale(1.035); filter: brightness(1.12); }
+.title-start span::before, .title-start span::after {
+  content: ""; display: inline-block; width: 6px; height: 6px; transform: rotate(45deg);
+  vertical-align: middle; margin: 0 1.2em .2em; border: 1px solid currentColor;
+}
+.title-screen footer {
+  align-self: end; display: flex; align-items: center; justify-content: space-between;
+  padding: 14px 3vw 3.5vh; color: #e7e4d9c9; font-size: 13px; letter-spacing: .16em;
+}
+.title-screen footer div { display: flex; align-items: center; gap: 14px; }
+.title-screen footer img { width: 28px; }
+.title-screen footer samp { font: 12px var(--font-code); letter-spacing: .04em; opacity: .75; }
+.title-screen footer .icon-btn { background: #0813146b; border-color: #ffffec44; border-radius: 50%; }
+.title-screen footer .icon-btn:hover { background: #0a1316aa; border-color: var(--paper); }
+.cinders { position: fixed; inset: 0; overflow: hidden; pointer-events: none; z-index: -1; }
+.cinders i {
+  position: absolute; width: 3px; height: 3px; border-radius: 80% 10%; opacity: 0;
+  background: #ffac72; box-shadow: 0 0 7px 1px #ff541b;
+  animation: ember-drift linear infinite;
+}
+@keyframes ember-drift {
+  0% { transform: translate(0,30px); }
+  20%, 67% { opacity: .75; }
+  90% { opacity: 0; }
+  to { transform: translate(70px,-175px) rotate(150deg); }
+}
+@keyframes title-appear { from { opacity: 0; transform: translateY(9px); } }
+@media (min-aspect-ratio: 19/10) {
+  .title-screen { background-size: cover, auto 100%; background-position: center, right center; background-repeat: no-repeat; background-color: #101b18; }
+  .title-screen::before { content: ""; position: fixed; inset: 0; background: linear-gradient(90deg, #101b18 calc(100% - 177vh), transparent calc(100% - 143vh)); z-index: -1; }
+}
+@media (max-aspect-ratio: 5/4) {
+  .title-screen { background-position: center, 65% 40%; }
+  .title-lockup { margin-left: 4vw; width: min(41vw,450px); }
+}
+@media (max-aspect-ratio: 4/5) {
+  .title-translation { letter-spacing: .32em; font-size: min(3.2vw, 1.5vh); }
+  .title-screen {
+    background: linear-gradient(0deg,#081113 8%,#091616db 29%,transparent 63%), url(/assets/art/eclipse.webp) 79% top / auto 72% no-repeat;
+  }
+  .title-lockup { width: min(285px, 75vw, 36vh); margin: auto auto 0; padding-block: 0 1vh; }
+  .title-screen nav { margin-top: 3vh; width: 100%; gap: 3px; }
+  .title-screen nav .title-start { min-height: 48px; margin-bottom: 4px; }
+  .title-screen nav button { min-height: 36px; }
+  .title-screen footer { padding: 8px 5vw 2vh; }
+  .title-screen footer div { gap: 8px; }
+}
+@media (max-height: 510px) and (orientation: landscape) {
+  .title-lockup { width: min(38vw, 56vh); margin-top: 8px; padding: 0; }
+  .title-translation { font-size: 10px; }
+  .title-screen nav { width: 100%; margin-top: 6%; gap: 1px; }
+  .title-screen nav button { min-height: 34px; font-size: 14px; }
+  .title-screen nav .title-start { min-height: 39px; margin: 2px; font-size: 16px; }
+  .title-screen footer { padding-block: 0 7px; }
+}

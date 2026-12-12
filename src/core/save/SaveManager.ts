@@ -1,4 +1,11 @@
-import { SaveDataV1Schema, type SaveDataV1 } from '@/data/schemas';
+import {
+  BLOODLINE_MAP,
+  CONSUMABLE_MAP,
+  PASSIVE_ITEM_MAP,
+  SaveDataV1Schema,
+  WEAPON_MAP,
+  type SaveDataV1,
+} from '@/data';
 
 export const SAVE_STORAGE_KEY = 'project_infinity_save_v1';
 
@@ -15,6 +22,7 @@ export function createDefaultSave(reincarnatorName = '轮回者-07'): SaveDataV1
     reincarnatorName,
     runCount: 0,
     expeditionRecord: { extractions: 0 },
+    dungeonRecords: {},
     points: 500,
     debtStrikes: 0,
     sideQuests: { D: 0, C: 0, B: 0, A: 0, S: 0 },
@@ -39,71 +47,121 @@ export function createDefaultSave(reincarnatorName = '轮回者-07'): SaveDataV1
   };
 }
 
+type SaveParseResult = { ok: true; save: SaveDataV1 } | { ok: false; error: string };
+
+function validLoadout(
+  catalog: ReadonlyMap<string, unknown>,
+  owned: string[],
+  equipped: Array<string | null>
+): boolean {
+  return owned.every(id => catalog.has(id)) &&
+    equipped.every(id => id === null || owned.includes(id));
+}
+
+// Keep foreign-key checks at the file boundary. The schema can migrate old
+// fields without importing the content registry used to build the schema.
+export function parseSaveJson(raw: string): SaveParseResult {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return { ok: false, error: '无法读取 JSON，请检查文件是否完整。' };
+  }
+
+  const validated = SaveDataV1Schema.safeParse(parsed);
+  if (!validated.success) {
+    return { ok: false, error: '存档格式或版本不兼容，请选择《无限》的 v1 存档。' };
+  }
+  const save = validated.data;
+  if (
+    !validLoadout(BLOODLINE_MAP, save.unlockedBloodlineIds, [save.equippedBloodlineId]) ||
+    !validLoadout(WEAPON_MAP, save.ownedWeaponIds, save.equippedWeaponIds) ||
+    !validLoadout(PASSIVE_ITEM_MAP, save.ownedPassiveItemIds, save.equippedPassiveItemIds)
+  ) return { ok: false, error: '存档中的血统、武器或常驻道具与已解锁的装备不符。' };
+
+  for (const slot of save.equippedConsumables) {
+    if (!slot) continue;
+    const def = CONSUMABLE_MAP.get(slot.id);
+    if (!def || slot.count > def.maxStack) {
+      return { ok: false, error: '快捷栏中含未知道具或数量超出堆叠上限。' };
+    }
+  }
+  if (save.safeBoxItemIds.some(id => id.startsWith('item:') && !CONSUMABLE_MAP.has(id.slice(5)))) {
+    return { ok: false, error: '储物戒中含未知道具。' };
+  }
+
+  return { ok: true, save };
+}
+
 export class SaveManager {
   private storage: KeyValueStorage | null;
+  private unreadableSave = false;
 
   constructor(storage?: KeyValueStorage | null) {
-    if (storage !== undefined) {
-      this.storage = storage;
-    } else if (typeof globalThis !== 'undefined' && 'localStorage' in globalThis) {
-      this.storage = globalThis.localStorage;
-    } else {
+    // Accessing the localStorage getter itself may throw in private web views.
+    try {
+      this.storage = storage === undefined ? globalThis.localStorage ?? null : storage;
+    } catch {
       this.storage = null;
     }
   }
 
-  hasSave(): boolean {
-    if (!this.storage) return false;
-    return this.storage.getItem(SAVE_STORAGE_KEY) !== null;
-  }
-
-  load(): SaveDataV1 {
-    if (!this.storage) return createDefaultSave();
-    const raw = this.storage.getItem(SAVE_STORAGE_KEY);
-    if (!raw) return createDefaultSave();
+  private read(): string | null {
     try {
-      const parsed: unknown = JSON.parse(raw);
-      const result = SaveDataV1Schema.safeParse(parsed);
-      if (result.success) {
-        return result.data;
-      }
-      return createDefaultSave();
+      return this.storage?.getItem(SAVE_STORAGE_KEY) ?? null;
     } catch {
-      return createDefaultSave();
+      this.storage = null;
+      return null;
     }
   }
 
+  canPersist(): boolean {
+    return this.storage !== null && !this.unreadableSave;
+  }
+
+  hasSave(): boolean {
+    return this.canPersist() && this.read() !== null;
+  }
+
+  load(): SaveDataV1 {
+    const raw = this.read();
+    if (raw === null) return createDefaultSave();
+    const parsed = parseSaveJson(raw);
+    // Don't overwrite an unreadable file just because the player entered the
+    // hub. Only explicit reset or a validated import may replace that file.
+    this.unreadableSave = !parsed.ok;
+    return parsed.ok ? parsed.save : createDefaultSave();
+  }
+
   save(data: SaveDataV1): SaveDataV1 {
-    const stamped: SaveDataV1 = SaveDataV1Schema.parse({
+    const stamped = SaveDataV1Schema.parse({
       ...data,
       updatedAt: new Date().toISOString(),
     });
-    if (this.storage) {
-      this.storage.setItem(SAVE_STORAGE_KEY, JSON.stringify(stamped));
+    if (this.storage && !this.unreadableSave) {
+      try {
+        this.storage.setItem(SAVE_STORAGE_KEY, JSON.stringify(stamped));
+      } catch {
+        // Keep the in-memory transaction and allow the player to export it.
+        this.storage = null;
+      }
     }
     return stamped;
   }
 
   reset(name?: string): SaveDataV1 {
-    const fresh = createDefaultSave(name);
-    return this.save(fresh);
+    this.unreadableSave = false;
+    return this.save(createDefaultSave(name));
   }
 
   exportJson(data: SaveDataV1): string {
     return JSON.stringify(SaveDataV1Schema.parse(data), null, 2);
   }
 
-  importJson(jsonStr: string): { ok: true; save: SaveDataV1 } | { ok: false; error: string } {
-    try {
-      const parsed: unknown = JSON.parse(jsonStr);
-      const validated = SaveDataV1Schema.safeParse(parsed);
-      if (!validated.success) {
-        return { ok: false, error: '存档格式校验失败，请检查 JSON 结构。' };
-      }
-      const saved = this.save(validated.data);
-      return { ok: true, save: saved };
-    } catch {
-      return { ok: false, error: '无效的 JSON 字符串。' };
-    }
+  importJson(jsonStr: string): SaveParseResult {
+    const parsed = parseSaveJson(jsonStr);
+    if (!parsed.ok) return parsed;
+    this.unreadableSave = false;
+    return { ok: true, save: this.save(parsed.save) };
   }
 }

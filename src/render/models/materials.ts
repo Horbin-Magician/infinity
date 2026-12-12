@@ -6,6 +6,10 @@ import * as THREE from 'three';
  */
 
 export function createProceduralEnvMap(renderer: THREE.WebGLRenderer): THREE.Texture {
+  return createProceduralEnvTarget(renderer).texture;
+}
+
+export function createProceduralEnvTarget(renderer: THREE.WebGLRenderer): THREE.WebGLRenderTarget {
   const pmrem = new THREE.PMREMGenerator(renderer);
   pmrem.compileEquirectangularShader();
 
@@ -59,7 +63,7 @@ export function createProceduralEnvMap(renderer: THREE.WebGLRenderer): THREE.Tex
     }
   });
 
-  return rt.texture;
+  return rt;
 }
 
 export interface DungeonSurfaceTextures {
@@ -529,8 +533,12 @@ export function disposeModel(root: THREE.Object3D): void {
       delete obj.userData.releaseModel;
     }
     if (obj instanceof THREE.SpotLight || obj instanceof THREE.DirectionalLight || obj instanceof THREE.PointLight) shadows.add(obj.shadow);
+    if (obj instanceof THREE.InstancedMesh) obj.dispose();
     const renderable = obj as THREE.Mesh;
-    if (renderable.geometry && !renderable.geometry.userData.shared) geometries.add(renderable.geometry);
+    // All THREE.Sprite instances share a single internal quad.
+    if (!(obj instanceof THREE.Sprite) && renderable.geometry && !renderable.geometry.userData.shared) {
+      geometries.add(renderable.geometry);
+    }
     if (renderable.material) {
       for (const mat of Array.isArray(renderable.material)
         ? renderable.material

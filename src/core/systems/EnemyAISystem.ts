@@ -137,20 +137,23 @@ export function updateEnemies(
 
       // Near-miss dodge detection: player dashes right through attack windup
       if (
-        player.invulnTimer > 0 &&
+        canSeePlayer && player.dashTimer > 0 && player.invulnTimer > 0 &&
         !enemy.nearMissAwarded &&
         distToPlayer <= def.attackRange + player.radius + 0.9
       ) {
         enemy.nearMissAwarded = true;
+        const before = player.geneCharge;
         addGeneCharge(player, 15);
-        events.emit('toast', { level: 'info', text: '极限闪避！基因锁潜能 +15%' });
+        const gain = Math.round(player.geneCharge - before);
+        events.emit('toast', { level: 'info', text: '极限闪避' + (gain ? ` · 潜能 +${gain}%` : '') });
       }
 
       if (enemy.windupTimer <= 0) {
         enemy.attackCooldown = def.attackCooldown;
         enemy.state = 'chase';
         enemy.nearMissAwarded = false;
-        if (distToPlayer <= def.attackRange + player.radius + 0.55) {
+        // A door can close after the windup has begun.
+        if (canSeePlayer && distToPlayer <= def.attackRange + player.radius + 0.55) {
           const res = applyDamageToPlayer(ctx, def.contactDamage, def.damageType, def.name, false, enemy);
           if (res.died) playerDied = true;
         }
@@ -161,6 +164,7 @@ export function updateEnemies(
     // Start melee attack windup if close enough
     if (
       (enemy.state === 'chase' || enemy.state === 'alert') &&
+      canSeePlayer &&
       distToPlayer <= def.attackRange + player.radius &&
       enemy.attackCooldown <= 0
     ) {

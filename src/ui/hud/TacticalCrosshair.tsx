@@ -1,228 +1,90 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
+import { PERFECT_WINDOW_END, PERFECT_WINDOW_START } from '@/core/systems/CombatSystem';
 import { WEAPON_MAP } from '@/data/index';
 import { gameWorld, useGameStore } from '../store';
 
-interface HitMarkerState {
-  tone: 'normal' | 'crit' | 'resisted';
-  seq: number;
-}
+type Marker = { color: string; size: number };
+type Point = { x: number; y: number };
 
-export function TacticalCrosshair({
-  cursorPos,
-}: {
-  cursorPos: { x: number; y: number } | null;
-}) {
-  const player = useGameStore((s) => s.snapshot.player);
-  const [bloom, setBloom] = useState(0);
-  const [hitMarker, setHitMarker] = useState<HitMarkerState | null>(null);
-  const bloomTimerRef = useRef<number | null>(null);
-  const hitTimerRef = useRef<number | null>(null);
-  const seqRef = useRef(0);
-
+function useFeedback() {
+  const [kick, setKick] = useState(0);
+  const [marker, setMarker] = useState<Marker | null>(null);
   useEffect(() => {
-    const triggerBloom = (amount: number) => {
-      setBloom(amount);
-      if (bloomTimerRef.current) window.clearTimeout(bloomTimerRef.current);
-      bloomTimerRef.current = window.setTimeout(() => setBloom(0), 110);
+    let hitTimeout: number | undefined;
+    let kickTimeout: number | undefined;
+    const recoil = (amount: number) => {
+      window.clearTimeout(kickTimeout);
+      setKick(amount);
+      kickTimeout = window.setTimeout(() => setKick(0), 110);
     };
-
-    const unsubFire = gameWorld.events.on('fire', (e) => {
-      triggerBloom(e.weaponId === 'shotgun_pump' ? 12 : 6);
-    });
-    const unsubMelee = gameWorld.events.on('melee_swing', () => {
-      triggerBloom(8);
-    });
-    const unsubHit = gameWorld.events.on('hit', (e) => {
-      if (e.target !== 'enemy') return;
-      seqRef.current += 1;
-      const tone: HitMarkerState['tone'] = e.resisted
-        ? 'resisted'
-        : e.isCrit || e.weakness
-          ? 'crit'
-          : 'normal';
-      setHitMarker({ tone, seq: seqRef.current });
-      if (hitTimerRef.current) window.clearTimeout(hitTimerRef.current);
-      hitTimerRef.current = window.setTimeout(() => setHitMarker(null), 150);
-    });
-
+    const off = [
+      gameWorld.events.on('fire', e => recoil(e.weaponId === 'shotgun_pump' ? 9 : 5)),
+      gameWorld.events.on('melee_swing', () => recoil(7)),
+      gameWorld.events.on('hit', e => {
+        if (e.target !== 'enemy') return;
+        window.clearTimeout(hitTimeout);
+        const critical = e.isCrit || e.weakness;
+        setMarker({
+          color: e.resisted ? '#a1b5b9' : critical ? '#efc071' : '#fff',
+          size: critical ? 3 : 1.8,
+        });
+        hitTimeout = window.setTimeout(() => setMarker(null), 160);
+      }),
+    ];
     return () => {
-      unsubFire();
-      unsubMelee();
-      unsubHit();
-      if (bloomTimerRef.current) window.clearTimeout(bloomTimerRef.current);
-      if (hitTimerRef.current) window.clearTimeout(hitTimerRef.current);
+      off.forEach(fn => fn());
+      window.clearTimeout(hitTimeout);
+      window.clearTimeout(kickTimeout);
     };
   }, []);
+  return { kick, marker };
+}
 
+export function TacticalCrosshair({ cursorPos }: { cursorPos: Point | null }) {
+  const player = useGameStore(s => s.snapshot.player);
+  const { kick, marker } = useFeedback();
   if (!cursorPos || !player) return null;
 
-  const activeWeaponRt = player.weapons[player.activeWeaponSlot] ?? player.weapons[0];
-  const weaponDef = WEAPON_MAP.get(activeWeaponRt.weaponId);
-  const isReloading = player.reloadProgress > 0;
-  const isPerfect = player.inPerfectReloadWindow;
-  const geneActive = player.geneActiveSec > 0;
-  const lowAmmo =
-    weaponDef && weaponDef.magazineSize > 0 && activeWeaponRt.ammoInMag === 0 && !isReloading;
-
-  const baseSpread = weaponDef?.slotType === 'melee' ? 9 : weaponDef?.id === 'shotgun_pump' ? 14 : 7;
-  const sneakBonus = player.isSneaking ? -3 : 0;
-  const gap = Math.max(4, baseSpread + sneakBonus + bloom);
-
-  const reticleColor = geneActive
-    ? '#facc15'
-    : lowAmmo
-      ? '#fb7185'
-      : weaponDef?.damageType === 'occult'
-        ? '#34d399'
-        : weaponDef?.damageType === 'piercing'
-          ? '#22d3ee'
-          : '#38bdf8';
-
-  const ringRadius = 18;
-  const ringCircumference = 2 * Math.PI * ringRadius;
-  const dashOffset = ringCircumference * (1 - player.reloadProgress);
+  const weapon = player.weapons[player.activeWeaponSlot] ?? player.weapons[0];
+  const def = WEAPON_MAP.get(weapon.weaponId)!;
+  const wide = def.pellets > 1 || def.slotType === 'melee';
+  const reloading = player.reloadProgress > 0;
+  const perfect = player.inPerfectReloadWindow;
+  const empty = def.magazineSize > 0 && !weapon.ammoInMag && !reloading;
+  const color = empty ? '#ff8066' : player.geneActiveSec || perfect ? '#efc071'
+    : player.isAiming || player.isBlocking ? '#85ddd6' : '#f3efdf';
+  const spread = (wide ? 11 : 7) + kick - (player.isAiming || player.isSneaking ? 3 : 0);
+  const hint = perfect ? 'R 完美换弹'
+    : empty ? weapon.reserveAmmo > 0 ? 'R 换弹' : player.weapons[1] ? 'X 切换武器' : '弹药耗尽'
+    : '';
 
   return (
-    <div
-      className="fixed z-50 pointer-events-none -translate-x-1/2 -translate-y-1/2"
-      style={{ left: cursorPos.x, top: cursorPos.y }}
-    >
-      <div className="relative w-14 h-14 flex items-center justify-center">
-        {/* Reload circular progress ring */}
-        {isReloading && (
-          <svg
-            width="44"
-            height="44"
-            viewBox="0 0 44 44"
-            className="absolute -rotate-90 drop-shadow-[0_0_6px_rgba(56,189,248,0.5)]"
-          >
-            <circle
-              cx="22"
-              cy="22"
-              r={ringRadius}
-              fill="none"
-              stroke="rgba(15,23,42,0.75)"
-              strokeWidth="3"
-            />
-            {/* Perfect reload arc 48%-72% */}
-            <circle
-              cx="22"
-              cy="22"
-              r={ringRadius}
-              fill="none"
-              stroke="rgba(251,191,36,0.45)"
-              strokeWidth="3"
-              strokeDasharray={`${ringCircumference * 0.24} ${ringCircumference}`}
-              strokeDashoffset={-ringCircumference * 0.48}
-            />
-            <circle
-              cx="22"
-              cy="22"
-              r={ringRadius}
-              fill="none"
-              stroke={isPerfect ? '#facc15' : '#38bdf8'}
-              strokeWidth="3"
-              strokeDasharray={ringCircumference}
-              strokeDashoffset={dashOffset}
-              strokeLinecap="butt"
-            />
-          </svg>
+    <div aria-hidden="true" className="field-reticle" style={{ left: cursorPos.x, top: cursorPos.y, color }}>
+      <svg width="60" height="60" viewBox="-30 -30 60 60" fill="none" stroke="currentColor">
+        <circle r="1.7" fill="currentColor" />
+        {reloading ? (
+          <g transform="rotate(-90)" strokeWidth="3">
+            <circle r="18" stroke="#051015" />
+            {!player.perfectReloadUsed && player.reloadProgress <= PERFECT_WINDOW_END &&
+              <circle r="18" pathLength="100" stroke="#efc071"
+                strokeDasharray={(PERFECT_WINDOW_END - PERFECT_WINDOW_START) * 100 + ' 100'}
+                strokeDashoffset={-PERFECT_WINDOW_START * 100} />}
+            <circle r="18" pathLength="100" strokeDasharray={player.reloadProgress * 100 + ' 100'} />
+          </g>
+        ) : (
+          <>
+            {wide && <circle r={spread + 4} opacity=".5" />}
+            {[0, 90, 180, 270].map(angle => (
+              <g key={angle} transform={`rotate(${angle})`}>
+                <path d="M0 0h6" style={{ transform: `translateX(${spread}px)` }} strokeWidth="2" />
+              </g>
+            ))}
+          </>
         )}
-
-        {/* Outer faint targeting ring for shotgun / melee */}
-        {(weaponDef?.id === 'shotgun_pump' || weaponDef?.slotType === 'melee') && !isReloading && (
-          <div
-            className="absolute rounded-full border transition-all duration-75"
-            style={{
-              width: gap * 2 + 10,
-              height: gap * 2 + 10,
-              borderColor: `${reticleColor}55`,
-            }}
-          />
-        )}
-
-        {/* Center glowing pip */}
-        <div
-          className="w-1.5 h-1.5 rounded-full transition-colors"
-          style={{
-            backgroundColor: reticleColor,
-            boxShadow: `0 0 8px ${reticleColor}`,
-          }}
-        />
-
-        {/* 4 Dynamic Crosshair Ticks */}
-        <span
-          className="absolute left-1/2 -translate-x-1/2 w-[2px] h-2 transition-all duration-75"
-          style={{
-            bottom: `calc(50% + ${gap}px)`,
-            backgroundColor: reticleColor,
-            boxShadow: `0 0 6px ${reticleColor}`,
-          }}
-        />
-        <span
-          className="absolute left-1/2 -translate-x-1/2 w-[2px] h-2 transition-all duration-75"
-          style={{
-            top: `calc(50% + ${gap}px)`,
-            backgroundColor: reticleColor,
-            boxShadow: `0 0 6px ${reticleColor}`,
-          }}
-        />
-        <span
-          className="absolute top-1/2 -translate-y-1/2 h-[2px] w-2 transition-all duration-75"
-          style={{
-            right: `calc(50% + ${gap}px)`,
-            backgroundColor: reticleColor,
-            boxShadow: `0 0 6px ${reticleColor}`,
-          }}
-        />
-        <span
-          className="absolute top-1/2 -translate-y-1/2 h-[2px] w-2 transition-all duration-75"
-          style={{
-            left: `calc(50% + ${gap}px)`,
-            backgroundColor: reticleColor,
-            boxShadow: `0 0 6px ${reticleColor}`,
-          }}
-        />
-
-        {/* Hitmarker X flash */}
-        {hitMarker && (
-          <svg
-            key={hitMarker.seq}
-            width="28"
-            height="28"
-            viewBox="0 0 28 28"
-            className="absolute pointer-events-none"
-          >
-            <g
-              stroke={
-                hitMarker.tone === 'crit'
-                  ? '#facc15'
-                  : hitMarker.tone === 'resisted'
-                    ? '#94a3b8'
-                    : '#ffffff'
-              }
-              strokeWidth={hitMarker.tone === 'crit' ? '2.4' : '1.8'}
-              strokeLinecap="square"
-            >
-              <line x1="4" y1="4" x2="10" y2="10" />
-              <line x1="24" y1="4" x2="18" y2="10" />
-              <line x1="4" y1="24" x2="10" y2="18" />
-              <line x1="24" y1="24" x2="18" y2="18" />
-            </g>
-          </svg>
-        )}
-
-        {/* Micro status label under reticle */}
-        {isPerfect ? (
-          <span className="absolute -bottom-3 text-[9px] font-mono-tech font-extrabold tracking-widest text-amber-300 drop-shadow-[0_0_6px_rgba(250,204,21,0.9)]">
-            [R] PERFECT
-          </span>
-        ) : lowAmmo ? (
-          <span className="absolute -bottom-3 text-[9px] font-mono-tech font-bold tracking-widest text-rose-400">
-            [R] EMPTY
-          </span>
-        ) : null}
-      </div>
+        {marker && <path d="M5 5l5 5M-5 5l-5 5M-5 -5l-5 -5M5 -5l5 -5"
+          stroke={marker.color} strokeWidth={marker.size} />}
+      </svg>
+      {hint && <span>{hint}</span>}
     </div>
   );
 }

@@ -38,12 +38,15 @@ export interface CombatContext {
   nextEntityId: () => string;
 }
 
+export const PERFECT_WINDOW_START = 0.48;
+export const PERFECT_WINDOW_END = 0.72;
+
 export function isInPerfectReloadWindow(player: PlayerState): boolean {
   if (player.reloadTimer <= 0 || player.reloadDuration <= 0 || player.perfectReloadUsed) {
     return false;
   }
   const progress = 1 - player.reloadTimer / player.reloadDuration;
-  return progress >= 0.48 && progress <= 0.72;
+  return progress >= PERFECT_WINDOW_START && progress <= PERFECT_WINDOW_END;
 }
 
 export function applyDamageToEnemy(
@@ -118,8 +121,8 @@ export function applyDamageToEnemy(
   enemy.x = pushed.x;
   enemy.z = pushed.z;
 
-  // Blood Capacitor passiveItem: melee hits recharge optical/bio shield (+8 up to 60)
-  if (isMelee && hasPassiveItemEffect(ctx.player, 'melee_shield_charge')) {
+  // The capacitor's cap applies to its own recharge, never to a stronger shield.
+  if (isMelee && ctx.player.shield <= 60 && hasPassiveItemEffect(ctx.player, 'melee_shield_charge')) {
     ctx.player.shield = Math.min(60, ctx.player.shield + 8);
     ctx.player.shieldTimer = Math.max(ctx.player.shieldTimer, 8);
   }
@@ -360,10 +363,15 @@ export function updateCombat(
       if (slot && slot.count > 0) {
         const cDef = getConsumable(slot.id);
         if (cDef.effectType === 'heal') {
-          player.hp = Math.min(player.maxHp, player.hp + cDef.effectValue);
-          player.viralToxin = Math.max(0, player.viralToxin - 50);
-          events.emit('heal', { x: player.x, z: player.z, amount: cDef.effectValue });
-          events.emit('toast', { level: 'success', text: `止血喷雾生效：回复 ${cDef.effectValue} HP` });
+          const restored = Math.min(player.maxHp - player.hp, cDef.effectValue);
+          const cleared = Math.min(player.viralToxin, 50);
+          player.hp += restored;
+          player.viralToxin -= cleared;
+          events.emit('heal', { x: player.x, z: player.z, amount: restored });
+          const effects = [];
+          if (restored > 0) effects.push(`生命 +${restored}`);
+          if (cleared > 0) effects.push(`病毒 -${Math.ceil(cleared)}`);
+          events.emit('toast', { level: 'success', text: effects.join(' · ') || '止血完成' });
         }
         slot.count -= 1;
         if (slot.count <= 0) {

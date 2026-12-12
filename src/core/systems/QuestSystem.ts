@@ -1,7 +1,7 @@
-import { type DungeonDef, type SideQuestDef } from '@/data/index';
+import { getWeapon, type DungeonDef, type SideQuestDef } from '@/data/index';
 import type { EventBus } from '../EventBus';
 import { dist } from '../math/vec2';
-import type { GridNav } from '../nav/GridNav';
+import type { GridCoord, GridNav } from '../nav/GridNav';
 import type {
   InteractableEntity,
   LoreNoteEntry,
@@ -12,10 +12,70 @@ import { addSideQuests } from './EconomySystem';
 
 export const INTERACT_RANGE = 2.4;
 
+const verbs: Partial<Record<InteractableEntity['kind'], string>> = {
+  generator: '重启',
+  copper_coin: '拾取',
+  brake_lock: '解除',
+  black_box: '取走',
+  supply_crate: '搜索',
+  lore_note: '阅读',
+  clue_letter: '阅读',
+  terminal: '接入',
+  sample_case: '开启',
+};
+
 export interface QuestCallbacks {
   onSpawnExtractionWave: () => void;
   onOpenNote: (note: LoreNoteEntry) => void;
   onExtractionComplete: () => void;
+}
+
+export function createInteractables(dungeon: DungeonDef, nav: GridNav): InteractableEntity[] {
+  const items: InteractableEntity[] = dungeon.interactables.map((item) => ({
+    ...item,
+    ...nav.gridToWorldCenter(item.gridX, item.gridZ),
+    completed: false,
+  }));
+
+  // One straight stretch of D tiles is a single door. Its interaction point,
+  // renderer, collision and line of sight must agree on the whole span.
+  let doorSeq = 1;
+  for (let gz = 0; gz < nav.height; gz++) {
+    for (let gx = 0; gx < nav.width; gx++) {
+      if (nav.getTile(gx, gz) !== 'door') continue;
+      if (nav.getTile(gx - 1, gz) === 'door' || nav.getTile(gx, gz - 1) === 'door') continue;
+      const dx = nav.getTile(gx + 1, gz) === 'door' ? 1 : 0;
+      const dz = 1 - dx;
+      const doorTiles: GridCoord[] = [{ gx, gz }];
+      for (let i = 1; nav.getTile(gx + i * dx, gz + i * dz) === 'door'; i++) {
+        doorTiles.push({ gx: gx + i * dx, gz: gz + i * dz });
+      }
+      const end = doorTiles.at(-1)!;
+      items.push({
+        id: `door_${doorSeq++}`,
+        kind: 'door',
+        label: dungeon.id === 'huaiyin_manor' ? '朱漆木门' : '气密隔离门',
+        ...nav.gridToWorldCenter((gx + end.gx) / 2, (gz + end.gz) / 2),
+        gridX: gx,
+        gridZ: gz,
+        doorTiles,
+        doorOpen: true,
+        roomName: dungeon.name,
+        completed: false,
+      });
+    }
+  }
+  return items;
+}
+
+function overlapsDoor(player: PlayerState, item: InteractableEntity, nav: GridNav): boolean {
+  const half = nav.tileSize / 2;
+  return item.doorTiles?.some(({ gx, gz }) => {
+    const tile = nav.gridToWorldCenter(gx, gz);
+    const dx = Math.max(0, Math.abs(player.x - tile.x) - half);
+    const dz = Math.max(0, Math.abs(player.z - tile.z) - half);
+    return Math.hypot(dx, dz) < player.radius;
+  }) ?? false;
 }
 
 export function findNearbyInteractable(
@@ -40,54 +100,49 @@ export function findNearbyInteractable(
     ) {
       continue;
     }
-    const d = dist(player.x, player.z, item.x, item.z);
-    if (nav && item.kind !== 'door' && !nav.hasLineOfSight(player.x, player.z, item.x, item.z)) continue;
-    if (d <= bestDist) {
-      bestDist = d;
-      best = item;
+    if (item.kind === 'extraction' && quest.extractionActive && quest.extractionRemainingSec > 0) {
+      continue;
     }
+    const d = dist(player.x, player.z, item.x, item.z);
+    if (d > bestDist) continue;
+    if (nav && item.kind === 'door' && !item.doorOpen) {
+      // Interacting with the door face is allowed, reaching through a wall is not.
+      const hit = nav.raycastWall(player.x, player.z, item.x - player.x, item.z - player.z, d);
+      const tile = nav.worldToGrid(hit.x, hit.z);
+      if (!item.doorTiles?.some(({ gx, gz }) => gx === tile.gx && gz === tile.gz)) continue;
+    } else if (nav && !nav.hasLineOfSight(player.x, player.z, item.x, item.z)) {
+      continue;
+    }
+    bestDist = d;
+    best = item;
   }
 
   if (!best) return null;
 
   let locked = false;
-  let hint = `[F] 交互：${best.label}`;
+  let hint = `[F] ${verbs[best.kind] ?? '使用'} ${best.label}`;
 
   if (best.requiresFlag && !quest.flags[best.requiresFlag]) {
     locked = true;
-    hint = `已锁定：需要先在【保安警卫室】终端读取门禁密码`;
+    hint = '先到保安警卫室读取门禁密码';
   } else if (best.kind === 'door') {
-    hint = best.doorOpen ? `[F] 关闭 ${best.label}（阻断追兵与视线）` : `[F] 开启 ${best.label}`;
+    if (nav && best.doorOpen && overlapsDoor(player, best, nav)) {
+      locked = true;
+      hint = '退出门框后可关门';
+    } else {
+      hint = `[F] ${best.doorOpen ? '关闭' : '开启'} ${best.label}`;
+    }
   } else if (best.kind === 'extraction') {
     if (!quest.mainReadyToExtract) {
       locked = true;
-      hint = `尚未达成主线条件 (${quest.mainObjectiveProgress}/${quest.mainObjectiveTarget})`;
+      hint = `完成主线后可撤离 · ${quest.mainObjectiveProgress}/${quest.mainObjectiveTarget}`;
     } else if (quest.extractionActive) {
-      hint =
-        quest.extractionRemainingSec > 0
-          ? `撤离程序启动中... 剩余 ${Math.ceil(quest.extractionRemainingSec)} 秒`
-          : `[F] 立即踏入主神光柱撤离！`;
+      hint = '[F] 进入光柱撤离';
     } else if (quest.flags['manor_truth_revealed']) {
-      hint = `[F] 发动【红妆超度仪式】（持三封书信和平破局，免战新娘！）`;
+      hint = '[F] 焚信超度 · 避开新娘，8 秒后撤离';
     } else {
-      hint = `[F] 启动${best.label}（开始坚守撤离）`;
+      hint = `[F] 启动撤离 · 坚守 ${quest.extractionRemainingSec} 秒`;
     }
-  } else if (best.kind === 'generator') {
-    hint = `[F] 重启 ${best.label}`;
-  } else if (best.kind === 'copper_coin') {
-    hint = `[F] 拾取 ${best.label}`;
-  } else if (best.kind === 'brake_lock') {
-    hint = `[F] 解除 ${best.label}`;
-  } else if (best.kind === 'black_box') {
-    hint = `[F] 夺取 ${best.label}（隐藏支线）`;
-  } else if (best.kind === 'supply_crate') {
-    hint = `[F] 搜刮 ${best.label}`;
-  } else if (best.kind === 'lore_note' || best.kind === 'clue_letter') {
-    hint = `[F] 检视 ${best.label}`;
-  } else if (best.kind === 'terminal') {
-    hint = `[F] 接入 ${best.label}`;
-  } else if (best.kind === 'sample_case') {
-    hint = `[F] 开启保险柜并盗取【T-01 原液样本】`;
   }
 
   return { entity: best, locked, hint };
@@ -122,17 +177,9 @@ export function performInteract(
   switch (item.kind) {
     case 'door': {
       const nextOpen = !item.doorOpen;
-      if (!nextOpen && item.gridX !== undefined && item.gridZ !== undefined) {
-        // Prevent closing a door directly on top of the player
-        const pTile = nav.worldToGrid(player.x, player.z);
-        if (pTile.gx === item.gridX && pTile.gz === item.gridZ) {
-          events.emit('toast', { level: 'warning', text: '请先退离门框再关闭气密门！' });
-          return false;
-        }
-      }
       item.doorOpen = nextOpen;
-      if (item.gridX !== undefined && item.gridZ !== undefined) {
-        nav.setDoorClosed(item.gridX, item.gridZ, !nextOpen);
+      for (const { gx, gz } of item.doorTiles ?? []) {
+        nav.setDoorClosed(gx, gz, !nextOpen);
       }
       events.emit('door_toggle', { x: item.x, z: item.z, open: nextOpen });
       events.emit('sound_ripple', {
@@ -144,7 +191,7 @@ export function performInteract(
       });
       events.emit('toast', {
         level: 'info',
-        text: nextOpen ? `已开启 ${item.label}` : `已闭锁 ${item.label}（可阻挡视线与追兵）`,
+        text: nextOpen ? `${item.label}已开启` : `${item.label}已关闭，视线被阻断`,
       });
       return true;
     }
@@ -165,15 +212,15 @@ export function performInteract(
         quest.mainReadyToExtract = true;
         const doneMsg =
           item.kind === 'generator'
-            ? '3/3 备用发电机已全部重启！速回【中央电梯大厅】启动撤离！'
+            ? '电力恢复，返回中央电梯大厅启动撤离'
             : item.kind === 'copper_coin'
-              ? '3/3 镇魂铜钱已集齐！速回【正堂香案】安放镇煞！'
-              : '3/3 紧急制动锁已全部解除！速往【车头控制室】接管列车！';
+              ? '铜钱已集齐，返回正堂香案镇煞'
+              : '制动锁已解除，前往车头控制室接管列车';
         events.emit('toast', { level: 'success', text: doneMsg });
       } else {
         events.emit('toast', {
           level: 'info',
-          text: `主线进度更新：${quest.mainObjectiveProgress}/${quest.mainObjectiveTarget}（${item.label}）`,
+          text: `主线 ${quest.mainObjectiveProgress}/${quest.mainObjectiveTarget} · ${item.label}`,
         });
       }
       return true;
@@ -194,7 +241,7 @@ export function performInteract(
       }
       events.emit('toast', {
         level: 'success',
-        text: '门禁密钥已写入主神腕表！东区隔离禁区保险柜已解锁。',
+        text: '已获门禁密钥，可开启东区隔离室保险柜',
       });
       return true;
     }
@@ -226,14 +273,15 @@ export function performInteract(
       const pts = item.lootPoints ?? 150;
       const ammo = item.lootAmmo ?? 18;
       quest.pointsEarnedInRun += pts;
+      let resupplied = false;
       for (const w of player.weapons) {
-        if (w) {
-          w.reserveAmmo += ammo;
-        }
+        if (!w || !getWeapon(w.weaponId).magazineSize) continue;
+        w.reserveAmmo += ammo;
+        resupplied = true;
       }
       events.emit('toast', {
         level: 'success',
-        text: `搜刮成功：+${pts} 奖励点，全武器备用弹药 +${ammo} 发！`,
+        text: `奖励点 +${pts}` + (resupplied ? ` · 备用弹药 +${ammo}` : ''),
       });
       return true;
     }
@@ -255,7 +303,7 @@ export function performInteract(
         quest.flags['manor_truth_revealed'] = true;
         events.emit('toast', {
           level: 'success',
-          text: '3/3 冥婚真相书信已集齐！携铜钱回【正堂香案】可直接发动【和平超度】，免去死战！',
+          text: '书信已集齐，带齐铜钱可在正堂焚信超度',
         });
       } else {
         events.emit('toast', {
@@ -293,7 +341,7 @@ export function performInteract(
           }
           events.emit('toast', {
             level: 'success',
-            text: '你高诵沈晚晴真名焚信超度！怨灵执念尽散，生门开启——8 秒后平安回归！',
+            text: '纸灰中传来沈晚晴的叹息。8 秒后生门大开。',
           });
           return true;
         }
@@ -303,10 +351,10 @@ export function performInteract(
         events.emit('extraction_start', { holdSec: dungeon.extractionHoldSec });
         const waveMsg =
           dungeon.id === 'abyss_hive'
-            ? `中央电梯已启动！坚守 ${dungeon.extractionHoldSec} 秒——警报：【暴君·零号】正在逼近！`
+            ? '电梯已启动，暴君·零号正在逼近'
             : dungeon.id === 'zero_express'
-              ? `主神公告：敌对轮回者【孤狼·K】已降临车厢！坚守 ${dungeon.extractionHoldSec} 秒或将其斩杀！`
-              : `正堂镇煞阵已启！坚守 ${dungeon.extractionHoldSec} 秒——【冥婚新娘】现身！`;
+              ? '孤狼·K 登上列车，守住驾驶台'
+              : '镇煞阵已启，冥婚新娘现身';
         events.emit('toast', { level: 'danger', text: waveMsg });
         callbacks.onSpawnExtractionWave();
       } else if (quest.extractionRemainingSec <= 0) {
@@ -366,7 +414,7 @@ export function updateQuestTimers(
     if (prev > 0 && quest.extractionRemainingSec === 0) {
       events.emit('toast', {
         level: 'success',
-        text: '主神回归光柱已降临！踏入撤离区域即可完成结算回归！',
+        text: '踏入光柱，返回主神空间',
       });
     }
     if (quest.extractionRemainingSec === 0) {
@@ -394,7 +442,7 @@ function completeSideQuest(
   );
   events.emit('toast', {
     level: 'success',
-    text: `达成【${sq.name}】！奖励 ${sq.rewardSideQuest.rank} 级支线剧情 ×${sq.rewardSideQuest.count} + ${sq.rewardPoints} 奖励点！`,
+    text: `${sq.name.replace('隐藏支线：', '')} · 撤离后 +${sq.rewardPoints} 点，${sq.rewardSideQuest.rank} 级支线 ×${sq.rewardSideQuest.count}`,
   });
 }
 

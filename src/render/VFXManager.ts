@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { disposeModel, getSoftGlowTexture } from './models/materials';
 import type { EventBus } from '@/core/EventBus';
 
 interface TimedEffect {
@@ -36,11 +37,7 @@ export class VFXManager {
       }),
       events.on('melee_swing', (e) => {
         const color =
-          e.damageType === 'occult'
-            ? 0x34d399
-            : e.damageType === 'piercing'
-              ? 0x38bdf8
-              : 0xf8fafc;
+          e.damageType === 'occult' ? 0x34d399 : e.damageType === 'piercing' ? 0x38bdf8 : 0xf8fafc;
         this.spawnMeleeArc(e.x, e.z, e.angle, e.range, e.arcDeg, color);
         this.shakeCallback?.(0.1);
       }),
@@ -66,8 +63,13 @@ export class VFXManager {
               ? 0xc084fc
               : e.source === 'environment'
                 ? 0xfacc15
-                : 0x38bdf8;
+                : 0x85ddd6;
         this.spawnSoundRipple(e.x, e.z, Math.min(e.radius * 0.55, 5.2), color);
+      }),
+      events.on('echo', (e) => {
+        if (e.status === 'expired' || e.progress === 0) return;
+        this.spawnSoundRipple(e.x, e.z, 2.7, 0x85ddd6);
+        this.spawnImpactBurst(e.x, e.z, 0xa2fffa, 1.2);
       }),
       events.on('explosion', (e) => {
         this.spawnExplosion(e.x, e.z, e.radius);
@@ -152,8 +154,19 @@ export class VFXManager {
   }
 
   private spawnMuzzleFlash(x: number, z: number, color: number): void {
-    const light = new THREE.PointLight(color, 5.5, 6);
+    // A transient point light changes the shader light count and can recompile every PBR material.
+    const light = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: getSoftGlowTexture(),
+        color,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        toneMapped: false,
+      })
+    );
     light.position.set(x, 1.1, z);
+    light.scale.set(2.3, 2.3, 1);
     this.root.add(light);
 
     this.effects.push({
@@ -161,7 +174,7 @@ export class VFXManager {
       age: 0,
       lifetime: 0.06,
       update: (t) => {
-        light.intensity = 5.5 * (1 - t);
+        light.material.opacity = 0.8 * (1 - t);
       },
     });
   }
@@ -203,7 +216,7 @@ export class VFXManager {
   }
 
   private spawnSoundRipple(x: number, z: number, maxRadius: number, color: number): void {
-    const geo = new THREE.RingGeometry(0.86, 1.0, 32);
+    const geo = new THREE.RingGeometry(0.971, 1.0, 64);
     const mat = new THREE.MeshBasicMaterial({
       color,
       transparent: true,
@@ -225,7 +238,7 @@ export class VFXManager {
       update: (t) => {
         const s = 0.25 + t * maxRadius;
         ring.scale.setScalar(s);
-        mat.opacity = (1 - t) * 0.85;
+        mat.opacity = (1 - t) * 0.59;
       },
     });
   }
@@ -294,7 +307,7 @@ export class VFXManager {
       fx.update(t, dt);
       if (fx.age >= fx.lifetime) {
         this.root.remove(fx.object);
-        disposeObject3D(fx.object);
+        disposeModel(fx.object);
         this.effects.splice(i, 1);
       }
     }
@@ -303,7 +316,7 @@ export class VFXManager {
   clear(): void {
     for (const fx of this.effects) {
       this.root.remove(fx.object);
-      disposeObject3D(fx.object);
+      disposeModel(fx.object);
     }
     this.effects = [];
   }
@@ -317,18 +330,4 @@ export class VFXManager {
     this.clear();
     this.unbindEvents();
   }
-}
-
-function disposeObject3D(obj: THREE.Object3D): void {
-  obj.traverse((child) => {
-    if ((child as THREE.Mesh).geometry) {
-      (child as THREE.Mesh).geometry.dispose();
-    }
-    const mat = (child as THREE.Mesh).material;
-    if (Array.isArray(mat)) {
-      mat.forEach((m) => m.dispose());
-    } else if (mat) {
-      mat.dispose();
-    }
-  });
 }

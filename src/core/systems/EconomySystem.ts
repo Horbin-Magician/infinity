@@ -19,11 +19,15 @@ export const GENE_LOCK_TIER2_COST: GodCost = {
 };
 export const SAFE_BOX_CAPACITY = 4;
 
-export const RELIC_SELL_VALUES: Record<string, number> = {
+const RELIC_SELL_VALUES: Record<string, number> = {
   'T-01 原液样本': 450,
   '列车加密黑匣子': 600,
   '孤狼战利品芯片': 900,
 };
+
+export function trophyPrice(entry: string): number {
+  return Object.hasOwn(RELIC_SELL_VALUES, entry) ? RELIC_SELL_VALUES[entry]! : 300;
+}
 
 const RANK_INDEX: Record<SideQuestRank, number> = {
   D: 0,
@@ -424,7 +428,7 @@ export function withdrawOrSellSafeBoxItem(
   }
 
   // Relic / Trophy -> pawn to Main God for points
-  const value = RELIC_SELL_VALUES[entry] ?? 300;
+  const value = trophyPrice(entry);
   return {
     ok: true,
     save: {

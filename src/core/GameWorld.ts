@@ -3,7 +3,8 @@ import {
   createExpedition,
   type ExpeditionState,
 } from './systems/ExpeditionSystem';
-import { createEmptyInput } from './InputState';
+import { createEcho, updateEcho } from './systems/EchoSystem';
+import { settleRun } from './systems/SettlementSystem';
 import {
   getBloodline,
   getDungeon,
@@ -14,10 +15,10 @@ import {
   type TraumaId,
 } from '@/data/index';
 import { EventBus } from './EventBus';
-import { clearOneShotInputs, type InputState } from './InputState';
+import { clearOneShotInputs, createEmptyInput, type InputState } from './InputState';
 import { createRng } from './math/vec2';
 import { GridNav } from './nav/GridNav';
-import { createDefaultSave, SaveManager, type KeyValueStorage } from './save/SaveManager';
+import { SaveManager, type KeyValueStorage } from './save/SaveManager';
 import {
   buyBloodline,
   buyPassiveItem,
@@ -27,7 +28,7 @@ import {
   equipPassiveItem,
   equipWeapon,
   hireAdvisor,
-  mergeSideQuests,
+  type EconomyActionResult,
   repairAllTraumas,
   repairTrauma,
   storeConsumableToSafeBox,
@@ -43,8 +44,9 @@ import {
 } from './systems/CombatSystem';
 import { alertEnemiesInRadius, updateEnemies } from './systems/EnemyAISystem';
 import { getTimeScales, tryActivateGeneLock, updateGeneLock } from './systems/GeneLockSystem';
-import { updatePlayerMovement } from './systems/MovementSystem';
+import { DASH_STAMINA_COST, updatePlayerMovement } from './systems/MovementSystem';
 import {
+  createInteractables,
   findNearbyInteractable,
   performInteract,
   updateQuestTimers,
@@ -57,6 +59,7 @@ import {
   type RuleEngineState,
 } from './systems/RuleSystem';
 import type {
+  EchoState,
   EnemyEntity,
   EnemyProjectileEntity,
   FlareEntity,
@@ -71,8 +74,6 @@ import type {
   WorldSnapshot,
 } from './types';
 
-const DEATH_REVIVE_FEE = 500;
-
 export class GameWorld {
   readonly events = new EventBus();
   private readonly saveManager: SaveManager;
@@ -82,6 +83,7 @@ export class GameWorld {
 
   paused = false;
   expedition: ExpeditionState | null = null;
+  echo: EchoState | null = null;
   phase: GamePhase = 'title';
   save: SaveDataV1;
   watchOpen = false;
@@ -115,6 +117,11 @@ export class GameWorld {
     this.rng = createRng(options?.seed ?? Date.now());
 
     this.events.on('toast', (payload) => {
+      const last = this.toasts.at(-1);
+      if (last?.text === payload.text && last.level === payload.level) {
+        last.remainingSec = 4.5;
+        return;
+      }
       this.toasts.push({
         id: this.toastIdCounter++,
         level: payload.level,
@@ -131,6 +138,10 @@ export class GameWorld {
     return this.saveManager.hasSave();
   }
 
+  canPersistSave(): boolean {
+    return this.saveManager.canPersist();
+  }
+
   isDebtMode(): boolean {
     return this.save.points < 0;
   }
@@ -138,13 +149,11 @@ export class GameWorld {
   enterHub(startFresh = false): void {
     if (startFresh) {
       this.save = this.saveManager.reset();
+      this.lastRunResult = null;
     } else {
       this.save = this.saveManager.save(this.save);
     }
-    this.phase = 'hub';
-    this.watchOpen = false;
-    this.activeNoteModal = null;
-    this.clearDungeonRuntime();
+    this.returnToHub();
   }
 
   returnToHub(): void {
@@ -154,9 +163,18 @@ export class GameWorld {
     this.clearDungeonRuntime();
   }
 
+  returnToTitle(): boolean {
+    if (this.phase !== 'hub') return false;
+    this.lastRunResult = null;
+    this.toasts = [];
+    this.phase = 'title';
+    return true;
+  }
+
   toggleWatch(force?: boolean): void {
     if (this.phase !== 'dungeon') return;
-    this.watchOpen = force !== undefined ? force : !this.watchOpen;
+    if (this.paused || this.activeNoteModal) return;
+    this.watchOpen = force ?? !this.watchOpen;
   }
 
   closeNoteModal(): void {
@@ -165,143 +183,71 @@ export class GameWorld {
 
   // --- Main God's Space Economy Commands ---
 
-  commandBuyBloodline(bloodlineId: string): boolean {
-    const res = buyBloodline(this.save, bloodlineId);
-    this.save = res.ok ? this.saveManager.save(res.save) : res.save;
+  private applyTransaction(
+    result: EconomyActionResult,
+    feedback: 'success' | 'info' | 'repair' = 'success'
+  ): boolean {
+    if (result.ok) {
+      this.save = this.saveManager.save(result.save);
+      if (feedback === 'repair') this.events.emit('god_pillar', { kind: 'repair' });
+    }
     this.events.emit('toast', {
-      level: res.ok ? 'success' : 'warning',
-      text: res.message,
+      level: !result.ok ? 'warning' : feedback === 'info' ? 'info' : 'success',
+      text: result.message,
     });
-    return res.ok;
+    return result.ok;
+  }
+
+  commandBuyBloodline(bloodlineId: string): boolean {
+    return this.applyTransaction(buyBloodline(this.save, bloodlineId));
   }
 
   commandEquipBloodline(bloodlineId: string): boolean {
-    const res = equipBloodline(this.save, bloodlineId);
-    this.save = res.ok ? this.saveManager.save(res.save) : res.save;
-    this.events.emit('toast', {
-      level: res.ok ? 'info' : 'warning',
-      text: res.message,
-    });
-    return res.ok;
+    return this.applyTransaction(equipBloodline(this.save, bloodlineId), 'info');
   }
 
   commandBuyWeapon(weaponId: string): boolean {
-    const res = buyWeapon(this.save, weaponId);
-    this.save = res.ok ? this.saveManager.save(res.save) : res.save;
-    this.events.emit('toast', {
-      level: res.ok ? 'success' : 'warning',
-      text: res.message,
-    });
-    return res.ok;
+    return this.applyTransaction(buyWeapon(this.save, weaponId));
   }
 
   commandEquipWeapon(weaponId: string, slot: 0 | 1): boolean {
-    const res = equipWeapon(this.save, weaponId, slot);
-    this.save = res.ok ? this.saveManager.save(res.save) : res.save;
-    this.events.emit('toast', {
-      level: res.ok ? 'info' : 'warning',
-      text: res.message,
-    });
-    return res.ok;
+    return this.applyTransaction(equipWeapon(this.save, weaponId, slot), 'info');
   }
 
   commandBuyConsumable(consumableId: string): boolean {
-    const res = buyConsumable(this.save, consumableId);
-    this.save = res.ok ? this.saveManager.save(res.save) : res.save;
-    this.events.emit('toast', {
-      level: res.ok ? 'success' : 'warning',
-      text: res.message,
-    });
-    return res.ok;
+    return this.applyTransaction(buyConsumable(this.save, consumableId));
   }
 
   commandBuyPassiveItem(passiveItemId: string): boolean {
-    const res = buyPassiveItem(this.save, passiveItemId);
-    this.save = res.ok ? this.saveManager.save(res.save) : res.save;
-    this.events.emit('toast', {
-      level: res.ok ? 'success' : 'warning',
-      text: res.message,
-    });
-    return res.ok;
+    return this.applyTransaction(buyPassiveItem(this.save, passiveItemId));
   }
 
   commandEquipPassiveItem(passiveItemId: string | null, slot: 0 | 1): boolean {
-    const res = equipPassiveItem(this.save, passiveItemId, slot);
-    this.save = res.ok ? this.saveManager.save(res.save) : res.save;
-    this.events.emit('toast', {
-      level: res.ok ? 'info' : 'warning',
-      text: res.message,
-    });
-    return res.ok;
+    return this.applyTransaction(equipPassiveItem(this.save, passiveItemId, slot), 'info');
   }
 
   commandHireAdvisor(): boolean {
-    const res = hireAdvisor(this.save);
-    this.save = res.ok ? this.saveManager.save(res.save) : res.save;
-    this.events.emit('toast', {
-      level: res.ok ? 'success' : 'warning',
-      text: res.message,
-    });
-    return res.ok;
+    return this.applyTransaction(hireAdvisor(this.save));
   }
 
   commandUnlockGeneLockTier2(): boolean {
-    const res = unlockGeneLockTier2(this.save);
-    if (res.ok) {
-      this.save = this.saveManager.save(res.save);
-      this.events.emit('god_pillar', { kind: 'repair' });
-    }
-    this.events.emit('toast', {
-      level: res.ok ? 'success' : 'warning',
-      text: res.message,
-    });
-    return res.ok;
+    return this.applyTransaction(unlockGeneLockTier2(this.save), 'repair');
   }
 
   commandStoreToSafeBox(slotIndex: 0 | 1 | 2 | 3): boolean {
-    const res = storeConsumableToSafeBox(this.save, slotIndex);
-    this.save = res.ok ? this.saveManager.save(res.save) : res.save;
-    this.events.emit('toast', {
-      level: res.ok ? 'info' : 'warning',
-      text: res.message,
-    });
-    return res.ok;
+    return this.applyTransaction(storeConsumableToSafeBox(this.save, slotIndex), 'info');
   }
 
   commandWithdrawOrSellSafeBox(safeBoxIndex: number): boolean {
-    const res = withdrawOrSellSafeBoxItem(this.save, safeBoxIndex);
-    this.save = res.ok ? this.saveManager.save(res.save) : res.save;
-    this.events.emit('toast', {
-      level: res.ok ? 'success' : 'warning',
-      text: res.message,
-    });
-    return res.ok;
+    return this.applyTransaction(withdrawOrSellSafeBoxItem(this.save, safeBoxIndex));
   }
 
   commandRepairTrauma(traumaId: TraumaId): boolean {
-    const res = repairTrauma(this.save, traumaId);
-    if (res.ok) {
-      this.save = this.saveManager.save(res.save);
-      this.events.emit('god_pillar', { kind: 'repair' });
-    }
-    this.events.emit('toast', {
-      level: res.ok ? 'success' : 'warning',
-      text: res.message,
-    });
-    return res.ok;
+    return this.applyTransaction(repairTrauma(this.save, traumaId), 'repair');
   }
 
   commandRepairAllTraumas(): boolean {
-    const res = repairAllTraumas(this.save);
-    if (res.ok) {
-      this.save = this.saveManager.save(res.save);
-      this.events.emit('god_pillar', { kind: 'repair' });
-    }
-    this.events.emit('toast', {
-      level: res.ok ? 'success' : 'warning',
-      text: res.message,
-    });
-    return res.ok;
+    return this.applyTransaction(repairAllTraumas(this.save), 'repair');
   }
 
   exportSaveJson(): string {
@@ -312,7 +258,9 @@ export class GameWorld {
     const res = this.saveManager.importJson(raw);
     if (res.ok) {
       this.save = res.save;
-      this.events.emit('toast', { level: 'success', text: '存档导入成功！' });
+      this.lastRunResult = null;
+      this.toasts = [];
+      this.events.emit('toast', { level: 'success', text: '存档已导入' });
       return true;
     }
     this.events.emit('toast', { level: 'danger', text: res.error });
@@ -339,10 +287,12 @@ export class GameWorld {
     this.enemyProjectiles = [];
     this.grenades = [];
     this.flares = [];
-    this.interactables = [];
     this.watchOpen = false;
     this.activeNoteModal = null;
+    this.toasts = [];
     this.lastRunResult = null;
+    this.worldTimeScale = 1;
+    this.playerTimeScale = 1;
     this.runElapsedSec = 0;
 
     // Build player from SaveDataV1 + Bloodline + PassiveItems + Traumas
@@ -436,52 +386,8 @@ export class GameWorld {
       newTraumasThisRun: [],
     };
 
-    // Build interactables
-    for (const item of def.interactables) {
-      const pos = this.nav.gridToWorldCenter(item.gridX, item.gridZ);
-      this.interactables.push({
-        id: item.id,
-        kind: item.kind,
-        label: item.label,
-        x: pos.x,
-        z: pos.z,
-        gridX: item.gridX,
-        gridZ: item.gridZ,
-        roomName: item.roomName,
-        completed: false,
-        requiresFlag: item.requiresFlag,
-        setsFlag: item.setsFlag,
-        noteTitle: item.noteTitle,
-        noteBody: item.noteBody,
-        lootPoints: item.lootPoints,
-        lootAmmo: item.lootAmmo,
-      });
-    }
-
-    // Register interactive toggleable doors on all 'D' tiles
-    let doorSeq = 1;
-    for (let gz = 0; gz < this.nav.height; gz++) {
-      for (let gx = 0; gx < this.nav.width; gx++) {
-        if (this.nav.getTile(gx, gz) !== 'door') continue;
-        // Skip duplicate vertical/horizontal adjacent door tile if already registered right above/left
-        if (this.nav.getTile(gx - 1, gz) === 'door' || this.nav.getTile(gx, gz - 1) === 'door') {
-          continue;
-        }
-        const pos = this.nav.gridToWorldCenter(gx, gz);
-        this.interactables.push({
-          id: `door_${doorSeq++}`,
-          kind: 'door',
-          label: def.id === 'huaiyin_manor' ? '朱漆木门' : '气密隔离门',
-          x: pos.x,
-          z: pos.z,
-          gridX: gx,
-          gridZ: gz,
-          doorOpen: true,
-          roomName: def.name,
-          completed: false,
-        });
-      }
-    }
+    this.interactables = createInteractables(def, this.nav);
+    this.echo = createEcho(def.id, seed, this.interactables, this.nav, spawnPos);
 
     // Spawn initial enemies
     this.spawnEnemiesByTrigger('initial');
@@ -510,8 +416,27 @@ export class GameWorld {
     this.events.emit('god_pillar', { kind: 'enter' });
     this.events.emit('toast', {
       level: 'info',
-      text: `已传送降临【${def.name}】——${def.mainQuest.title}`,
+      text: `${def.name} · ${def.mainQuest.title}`,
     });
+  }
+
+  startEcho(): boolean {
+    if (
+      this.phase !== 'dungeon' ||
+      !this.player ||
+      !this.quest ||
+      this.quest.extractionActive ||
+      this.activeNoteModal ||
+      this.echo?.status !== 'available'
+    ) return false;
+
+    this.echo.status = 'active';
+    this.events.emit('echo', { status: 'active', progress: 0, x: this.player.x, z: this.player.z });
+    this.events.emit('toast', {
+      level: 'info',
+      text: `追迹开始 · 前往${this.echo.stages[0]!.roomName}，靠近标记收录回声。`,
+    });
+    return true;
   }
 
   private spawnEnemiesByTrigger(trigger: 'initial' | 'extraction' | 'side_quest'): void {
@@ -619,7 +544,12 @@ export class GameWorld {
   tick(rawDt: number, input: InputState): void {
     const dt = Math.max(0, Math.min(rawDt, 0.05));
 
-    // Tick toast lifetimes regardless of phase
+    // Freeze the countdown and unread notifications beneath blocking overlays.
+    if (this.activeNoteModal || this.paused) {
+      clearOneShotInputs(input);
+      return;
+    }
+
     for (let i = this.toasts.length - 1; i >= 0; i--) {
       this.toasts[i]!.remainingSec -= dt;
       if (this.toasts[i]!.remainingSec <= 0) {
@@ -635,12 +565,6 @@ export class GameWorld {
       !this.dungeon ||
       !this.rules
     ) {
-      clearOneShotInputs(input);
-      return;
-    }
-
-    // Pause simulation while reading a lore note or using the pause menu
-    if (this.activeNoteModal || this.paused) {
       clearOneShotInputs(input);
       return;
     }
@@ -704,6 +628,9 @@ export class GameWorld {
 
     // Combat & Consumables
     const combatCtx = this.createCombatContext();
+    if (this.echo?.status === 'active') {
+      updateEcho(this.echo, worldDt, this.player, this.nav, this.events, combatCtx.alertEnemiesAt);
+    }
     updateCombat(combatCtx, input, playerDt, worldDt);
 
     if (this.phase !== 'dungeon') {
@@ -751,128 +678,26 @@ export class GameWorld {
     clearOneShotInputs(input);
   }
 
-  finishRun(outcome: 'extracted' | 'died' | 'timeout'): void {
-    if (this.phase !== 'dungeon' || !this.dungeon || !this.player || !this.quest) return;
+  finishRun(outcome: RunResult['outcome']): void {
+    if (this.phase !== 'dungeon' || !this.dungeon || !this.expedition || !this.player || !this.quest) return;
 
-    const wasDebtMode = this.isDebtMode();
-    const debtMultiplier = wasDebtMode && outcome === 'extracted' ? 2 : 1;
-
-    const mainCompleted = outcome === 'extracted';
-    const mainRewardPoints = mainCompleted ? this.dungeon.mainQuest.rewardPoints : 0;
-
-    const completedSideDetails = this.quest.completedSideQuestIds
-      .map((id) => this.dungeon!.sideQuests.find((sq) => sq.id === id))
-      .filter((sq): sq is NonNullable<typeof sq> => Boolean(sq))
-      .map((sq) => ({
-        id: sq.id,
-        name: sq.name,
-        points: sq.rewardPoints,
-        rank: sq.rewardSideQuest.rank,
-        count: sq.rewardSideQuest.count,
-      }));
-
-    const sidePoints = mainCompleted
-      ? completedSideDetails.reduce((sum, s) => sum + s.points, 0)
-      : 0;
-    const combatPoints = mainCompleted
-      ? this.quest.pointsEarnedInRun
-      : Math.round(this.quest.pointsEarnedInRun * 0.35);
-
-    const deathPenaltyPoints = outcome === 'extracted' ? 0 : DEATH_REVIVE_FEE;
-    const rawGain = (mainRewardPoints + sidePoints + combatPoints) * debtMultiplier;
-    const netPointsDelta = rawGain - deathPenaltyPoints;
-
-    // Persist remaining consumables back to save
-    const remainingConsumables = this.player.consumables.map((s) =>
-      s && s.count > 0 ? { id: s.id, count: s.count } : null
-    ) as SaveDataV1['equippedConsumables'];
-
-    const mergedTraumas = Array.from(
-      new Set([...this.save.activeTraumas, ...this.player.newTraumasThisRun])
-    );
-
-    const nextPoints = this.save.points + netPointsDelta;
-    let nextDebtStrikes = this.save.debtStrikes;
-    let reincarnationReset = false;
-
-    if (outcome === 'extracted') {
-      if (nextPoints >= 0) nextDebtStrikes = 0;
-      this.events.emit('god_pillar', { kind: 'extract' });
-    } else if (wasDebtMode && nextPoints < 0) {
-      nextDebtStrikes += 1;
-      if (nextDebtStrikes >= 2) {
-        reincarnationReset = true;
-      }
-    } else if (nextPoints >= 0) {
-      nextDebtStrikes = 0;
-    }
-
-    const earnedSideQuests = mainCompleted
-      ? this.quest.sideQuestsEarnedInRun
-      : { D: 0, C: 0, B: 0, A: 0, S: 0 };
-
-    const mergedCompletedSq = Array.from(
-      new Set([
-        ...this.save.completedSideQuestIds,
-        ...(mainCompleted ? this.quest.completedSideQuestIds : []),
-      ])
-    );
-
-    const nextSafeBox = Array.from(
-      new Set([
-        ...this.save.safeBoxItemIds,
-        ...(mainCompleted ? this.quest.pendingSafeBoxLoots : []),
-      ])
-    ).slice(0, 4);
-
-    const expeditionRecord = {
-      extractions: this.save.expeditionRecord.extractions + (mainCompleted ? 1 : 0),
-    };
-
-    if (reincarnationReset) {
-      const fresh = createDefaultSave(this.save.reincarnatorName);
-      fresh.completedSideQuestIds = mergedCompletedSq;
-      fresh.expeditionRecord = expeditionRecord;
-      this.save = this.saveManager.save(fresh);
-    } else {
-      this.save = this.saveManager.save({
-        ...this.save,
-        runCount: this.save.runCount + 1,
-        expeditionRecord,
-        points: nextPoints,
-        debtStrikes: nextDebtStrikes,
-        sideQuests: mergeSideQuests(this.save.sideQuests, earnedSideQuests),
-        equippedConsumables: remainingConsumables,
-        activeTraumas: mergedTraumas,
-        completedSideQuestIds: mergedCompletedSq,
-        safeBoxItemIds: nextSafeBox,
-      });
-    }
-
-    this.lastRunResult = {
-      seed: this.expedition?.seed ?? 0,
-      anomalyName: ANOMALIES[this.expedition?.anomalyIndex ?? 0]!.name,
+    const { result, nextSave } = settleRun({
       outcome,
-      dungeonId: this.dungeon.id,
-      dungeonName: this.dungeon.name,
-      mainQuestCompleted: mainCompleted,
-      mainRewardPoints,
-      combatAndLootPoints: combatPoints,
-      sideQuestsCompleted: mainCompleted ? completedSideDetails : [],
-      deathPenaltyPoints,
-      debtMultiplier,
-      netPointsDelta,
-      newTraumas: [...this.player.newTraumasThisRun],
-      kills: this.quest.kills,
-      durationSec: Math.round(this.runElapsedSec),
-      triggeredDebtMode: !reincarnationReset && nextPoints < 0,
-      reincarnationReset,
-    };
-
+      save: this.save,
+      dungeon: this.dungeon,
+      expedition: this.expedition,
+      player: this.player,
+      quest: this.quest,
+      echo: this.echo,
+      elapsedSec: this.runElapsedSec,
+    });
+    this.save = this.saveManager.save(nextSave);
+    this.lastRunResult = result;
     this.watchOpen = false;
     this.activeNoteModal = null;
     this.paused = false;
     this.phase = 'result';
+    if (outcome === 'extracted') this.events.emit('god_pillar', { kind: 'extract' });
   }
 
   getCurrentRoomName(): string {
@@ -909,7 +734,8 @@ export class GameWorld {
 
     return {
       paused: this.paused,
-      expedition: this.expedition ? structuredClone(this.expedition) : null,
+      expedition: this.expedition ? { ...this.expedition } : null,
+      echo: this.echo ? { ...this.echo, stages: this.echo.stages.map((stage) => ({ ...stage })) } : null,
       phase: this.phase,
       save: this.save,
       debtModeActive: this.isDebtMode(),
@@ -936,6 +762,8 @@ export class GameWorld {
             maxSanity: this.player.maxSanity,
             viralToxin: Math.round(this.player.viralToxin),
             isSneaking: this.player.isSneaking,
+            dashCooldown: this.player.dashCooldown,
+            dashReady: this.player.dashCooldown <= 0 && this.player.stamina >= DASH_STAMINA_COST,
             bloodlineId: this.player.bloodlineId,
             activeWeaponSlot: this.player.activeWeaponSlot,
             weapons: [
@@ -947,6 +775,7 @@ export class GameWorld {
                 ? 1 - this.player.reloadTimer / this.player.reloadDuration
                 : 0,
             inPerfectReloadWindow: isInPerfectReloadWindow(this.player),
+            perfectReloadUsed: this.player.perfectReloadUsed,
             consumables: this.player.consumables.map((s) =>
               s ? { ...s } : null
             ) as PlayerState['consumables'],
@@ -1001,6 +830,10 @@ export class GameWorld {
   private clearDungeonRuntime(): void {
     this.paused = false;
     this.expedition = null;
+    this.echo = null;
+    this.toasts = [];
+    this.worldTimeScale = 1;
+    this.playerTimeScale = 1;
     this.dungeon = null;
     this.nav = null;
     this.player = null;

@@ -409,15 +409,16 @@ export function attachPlayerGameplayAttachments(group: THREE.Group): void {
   // Stylized ground tactical ring with forward chevron pointer
   const ringGroup = new THREE.Group();
   ringGroup.name = 'player_ring';
-  ringGroup.position.y = 0.045;
+  ringGroup.position.y = 0.11;
 
   const outerRing = new THREE.Mesh(
-    new THREE.RingGeometry(0.46, 0.52, 32),
+    new THREE.RingGeometry(0.531, 0.573, 40, 1, 0.36, Math.PI*2-0.72),
     new THREE.MeshBasicMaterial({
-      color: 0x38bdf8,
+      color: 0x85ddd6,
+      toneMapped: false,
       side: THREE.DoubleSide,
       transparent: true,
-      opacity: 0.55,
+      opacity: 0.86,
       depthWrite: false,
     })
   );
@@ -426,16 +427,17 @@ export function attachPlayerGameplayAttachments(group: THREE.Group): void {
 
   // Directional aiming chevron pointing +X
   const chevron = new THREE.Mesh(
-    new THREE.ConeGeometry(0.11, 0.18, 3),
+    new THREE.ConeGeometry(0.16, 0.23, 3),
     new THREE.MeshBasicMaterial({
-      color: 0x7dd3fc,
+      color: 0xe1fff6,
+      toneMapped: false,
       transparent: true,
-      opacity: 0.85,
+      opacity: 1,
       depthWrite: false,
     })
   );
   chevron.rotation.z = -Math.PI / 2;
-  chevron.scale.set(1, 1, 0.15);
+  chevron.scale.set(0.16, 1, 1);
   chevron.position.set(0.62, 0.01, 0);
   ringGroup.add(chevron);
 

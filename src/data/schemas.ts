@@ -339,6 +339,13 @@ export const SaveDataV1Schema = z.preprocess((input) => {
       extractions: z.number().int().min(0).default(0),
     })
     .default({ extractions: 0 }),
+  dungeonRecords: z.record(z.object({
+    extractions: z.number().int().positive(),
+    bestTimeSec: z.number().int().nonnegative(),
+    echoClears: z.number().int().nonnegative(),
+    // Landmark IDs from the first recovered recording, in playback order.
+    echoTape: z.array(z.string()).length(3).optional(),
+  })).default({}),
   points: z.number().int(),
   debtStrikes: z.number().int().min(0),
   sideQuests: SideQuestCurrencySchema,

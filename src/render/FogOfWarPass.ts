@@ -44,6 +44,7 @@ export class FogOfWarPass {
     this.scaleZ = canvasH / this.worldHeight;
 
     this.texture = new THREE.CanvasTexture(this.canvas);
+    this.texture.generateMipmaps = false;
     this.texture.minFilter = THREE.LinearFilter;
     this.texture.magFilter = THREE.LinearFilter;
 
@@ -76,7 +77,7 @@ export class FogOfWarPass {
     const tileW = nav.tileSize * this.scaleX + 0.8;
     const tileH = nav.tileSize * this.scaleZ + 0.8;
     ctx.globalCompositeOperation = 'destination-out';
-    ctx.fillStyle = redCandleDark ? 'rgba(0,0,0,0.22)' : 'rgba(0,0,0,0.46)';
+    ctx.fillStyle = redCandleDark ? 'rgba(0,0,0,0.22)' : 'rgba(0,0,0,0.63)';
     for (let gz = 0; gz < nav.height; gz++) {
       for (let gx = 0; gx < nav.width; gx++) {
         if (!nav.isExplored(gx, gz)) continue;

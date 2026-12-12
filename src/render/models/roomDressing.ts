@@ -268,6 +268,34 @@ function floorArtwork(
     ctx.fillStyle = manor ? "rgba(179,163,126,.35)" : "rgba(178,183,169,.12)";
     ctx.fillRect(random() * 512, random() * 512, random() * 9 + 1, 1);
   }
+  // Each room carries traces of the last evacuation, procession or journey.
+  const origin = 62 + random()*330;
+  for (let i = 0; i < 14; i++) {
+    ctx.save();
+    if (manor) {
+      ctx.translate(origin + random()*95, 30 + random()*445);
+      ctx.rotate(random()*Math.PI);
+      ctx.fillStyle = i % 3 ? "#a73723bd" : "#f9c47670";
+      ctx.fillRect(-2, -6, 4, 12);
+    } else if (train) {
+      // Loose punched tickets beside the aisle.
+      ctx.translate((i%2 ? 115 : 398) + random()*55-27, 24+random()*464);
+      ctx.rotate(random()*Math.PI);
+      ctx.fillStyle = "#d1ae7159";
+      ctx.fillRect(-7,-3,14,6);
+      ctx.fillStyle = "#3d2918ab";
+      ctx.fillRect(2,-3,1,6);
+    } else {
+      // Paired boot prints fading to the edge of the service corridor.
+      ctx.translate(origin+Math.sin(i*0.24)*30+(i%2)*9, 112+18*i);
+      ctx.rotate(-Math.sin(i*0.24)*0.4+(i%2?0.17:-0.17));
+      ctx.globalAlpha = 0.65-i*0.038;
+      ctx.fillStyle = "#814336";
+      ctx.fillRect(-3,-6,6,8);
+      ctx.fillRect(-3,4,6,3);
+    }
+    ctx.restore();
+  }
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 4;

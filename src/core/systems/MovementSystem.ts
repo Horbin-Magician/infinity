@@ -10,7 +10,7 @@ const BASE_MOVE_SPEED = 4.6;
 const SNEAK_SPEED_MULT = 0.55;
 const DASH_DURATION = 0.24;
 const DASH_COOLDOWN = 0.75;
-const DASH_STAMINA_COST = 28;
+export const DASH_STAMINA_COST = 28;
 const DASH_SPEED = 13.5;
 const SONAR_COOLDOWN_SEC = 22;
 const SONAR_DURATION_SEC = 5.0;
@@ -140,7 +140,7 @@ export function updatePlayerMovement(
       player.dashTimer = DASH_DURATION;
       player.dashCooldown = DASH_COOLDOWN;
       player.dashKind = bloodline.dashOverride ?? 'roll';
-      player.invulnTimer = player.dashKind === 'blood_mist' ? 0.36 : 0.28;
+      player.invulnTimer = Math.max(player.invulnTimer, player.dashKind === 'blood_mist' ? 0.36 : 0.28);
 
       events.emit('dash', {
         x: startX,
@@ -182,16 +182,15 @@ export function updatePlayerMovement(
     moveSpeed *= sneakMult;
   }
 
-  if (player.dashTimer > 0) {
-    player.dashTimer = Math.max(0, player.dashTimer - playerDt);
-    const dashMult = player.dashKind === 'blood_mist' ? 1.25 : 1.0;
-    player.vx = player.dashDirX * DASH_SPEED * dashMult;
-    player.vz = player.dashDirZ * DASH_SPEED * dashMult;
-  } else {
-    const dir = normalize(input.moveX, input.moveZ);
-    player.vx = dir.x * moveSpeed;
-    player.vz = dir.z * moveSpeed;
-  }
+  // Split the last frame between rolling and walking. Without this split a
+  // slow frame could give the player almost an extra tile of travel.
+  const dashTime = Math.min(player.dashTimer, playerDt);
+  player.dashTimer -= dashTime;
+  const dashFraction = playerDt > 0 ? dashTime / playerDt : 0;
+  const dashSpeed = DASH_SPEED * (player.dashKind === 'blood_mist' ? 1.25 : 1);
+  const dir = normalize(input.moveX, input.moveZ);
+  player.vx = player.dashDirX * dashSpeed * dashFraction + dir.x * moveSpeed * (1 - dashFraction);
+  player.vz = player.dashDirZ * dashSpeed * dashFraction + dir.z * moveSpeed * (1 - dashFraction);
 
   const speedSq = player.vx * player.vx + player.vz * player.vz;
   player.isMoving = speedSq > 0.04;
