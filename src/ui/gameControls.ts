@@ -14,6 +14,8 @@ const presses = {
   KeyG: 'geneLockPressed', KeyX: 'switchWeaponPressed', KeyQ: 'skillPressed', KeyE: 'sonarPressed',
 } as const;
 
+const moveKeys = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']);
+
 export function bindControls(input: InputState, getViewport: () => ThreeViewport | null) {
   const controller = new AbortController();
   const { signal } = controller;
@@ -62,18 +64,43 @@ export function bindControls(input: InputState, getViewport: () => ThreeViewport
       if (!e.repeat) toggleWatch();
       return;
     }
+    // Space would otherwise activate the watch's auto-focused close button.
+    if (world.watchOpen && e.code === 'Space') {
+      e.preventDefault();
+      return;
+    }
     if (!active()) return;
-    if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
+    const isMoveKey = moveKeys.has(e.code);
+    const isSlot = /^Digit[1-4]$/.test(e.code);
+    const action = presses[e.code as keyof typeof presses];
+    if (isMoveKey || action || isSlot) e.preventDefault();
     if (e.repeat) return;
     keys.add(e.code);
     move();
-    const action = presses[e.code as keyof typeof presses];
+    // Keep taps that start and finish between two animation frames. A change
+    // of direction after Space should affect walking, not redirect the roll.
+    if (isMoveKey) {
+      input.movePressed = input.moveX || input.moveZ
+        ? { x: input.moveX, z: input.moveZ, sneak: input.sneak }
+        : null;
+    }
+    if (e.code === 'Space') {
+      // An explicit zero means "towards the cursor" even if a movement key
+      // arrives between this event and the next simulation step.
+      input.dashDirection = input.moveX || input.moveZ
+        ? { x: input.moveX, z: input.moveZ }
+        : input.movePressed ?? { x: 0, z: 0 };
+    }
     if (action) input[action] = true;
-    if (/^Digit[1-4]$/.test(e.code)) input.consumableSlotPressed = (Number(e.code.at(-1)) - 1) as 0 | 1 | 2 | 3;
+    if (isSlot) input.consumableSlotPressed = (Number(e.code.at(-1)) - 1) as 0 | 1 | 2 | 3;
   }, { signal });
   window.addEventListener('keyup', e => { keys.delete(e.code); move(); }, { signal });
   window.addEventListener('mousemove', e => {
-    if (world.phase === 'dungeon') getViewport()?.setPointerScreenPosition(e.clientX, e.clientY);
+    if (world.phase !== 'dungeon') return;
+    // Mouseup can be delivered outside the window while dragging.
+    if (!(e.buttons & 1)) input.fireDown = false;
+    if (!(e.buttons & 2)) input.secondaryDown = false;
+    getViewport()?.setPointerScreenPosition(e.clientX, e.clientY);
   }, { signal });
   window.addEventListener('mousedown', e => {
     audioManager.unlock();
@@ -91,11 +118,22 @@ export function bindControls(input: InputState, getViewport: () => ThreeViewport
     if (world.phase === 'dungeon') e.preventDefault();
   }, { signal });
   let lastWheel = -Infinity;
+  let wheelTravel = 0;
+  let wheelConsumed = false;
   window.addEventListener('wheel', e => {
-    // A trackpad gesture generates many decaying wheel events.
-    if (!active() || e.ctrlKey || !e.deltaY) return;
-    if (e.timeStamp - lastWheel > 130) input.switchWeaponPressed = true;
+    if (e.timeStamp - lastWheel > 130) {
+      wheelTravel = 0;
+      wheelConsumed = false;
+    }
     lastWheel = e.timeStamp;
+    // Discard horizontal swipes, zoom and scrolling that began in a menu,
+    // including their inertia after returning to the game.
+    if (!active() || e.ctrlKey || e.metaKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) wheelConsumed = true;
+    if (wheelConsumed || !e.deltaY) return;
+    wheelTravel += e.deltaY;
+    if (e.deltaMode === 0 && Math.abs(wheelTravel) < 8) return;
+    input.switchWeaponPressed = true;
+    wheelConsumed = true;
   }, { signal, passive: true });
   const pause = () => {
     clear();

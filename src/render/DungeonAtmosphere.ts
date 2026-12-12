@@ -4,6 +4,8 @@ import { createRng } from '@/core/math/vec2';
 import type { GridNav } from '@/core/nav/GridNav';
 import type { EchoState, InteractableEntity } from '@/core/types';
 import { batchDetails, detail } from './models/craft';
+import { lampHousing } from './models/practicalLights';
+import { vesselSites } from './models/hiveVessel';
 import { getSoftGlowTexture } from './models/materials';
 
 /** Follow the same aperture as GridNav, including paired pressure doors. */
@@ -68,15 +70,10 @@ function addPracticalLights(parent: THREE.Group, nav: GridNav, theme: string) {
   const manor = theme === 'huaiyin_manor',
     rail = theme === 'zero_express';
   const casings = new THREE.Group();
-  const trim = new THREE.MeshStandardMaterial({
-    color: manor ? 0x74372a : 0x415451,
-    metalness: 0.5,
-    roughness: 0.46,
-  });
-  const emit = new THREE.MeshBasicMaterial({
-    color: manor ? 0xff6337 : rail ? 0xffdf9e : 0xb8f5f3,
-    toneMapped: false,
-  });
+  casings.name = 'practical_housings';
+  const mounts: THREE.Matrix4[] = [];
+  const reflections: { x: number; z: number; dx: number; dz: number }[] = [];
+  const vessels = theme === 'abyss_hive' ? vesselSites(nav) : new Set<string>();
   const glow = getSoftGlowTexture();
   const halo = new THREE.MeshBasicMaterial({
     transparent: true,
@@ -84,90 +81,67 @@ function addPracticalLights(parent: THREE.Group, nav: GridNav, theme: string) {
     map: glow,
     blending: THREE.AdditiveBlending,
     toneMapped: false,
-    color: manor ? 0xff3d14 : rail ? 0xff9432 : 0x65cde3,
-    opacity: manor ? 0.75 : 0.52,
+    color: manor ? 0xff3110 : rail ? 0xffab3c : 0x35d9ac,
+    opacity: manor ? 0.62 : 0.48,
   });
   const wash = halo.clone();
   wash.opacity = 0.26;
   const pools = new THREE.Group();
   const lamp = new THREE.Group();
   const step = nav.tileSize;
-  // +Z faces are visible to the camera. The rows of carriage windows face the aisle.
-  for (let gz = 0; gz < nav.height - 1; gz++) {
-    for (let gx = 1; gx < nav.width - 1; gx++) {
-      if (nav.getTile(gx, gz) !== 'wall' || !nav.isWalkable(gx, gz + 1)) continue;
+  for (let gz = 0; gz < nav.height; gz++) {
+    for (let gx = 0; gx < nav.width; gx++) {
+      if (nav.getTile(gx, gz) !== 'wall') continue;
+      const vessel = vessels.has(`${gx},${gz}`);
       const shortWall = nav.getTile(gx - 1, gz) !== 'wall' || nav.getTile(gx + 1, gz) !== 'wall';
-      if (!shortWall && (gx + gz) % (rail ? 3 : 4) !== 0) continue;
-      const { x, z } = nav.gridToWorldCenter(gx, gz);
-      const front = z + step / 2;
-      if (manor) {
-        // Ribbed silk lanterns with a copper cap and hanging tassel.
-        const silk = detail(
-          casings,
-          new THREE.SphereGeometry(0.186, 9, 6),
-          emit,
-          x,
-          2.08,
-          front + 0.03
-        );
-        silk.scale.y = 1.32;
-        for (const y of [1.86, 2.3])
-          detail(
-            casings,
-            new THREE.CylinderGeometry(0.12, 0.12, 0.064, 10),
-            trim,
-            x,
-            y,
-            front + 0.03
-          );
-        detail(
-          casings,
-          new THREE.CylinderGeometry(0.022, 0.043, 0.24, 6),
-          emit,
-          x,
-          1.72,
-          front + 0.03
-        );
+      const center = nav.gridToWorldCenter(gx, gz);
+      const face = nav.getTile(gx, gz + 1) !== 'door' && nav.isWalkable(gx, gz + 1);
+      let dx = 0;
+      if (face) {
+        if (!vessel && !shortWall && (gx + gz) % (rail ? 3 : 4) !== 0) continue;
+        if (rail && !shortWall && (nav.getTile(gx - 2, gz) !== 'wall' || nav.getTile(gx + 2, gz) !== 'wall')) continue;
       } else {
-        const width = rail ? 0.46 : 0.93;
-        detail(
-          casings,
-          new THREE.BoxGeometry(width + 0.16, 0.13, 0.28),
-          trim,
-          x,
-          2.38,
-          front - 0.12
-        );
-        detail(casings, new THREE.BoxGeometry(width, 0.064, 0.12), emit, x, 2.435, front - 0.03);
+        // Lanterns on the two side galleries keep the procession visible along the long axis.
+        if (!manor || gz % 4 !== 0) continue;
+        const left = nav.getTile(gx - 1, gz) === 'floor';
+        const right = nav.getTile(gx + 1, gz) === 'floor';
+        if (right && (!left || gz % 8)) dx = 1;
+        else if (left) dx = -1;
+        else continue;
       }
-      const aura = detail(
-        lamp,
-        new THREE.PlaneGeometry(manor ? 2.15 : 2.5, manor ? 2.15 : 1.35),
-        halo,
-        x,
-        manor ? 2.1 : 2.51,
-        front + 0.14
-      );
+      const dz = dx === 0 ? 1 : 0;
+      const x = center.x + dx * step / 2, z = center.z + dz * step / 2;
+      if (!vessel)
+        mounts.push(new THREE.Matrix4().makeRotationY(dx * Math.PI / 2).setPosition(x, 0, z));
+      const size = vessel ? 3.7 : manor ? 2.55 : 2.8;
+      const aura = detail(lamp, new THREE.PlaneGeometry(size, vessel || manor ? size : 1.82),
+        halo, x + dx * 0.26, vessel ? 1.47 : manor ? 2.05 : 2.47, z + 0.29);
       aura.rotation.x = -0.92;
-      const pool = detail(
-        pools,
-        new THREE.PlaneGeometry(rail ? 2.6 : 4.9, rail ? 5.2 : 3.95),
-        wash,
-        x,
-        0.065,
-        front + 0.55
-      );
+      reflections.push({ x, z, dx, dz });
+      const pool = detail(pools, new THREE.PlaneGeometry(rail ? 2.9 : 4.75, rail ? 6.2 : 5.1),
+        wash, x + dx * 0.88, 0.065, z + dz * 0.88);
       pool.rotation.x = -Math.PI / 2;
       pool.rotation.z = rail ? 0.26 : 0;
     }
   }
-  for (const group of [casings, lamp, pools]) {
-    batchDetails(group);
-    for (const child of group.children) child.castShadow = false;
-    parent.add(group);
+  if (mounts.length) {
+    const unit = lampHousing(theme);
+    for (const part of unit.children) {
+      if (!(part instanceof THREE.Mesh)) continue;
+      part.updateMatrix();
+      part.geometry.applyMatrix4(part.matrix);
+      const row = new THREE.InstancedMesh(part.geometry, part.material, mounts.length);
+      mounts.forEach((m, i) => row.setMatrixAt(i, m));
+      casings.add(row);
+    }
   }
+  batchDetails(lamp);
+  batchDetails(pools);
+  for (const group of [lamp, pools])
+    for (const child of group.children) child.castShadow = false;
+  parent.add(casings, lamp, pools);
   // Dynamic darkness suppresses the practicals as the red candle goes out.
-  return { casings, lamp, pools, wash };
+  return { casings, lamp, pools, wash, reflections };
 }
 
 function buildAsh(nav: GridNav, theme: string) {
@@ -199,6 +173,12 @@ function buildAsh(nav: GridNav, theme: string) {
 export class DungeonAtmosphere {
   readonly root = new THREE.Group();
   private readonly lights;
+  get housings() {
+    return this.lights.casings;
+  }
+  get reflections() {
+    return this.lights.reflections;
+  }
   private readonly ash;
   private readonly echo = new EchoBeacon();
   private readonly exit: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;

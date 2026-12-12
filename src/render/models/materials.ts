@@ -19,7 +19,7 @@ export function createProceduralEnvTarget(renderer: THREE.WebGLRenderer): THREE.
   // Cool overhead sky dome panel
   const topLight = new THREE.Mesh(
     new THREE.PlaneGeometry(24, 24),
-    new THREE.MeshBasicMaterial({ color: 0x60a5fa, side: THREE.DoubleSide })
+    new THREE.MeshBasicMaterial({ color: 0x86afab, side: THREE.DoubleSide })
   );
   topLight.position.set(0, 12, 0);
   topLight.rotation.x = Math.PI / 2;
@@ -37,7 +37,7 @@ export function createProceduralEnvTarget(renderer: THREE.WebGLRenderer): THREE.
   // Cool cyan rim panel
   const coolPanel = new THREE.Mesh(
     new THREE.PlaneGeometry(16, 10),
-    new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide })
+    new THREE.MeshBasicMaterial({ color: 0x64cabe, side: THREE.DoubleSide })
   );
   coolPanel.position.set(-12, 5, -6);
   coolPanel.lookAt(0, 0, 0);
@@ -135,7 +135,7 @@ export function createDungeonTextures(
 
   if (dungeonId === 'huaiyin_manor') {
     // Aged bluestone & carved courtyard tiles
-    fCtx.fillStyle = floorPrimary;
+    fCtx.fillStyle = '#2e3037';
     fCtx.fillRect(0, 0, 256, 256);
     fbCtx.fillStyle = '#808080';
     fbCtx.fillRect(0, 0, 256, 256);
@@ -153,9 +153,9 @@ export function createDungeonTextures(
       fCtx.globalAlpha = 1;
       // Stone bevel border
       fCtx.strokeStyle = '#090608';
-      fCtx.lineWidth = 4;
+      fCtx.lineWidth = 2;
       fCtx.strokeRect(cx + 2, cy + 2, cw - 4, ch - 4);
-      fCtx.strokeStyle = 'rgba(210,160,140,0.12)';
+      fCtx.strokeStyle = 'rgba(210,163,129,0.11)';
       fCtx.lineWidth = 2;
       fCtx.strokeRect(cx + 12, cy + 12, cw - 24, ch - 24);
 
@@ -241,7 +241,7 @@ export function createDungeonTextures(
     fCtx.fillStyle = '#92400e';
     fCtx.fillRect(0, 0, 256, 6);
     fCtx.fillRect(0, 250, 256, 6);
-    fCtx.fillStyle = '#d97706';
+    fCtx.fillStyle = '#c58e42';
     for (let x = 16; x < 256; x += 32) {
       fCtx.beginPath();
       fCtx.arc(x, 12, 2.5, 0, Math.PI * 2);
@@ -398,29 +398,38 @@ export function createDungeonTextures(
   capCanvas.width = 128;
   capCanvas.height = 128;
   const cCtx = capCanvas.getContext('2d')!;
-  cCtx.fillStyle =
-    dungeonId === 'huaiyin_manor'
-      ? '#160d0f'
-      : dungeonId === 'zero_express'
-        ? '#1a130e'
-        : '#29373c';
-  cCtx.fillRect(0, 0, 128, 128);
-  cCtx.strokeStyle =
-    dungeonId === 'huaiyin_manor'
-      ? '#5c2b29'
-      : dungeonId === 'zero_express'
-        ? '#784820'
-        : '#657278';
-  cCtx.lineWidth = 6;
-  cCtx.strokeRect(3, 3, 122, 122);
-  cCtx.strokeStyle =
-    dungeonId === 'huaiyin_manor'
-      ? 'rgba(153,27,27,0.35)'
-      : dungeonId === 'zero_express'
-        ? 'rgba(217,119,6,0.35)'
-        : 'rgba(56,189,248,0.28)';
-  cCtx.lineWidth = 2;
-  cCtx.strokeRect(12, 12, 104, 104);
+  if (dungeonId === 'zero_express') {
+    // Continuous longitudinal ribs keep the broad carriage roof distinct
+    // from the brighter brass trim around walkable compartments.
+    for (let y = 0; y < 128; y += 32) {
+      const rib = cCtx.createLinearGradient(0, y, 0, y + 32);
+      rib.addColorStop(0, '#0a0b0b');
+      rib.addColorStop(0.12, '#323030');
+      rib.addColorStop(0.22, '#17181b');
+      rib.addColorStop(0.83, '#151517');
+      rib.addColorStop(1, '#0a0b0b');
+      cCtx.fillStyle = rib;
+      cCtx.fillRect(0, y, 128, 32);
+    }
+    cCtx.fillStyle = '#070809';
+    cCtx.fillRect(0, 0, 6, 128);
+    cCtx.fillStyle = '#332d26';
+    cCtx.fillRect(1, 0, 3, 128);
+    for (let y = 16; y < 128; y += 32) {
+      cCtx.fillStyle = '#63503a';
+      cCtx.fillRect(1, y, 3, 3);
+    }
+  } else {
+    const manor = dungeonId === 'huaiyin_manor';
+    cCtx.fillStyle = manor ? '#160d0f' : '#29373c';
+    cCtx.fillRect(0, 0, 128, 128);
+    cCtx.strokeStyle = manor ? '#5c2b29' : '#657278';
+    cCtx.lineWidth = 6;
+    cCtx.strokeRect(3, 3, 122, 122);
+    cCtx.strokeStyle = manor ? 'rgba(153,27,27,0.35)' : 'rgba(56,189,248,0.28)';
+    cCtx.lineWidth = 2;
+    cCtx.strokeRect(12, 12, 104, 104);
+  }
 
   const floorMap = setupRepeatTexture(new THREE.CanvasTexture(floorCanvas), tilesX / 2, tilesZ / 2, true);
   const floorBump = setupRepeatTexture(new THREE.CanvasTexture(floorBumpCanvas), tilesX / 2, tilesZ / 2, false);

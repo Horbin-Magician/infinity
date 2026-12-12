@@ -1,8 +1,13 @@
+import { weatherFloor } from './models/floorPatina';
+import { StaticInstanceCulling } from './StaticInstanceCulling';
+import { DashTrail } from './DashTrail';
+import { FieldCamera } from './FieldCamera';
 import { ActorDeath } from './models/ActorDeath';
 import { buildExtractionLandmark } from './models/extractionLandmark';
 import { buildRoomDressing } from './models/roomDressing';
 import { buildArchitecture } from './models/architecture';
 import * as THREE from 'three';
+import { DASH_COOLDOWN, DASH_STAMINA_COST } from '@/core/systems/MovementSystem';
 import type { GameWorld } from '@/core/GameWorld';
 import { getEnemy, type DungeonDef } from '@/data/index';
 import { DungeonAtmosphere, placeDoor } from './DungeonAtmosphere';
@@ -24,16 +29,20 @@ export class ThreeViewport {
   private readonly hubVfx = new VFXManager();
   private readonly envMap: THREE.WebGLRenderTarget;
 
-  private readonly raycaster = new THREE.Raycaster();
-  private readonly aimPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -1.0);
-  private readonly aimNdc = new THREE.Vector2(0, 0);
-  private readonly aimHitVec = new THREE.Vector3();
+  private readonly fieldCamera = new FieldCamera();
+  private readonly pointer = new THREE.Vector2();
+  private hasPointer = false;
+  private pointerDirty = false;
+  private world: GameWorld | null = null;
 
   private hubDiorama: THREE.Group;
   private builtDungeon: DungeonDef | null = null;
   private dungeonRoot: THREE.Group | null = null;
+  private trail: DashTrail | null = null;
+  private culling: StaticInstanceCulling | null = null;
   private atmosphere: DungeonAtmosphere | null = null;
   private readonly cutaway = new PlayerCutaway();
+  private reflections: THREE.Uniform<number> | null = null;
   private fogPass: FogOfWarPass | null = null;
 
   private playerMesh: THREE.Group | null = null;
@@ -56,8 +65,6 @@ export class ThreeViewport {
     phase: number;
   }> = [];
 
-  private shakeMagnitude = 0;
-  private readonly cameraOffset = new THREE.Vector2();
   private hubElapsed = 0;
   private readonly reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   private gameplayElapsed = 0;
@@ -103,15 +110,14 @@ export class ThreeViewport {
     this.hubScene.add(this.hubDiorama);
     this.hubScene.add(this.hubVfx.root);
 
-    this.vfx.setShakeCallback((amt) => {
-      this.shakeMagnitude = Math.min(0.65, Math.max(this.shakeMagnitude, amt));
-    });
+    this.vfx.setShakeCallback((amt) => this.fieldCamera.impulse(amt));
 
     this.resizeObserver = new ResizeObserver(() => this.handleResize());
     this.resizeObserver.observe(this.container);
   }
 
   bindWorld(world: GameWorld): void {
+    this.world = world;
     this.vfx.bindEvents(world.events);
     this.pillarUnsub?.();
     this.pillarUnsub = world.events.on('god_pillar', (e) => {
@@ -124,17 +130,28 @@ export class ThreeViewport {
   }
 
   setPointerScreenPosition(clientX: number, clientY: number): void {
+    this.pointer.set(clientX, clientY);
+    this.hasPointer = this.pointerDirty = true;
+  }
+
+  // Coalesce mouse events and remap the same CSS pixel after a viewport resize.
+  private updatePointer(): void {
+    if (!this.pointerDirty) return;
     const rect = this.renderer.domElement.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return;
-    this.aimNdc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
-    this.aimNdc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+    this.fieldCamera.point(
+      ((this.pointer.x - rect.left) / rect.width) * 2 - 1,
+      1 - ((this.pointer.y - rect.top) / rect.height) * 2
+    );
+    this.pointerDirty = false;
   }
 
   computeAimWorldPoint(): { x: number; z: number } | null {
-    this.raycaster.setFromCamera(this.aimNdc, this.camera);
-    const hit = this.raycaster.ray.intersectPlane(this.aimPlane, this.aimHitVec);
-    if (!hit) return null;
-    return { x: hit.x, z: hit.z };
+    const player = this.world?.player;
+    if (!player) return null;
+    if (!this.builtDungeon || this.world?.watchOpen) return { x: player.x, z: player.z };
+    this.updatePointer();
+    return this.fieldCamera.project(this.camera, player);
   }
 
   render(world: GameWorld, rawDt: number): void {
@@ -181,6 +198,11 @@ export class ThreeViewport {
     const hero = this.hubDiorama.getObjectByName('hub_player') as THREE.Group;
     this.registry.syncPlayerWeaponVisual(hero, world.save.equippedWeaponIds[0] ?? 'pistol_9mm');
     this.registry.animatePlayer(hero, null, this.hubElapsed, motionDt);
+    const anchor = hero.getObjectByName('scarf_anchor');
+    const scarf = this.hubDiorama.getObjectByName('scarf')!;
+    if (anchor) anchor.getWorldPosition(scarf.position);
+    const collar = scarf.getObjectByName('collar');
+    if (collar) collar.visible = !anchor;
     // The imported actor can replace its placeholder asynchronously.
     for (const name of ['flashlight_beam', 'player_ring']) {
       const node = hero.getObjectByName(name);
@@ -196,8 +218,9 @@ export class ThreeViewport {
     this.clearDungeonScene();
     this.builtDungeon = def;
 
+    const manor = def.id === 'huaiyin_manor', rail = def.id === 'zero_express';
     this.dungeonScene.background = new THREE.Color(def.theme.fogColor);
-    this.dungeonScene.fog = new THREE.FogExp2(def.theme.fogColor, 0.02);
+    this.dungeonScene.fog = new THREE.FogExp2(manor ? 0x27131c : rail ? 0x332418 : 0x0d302e, 0.018);
 
     const root = new THREE.Group();
     this.dungeonRoot = root;
@@ -237,8 +260,11 @@ export class ThreeViewport {
     const landmark = buildExtractionLandmark(nav, def.id);
     this.atmosphere = new DungeonAtmosphere(nav, def.id, landmark);
     root.add(landmark, this.atmosphere.root);
+    this.cutaway.attach(this.atmosphere.housings);
+    this.reflections = weatherFloor(floorMesh.material, nav, def.id, this.atmosphere.reflections);
 
     // 2. InstancedMesh for architectural Walls, Hazard zones, Extraction tiles
+    const vesselTiles = dressing.userData.vesselTiles as Set<string> | undefined;
     const wallPositions: Array<{ x: number; z: number }> = [];
     const viralPositions: Array<{ x: number; z: number }> = [];
     const extractPositions: Array<{ x: number; z: number }> = [];
@@ -247,7 +273,7 @@ export class ThreeViewport {
       for (let gx = 0; gx < nav.width; gx++) {
         const tile = nav.getTile(gx, gz);
         const pos = nav.gridToWorldCenter(gx, gz);
-        if (tile === 'wall') wallPositions.push(pos);
+        if (tile === 'wall' && !vesselTiles?.has(`${gx},${gz}`)) wallPositions.push(pos);
         else if (tile === 'viral') viralPositions.push(pos);
         else if (tile === 'extraction') extractPositions.push(pos);
       }
@@ -360,7 +386,7 @@ export class ThreeViewport {
     root.add(this.ambientLight);
 
     this.hemiLight = new THREE.HemisphereLight(
-      def.theme.accentLightColor,
+      manor ? 0xff9980 : rail ? 0xffc977 : 0x69f9d4,
       def.theme.fogColor,
       0.32
     );
@@ -369,13 +395,15 @@ export class ThreeViewport {
     this.flickeringLights = [];
     for (const al of def.ambientLights) {
       const pos = nav.gridToWorldCenter(al.gridX, al.gridZ);
-      const light = new THREE.PointLight(al.color, al.intensity * 4.2, al.distance, 1.55);
+      const lightTint = !manor && !rail && (al.color === 0x38bdf8 || al.color === 0x0ea5e9)
+        ? 0x39e0bb : al.color;
+      const light = new THREE.PointLight(lightTint, al.intensity * 5.1, al.distance, 1.55);
       light.position.set(pos.x, 2.2, pos.z);
       root.add(light);
       if (al.flicker) {
         this.flickeringLights.push({
           light,
-          baseIntensity: al.intensity * 4.2,
+          baseIntensity: light.intensity,
           phase: al.gridX * 1.9 + al.gridZ * 0.8,
         });
       }
@@ -383,7 +411,7 @@ export class ThreeViewport {
 
     // Broad overhead key gives silhouettes, cloth and wall relief a readable value hierarchy.
     this.keyLight = new THREE.DirectionalLight(
-      def.id === 'huaiyin_manor' ? 0xe2c6ac : def.id === 'zero_express' ? 0xead5ac : 0xc4d3d5,
+      manor ? 0xc9d7e6 : rail ? 0xffdb9b : 0xa3ebd7,
       1.5
     );
     this.keyLight.castShadow = true;
@@ -404,7 +432,9 @@ export class ThreeViewport {
     this.playerMesh = this.registry.createPlayerMesh();
     root.add(this.playerMesh);
     this.scarf = createScarf();
-    root.add(this.scarf);
+    this.scarf.scale.x = 0.56;
+    this.trail = new DashTrail();
+    root.add(this.scarf, this.trail.root);
 
     this.flashlight = new THREE.SpotLight(0xe0f2fe, 24, 19, (35 * Math.PI) / 180, 0.45, 1.32);
     this.flashlight.castShadow = true;
@@ -417,7 +447,7 @@ export class ThreeViewport {
     root.add(this.flashlightTarget);
 
     this.playerCloseLight = new THREE.PointLight(
-      def.id === 'abyss_hive' ? 0x93c5fd : 0xd7bda5,
+      manor ? 0xffb699 : rail ? 0xffcd8c : 0x9bdfcf,
       2.6,
       5.8,
       1.45
@@ -440,11 +470,8 @@ export class ThreeViewport {
       this.interactableMeshes.set(item.id, mesh);
     }
 
-    // Snap camera immediately to player spawn
-    const p = world.player!;
-    this.cameraOffset.set(0, 0);
-    this.camera.position.set(p.x, 14.2, p.z + 9.8);
-    this.camera.lookAt(p.x, 0.5, p.z);
+    this.culling = new StaticInstanceCulling(wallInst, caps, architecture, dressing, this.atmosphere.root);
+    this.fieldCamera.reset(this.camera, world.player!);
   }
 
   private syncDungeonScene(world: GameWorld, rawDt: number): void {
@@ -458,9 +485,11 @@ export class ThreeViewport {
     this.gameplayElapsed += worldDt;
     const reduced = this.reducedMotion.matches;
     const motionTime = reduced ? 0 : this.gameplayElapsed;
+    this.trail?.update(player, animationDt * world.playerTimeScale, reduced);
     const redCandleDark = world.rules?.redCandle.phase === 'active';
     const geneActive = player.geneActiveTimer > 0;
     this.atmosphere?.update(world, motionTime, reduced ? 0 : worldDt, redCandleDark);
+    if (this.reflections) this.reflections.value = redCandleDark ? 0 : 0.94 + 0.06 * Math.sin(motionTime * 3);
 
     // Update ambient mood for Red Candle / Gene Lock
     if (this.ambientLight) {
@@ -471,7 +500,7 @@ export class ThreeViewport {
           : def.theme.ambientIntensity;
     }
     if (this.hemiLight) {
-      this.hemiLight.intensity = redCandleDark ? 0.05 : geneActive ? 0.94 : 0.6;
+      this.hemiLight.intensity = redCandleDark ? 0.05 : geneActive ? 1.12 : 0.77;
     }
 
     for (const fl of this.flickeringLights) {
@@ -480,9 +509,9 @@ export class ThreeViewport {
     }
 
     if (this.keyLight) {
-      this.keyLight.position.set(player.x - 6, 15, player.z - 4);
+      this.keyLight.position.set(player.x - 7, 14, player.z - 7);
       this.keyLight.target.position.set(player.x, 0, player.z);
-      this.keyLight.intensity = redCandleDark ? 0.1 : 2.35;
+      this.keyLight.intensity = redCandleDark ? 0.1 : 2.72;
     }
 
     // Sync Player Mesh, Articulated Animation & Flashlight
@@ -511,30 +540,48 @@ export class ThreeViewport {
         animationDt * world.playerTimeScale
       );
 
+      const meter = this.playerMesh.getObjectByName('dodge_meter') as
+        THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial> | undefined;
+      if (meter) {
+        const enough = player.stamina >= DASH_STAMINA_COST;
+        const progress = 1 - Math.min(1, player.dashCooldown / DASH_COOLDOWN);
+        const steps = meter.geometry.parameters.thetaSegments;
+        meter.geometry.setDrawRange(0, Math.max(1, Math.round(progress * steps)) * 6);
+        meter.material.color.setHex(!enough ? 0x8d7971 : progress < 1 ? 0xf7bb65 : 0x85ddd6);
+      }
+
       const beam = this.playerMesh.getObjectByName('flashlight_beam') as THREE.Mesh | undefined;
       if (beam) {
         const beamMat = beam.material as THREE.MeshBasicMaterial;
-        beam.scale.set(
-          redCandleDark ? 0.45 : player.isAiming ? 1.2 : 1.0,
-          1.0,
-          player.isAiming ? 0.72 : 1.0
-        );
+        const reach = redCandleDark ? 0.45 : player.isAiming ? 1.2 : 1;
+        const wall = nav.raycastWall(player.x, player.z, Math.cos(player.facingAngle),
+          Math.sin(player.facingAngle), reach * 6.6 + 0.28);
+        const length = Math.max(0.015, (wall.distance - 0.28) / 6.6);
+        beam.scale.set(length, 1, length * (player.isAiming ? 0.63 : 1));
         beamMat.color.setHex(geneActive ? 0xfef08a : 0xbae6fd);
-        beamMat.opacity = redCandleDark ? 0.015 : geneActive ? 0.065 : 0.045;
+        beamMat.opacity = redCandleDark ? 0.014 : geneActive ? 0.052 : 0.037;
       }
     }
 
     if (this.scarf && this.playerMesh) {
       // Use the live skeleton when available so the scarf follows crouching and dodges.
+      const anchor = this.playerMesh.getObjectByName('scarf_anchor');
+      const collar = this.scarf.getObjectByName('collar');
+      if (collar) collar.visible = !anchor;
       const head = this.playerMesh.getObjectByName('Head');
-      if (head) {
+      if (anchor) {
+        anchor.getWorldPosition(this.scarf.position);
+      } else if (head) {
         head.getWorldPosition(this.scarf.position);
         this.scarf.position.y -= 0.025;
       } else {
         this.scarf.position.set(player.x, player.isSneaking ? 1.19 : 1.41, player.z);
       }
       this.scarf.rotation.y = Math.PI - player.facingAngle - 0.28;
-      this.scarf.scale.set(player.isMoving ? 0.78 : 0.56, 1, 1);
+      const extension = Math.min(1, Math.hypot(player.vx, player.vz) / 4.6);
+      this.scarf.scale.x = reduced ? 0.56 : THREE.MathUtils.damp(
+        this.scarf.scale.x, 0.56 + extension * 0.22, 18, animationDt * world.playerTimeScale
+      );
       animateScarf(this.scarf, motionTime * 1.9);
     }
 
@@ -802,30 +849,13 @@ export class ThreeViewport {
     // Update VFX
     this.vfx.update(worldDt);
 
-    // Smooth camera follow with subtle look-ahead & screen shake
-    if (animationDt === 0) return;
-    const lead = reduced ? 0 : player.isAiming ? 2.2 : 1.3;
-    const lerpFactor = 1 - Math.exp(-rawDt * 8);
-    this.cameraOffset.x += (Math.cos(player.facingAngle) * lead - this.cameraOffset.x) * lerpFactor;
-    this.cameraOffset.y += (Math.sin(player.facingAngle) * lead - this.cameraOffset.y) * lerpFactor;
-    const { x: lookAheadX, y: lookAheadZ } = this.cameraOffset;
-
-    this.shakeMagnitude = reduced ? 0 : Math.max(0, this.shakeMagnitude - rawDt * 2.2);
-    const shakeX = (Math.random() - 0.5) * this.shakeMagnitude;
-    const shakeZ = (Math.random() - 0.5) * this.shakeMagnitude;
-
-    // Shake offsets are per-frame, never integrated into the next camera position.
-    this.camera.position.set(
-      player.x + lookAheadX + shakeX,
-      14.2,
-      player.z + 9.8 + lookAheadZ * 0.7 + shakeZ
-    );
-    this.camera.lookAt(player.x + lookAheadX * 0.45, 0.4, player.z + lookAheadZ * 0.45);
+    if (animationDt > 0 && !world.watchOpen)
+      this.fieldCamera.update(this.camera, player, animationDt, reduced);
+    this.culling?.update(this.camera);
   }
 
   private clearDungeonScene(): void {
     this.vfx.clear();
-    this.shakeMagnitude = 0;
     this.gameplayElapsed = 0;
     this.corpses = [];
     this.keyLight = null;
@@ -835,11 +865,16 @@ export class ThreeViewport {
       this.fogPass = null;
     }
     if (this.dungeonRoot) {
+      this.hasPointer = this.pointerDirty = false;
+      this.fieldCamera.point(0, 0);
       this.dungeonScene.remove(this.dungeonRoot);
       disposeModel(this.dungeonRoot);
       this.dungeonRoot = null;
     }
+    this.trail = null;
+    this.culling = null;
     this.atmosphere = null;
+    this.reflections = null;
     this.enemyMeshes.clear();
     this.enemyProjectileMeshes.clear();
     this.interactableMeshes.clear();
@@ -859,6 +894,7 @@ export class ThreeViewport {
 
   private handleResize(): void {
     this.frozenFrame = false;
+    this.pointerDirty = this.hasPointer;
     const w = Math.max(1, this.container.clientWidth);
     const h = Math.max(1, this.container.clientHeight);
     this.camera.aspect = w / h;

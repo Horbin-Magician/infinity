@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { GridNav } from '@/core/nav/GridNav';
+import { addManorRoofs } from './manorRoof';
 import { batchDetails, bevelBox, detail, tube } from './craft';
 
 /** A wall-face kit, entirely on the solid side of the navigation boundary. */
@@ -9,72 +10,87 @@ function wallKit(theme: string, width: number, variant: number): THREE.Group {
     train = theme === 'zero_express';
   const material = (color: number, metalness = 0.2, roughness = 0.65) =>
     new THREE.MeshStandardMaterial({ color, metalness, roughness });
-  const structure = material(manor ? 0x512a29 : train ? 0x35514e : 0x3f5361, manor ? 0.1 : 0.45);
-  const trim = material(manor ? 0xa18152 : train ? 0xb19764 : 0x99a6a5, 0.55, 0.45);
-  const recess = material(manor ? 0x211c23 : train ? 0x172a30 : 0x1b2935);
+  const structure = material(manor ? 0x70342c : train ? 0x3f4848 : 0x35585a, manor ? 0.1 : 0.45);
+  const trim = material(manor ? 0xc79452 : train ? 0xc59551 : 0x8eaaa4, 0.55, 0.45);
+  const recess = material(manor ? 0x1c171f : train ? 0x171d23 : 0x10262d);
   const glow = new THREE.MeshStandardMaterial({
-    color: manor ? 0xc17e58 : train ? 0xd4b579 : 0x88c4cf,
-    emissive: manor ? 0xa44326 : train ? 0x9d6426 : 0x3c879b,
-    emissiveIntensity: 0.55,
+    color: manor ? 0xb24927 : train ? 0xd4b579 : 0x77d9b0,
+    emissive: manor ? 0xa42313 : train ? 0xc27727 : 0x3adba1,
+    emissiveIntensity: manor ? 0.19 : 0.72,
   });
   // Local +Z points into the passage; all geometry remains at z <= 0.
-  detail(g, bevelBox(width, 0.19, 0.14), structure, 0, 0.1, -0.08);
-  detail(g, bevelBox(width, 0.11, 0.18), trim, 0, 2.24, -0.1);
+  detail(g, new THREE.BoxGeometry(width, 0.19, 0.14), structure, 0, 0.1, -0.08);
+  detail(g, new THREE.BoxGeometry(width, 0.11, 0.18), trim, 0, 2.24, -0.1);
   for (const side of [-1, 1]) {
     detail(g, bevelBox(0.12, 2.18, 0.18), structure, side * (width / 2 - 0.08), 1.16, -0.1);
-    detail(g, bevelBox(0.18, 0.12, 0.22), trim, side * (width / 2 - 0.1), 0.24, -0.12);
+    detail(g, new THREE.BoxGeometry(0.18, 0.12, 0.22), trim, side * (width / 2 - 0.1), 0.24, -0.12);
   }
   if (manor) {
-    detail(g, bevelBox(width - 0.28, 1.12, 0.06), recess, 0, 1.46, -0.08);
-    // Geometric Chinese lattice over recessed timber panels.
-    for (let i = -2; i <= 2; i++)
-      detail(g, bevelBox(0.035, 1.04, 0.04), trim, (i * (width - 0.4)) / 5, 1.46, -0.025);
-    for (const y of [1.0, 1.28, 1.64, 1.94])
-      detail(g, bevelBox(width - 0.35, 0.035, 0.04), structure, 0, y, -0.025);
-    const diamond = detail(g, new THREE.TorusGeometry(0.2, 0.025, 4, 4), trim, 0, 1.46, -0.025);
-    diamond.rotation.z = Math.PI / 4;
-    // Layered ceramic roof tiles contained within the wall footprint.
-    for (let i = 0; i < 8; i++) {
-      const tile = detail(
-        g,
-        new THREE.CylinderGeometry(0.085, 0.085, 0.48, 6, 1, true, 0, Math.PI),
-        structure,
-        (i - 3.5) * (width / 8),
-        2.38,
-        -0.23
-      );
-      tile.rotation.x = Math.PI / 2;
-      tile.rotation.z = Math.PI / 2;
+    // Paper screens behind a stepped lattice, with brass scroll brackets under the beam.
+    const box = (w: number, h: number, x: number, y: number, mat: THREE.Material) =>
+      detail(g, new THREE.BoxGeometry(w, h, 0.034), mat, x, y, -0.025);
+    detail(g, new THREE.BoxGeometry(width - 0.22, 1.3, 0.04), variant ? glow : recess, 0, 1.41, -0.072);
+    for (const side of [-1, 1]) {
+      const x = (width / 2 - 0.18) * side;
+      box(0.067, 1.96, x, 1.23, structure);
+      box(0.27, 0.075, x - side * 0.04, 2.12, trim);
+      box(0.18, 0.09, x, 2.04, structure);
+      box(0.074, 0.61, x * 0.66, 0.53, structure);
+      for (const edge of [-1, 1]) {
+        const y = 1.41 + edge * 0.46;
+        box(0.30, 0.036, x - side * 0.16, y, trim);
+        box(0.036, 0.18, x - side * 0.3, y + edge * 0.075, trim);
+        box(0.036, 0.32, x - side * 0.15, y - edge * 0.03, trim);
+        box(0.15, 0.036, x - side * 0.08, y - edge * 0.19, trim);
+      }
+      box(0.039, 1.21, x * 0.38, 1.41, structure);
     }
-    detail(g, bevelBox(width, 0.065, 0.46), recess, 0, 2.31, -0.24);
-    if (variant === 1) {
-      const lantern = detail(g, new THREE.SphereGeometry(0.16, 10, 8), glow, 0, 1.88, -0.18);
-      lantern.scale.set(1, 1.3, 0.7);
-      for (const y of [1.67, 2.09])
-        detail(g, new THREE.CylinderGeometry(0.12, 0.12, 0.05, 8), trim, 0, y, -0.18);
-      detail(g, bevelBox(0.025, 0.2, 0.025), trim, 0, 1.55, -0.17);
+    for (const y of [0.77, 1.41, 2.04]) box(width - 0.16, 0.065, 0, y, structure);
+    for (const side of [-1, 1]) {
+      box(0.036, 1.22, 0.085 * side, 1.41, trim);
+      box(width - 0.35, 0.027, 0, 1.41 + side * 0.10, trim);
     }
+    detail(g, new THREE.TorusGeometry(0.26, 0.03, 4, 4), trim, 0, 1.41, -0.028);
   } else if (train) {
     // Rounded carriage window with inset glass and a brass oval frame.
     detail(g, bevelBox(width - 0.35, 1.15, 0.08), trim, 0, 1.45, -0.07);
-    detail(g, bevelBox(width - 0.46, 1.02, 0.08), recess, 0, 1.45, -0.025);
+    detail(g, bevelBox(width - 0.46, 1.02, 0.05), variant ? glow : recess, 0, 1.45, -0.043);
+    // Ribbed carriage shoulder, exposed brass roof conduit and riveted service covers.
+    detail(g, new THREE.BoxGeometry(width, 0.12, 0.47), structure, 0, 2.46, -0.31);
+    const rail = detail(g, new THREE.CylinderGeometry(0.043, 0.043, width, 8), trim, 0, 2.55, -0.18);
+    rail.rotation.z = Math.PI / 2;
+    for (const side of [-1, 1]) {
+      detail(g, new THREE.BoxGeometry(0.09, 0.15, 0.49), recess, side * 0.6, 2.485, -0.30);
+      detail(g, new THREE.CylinderGeometry(0.04, 0.038, 0.032, 6), trim, side * 0.6, 2.57, -0.45);
+    }
+    for (let i = -2; i <= 2; i++)
+      detail(g, new THREE.BoxGeometry(0.043, 0.055, 0.18), recess, i * 0.105, 2.51, -0.37);
     detail(g, bevelBox(0.035, 1.01, 0.025), trim, 0, 1.45, -0.014);
     detail(g, bevelBox(width - 0.45, 0.035, 0.025), trim, 0, 1.44, -0.014);
     detail(g, bevelBox(width - 0.28, 0.06, 0.12), trim, 0, 0.85, -0.07);
     for (let i = -2; i <= 2; i++)
-      detail(g, bevelBox(0.06, 0.39, 0.08), structure, (i * (width - 0.4)) / 5, 0.51, -0.05);
+      detail(g, new THREE.BoxGeometry(0.06, 0.39, 0.08), structure, (i * (width - 0.4)) / 5, 0.51, -0.05);
     if (variant === 1) {
       detail(g, bevelBox(0.28, 0.13, 0.1), glow, 0, 2.1, -0.06);
       for (const side of [-1, 1])
         detail(g, new THREE.SphereGeometry(0.035, 6, 4), trim, side * 0.24, 2.1, -0.04);
     }
   } else {
+    // The conduits sit on the cap, visible from directly overhead as well as from the sides.
+    detail(g, new THREE.BoxGeometry(width, 0.055, 0.49), recess, 0, 2.44, -0.32);
+    for (const offset of [-0.26, -0.43]) {
+      const pipe = detail(g, new THREE.CylinderGeometry(0.079, 0.079, width, 7), structure, 0, 2.49, offset);
+      pipe.rotation.z = Math.PI / 2;
+    }
+    for (const sign of [-1, 1])
+      detail(g, new THREE.BoxGeometry(0.081, 0.13, 0.48), trim, sign * 0.49, 2.51, -0.35);
+    detail(g, new THREE.BoxGeometry(0.32, 0.05, 0.19), variant ? glow : structure, 0, 2.55, -0.36);
     // Recessed armor, service conduit, louvers and a restrained status strip.
     detail(g, bevelBox(width - 0.3, 1.22, 0.1), structure, 0, 1.43, -0.08);
     detail(g, bevelBox(width - 0.48, 0.84, 0.04), recess, 0, 1.48, -0.02);
     if (variant === 1)
       for (let i = 0; i < 6; i++)
-        detail(g, bevelBox(width - 0.55, 0.055, 0.04), trim, 0, 1.17 + i * 0.12, -0.025);
+        detail(g, new THREE.BoxGeometry(width - 0.55, 0.055, 0.04), trim, 0, 1.17 + i * 0.12, -0.025);
     else {
       const inset = detail(g, bevelBox(0.12, 0.62, 0.035), trim, -0.35, 1.45, -0.022);
       inset.rotation.z = -0.35;
@@ -151,5 +167,6 @@ export function buildArchitecture(nav: GridNav, theme: string, excludedFaces: Re
       root.add(inst);
     }
   }
+  if (theme === 'huaiyin_manor') addManorRoofs(root, nav);
   return root;
 }

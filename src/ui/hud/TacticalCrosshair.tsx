@@ -1,10 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { PERFECT_WINDOW_END, PERFECT_WINDOW_START } from '@/core/systems/CombatSystem';
 import { WEAPON_MAP } from '@/data/index';
 import { gameWorld, useGameStore } from '../store';
 
 type Marker = { color: string; size: number };
-type Point = { x: number; y: number };
 
 function useFeedback() {
   const [kick, setKick] = useState(0);
@@ -40,10 +39,24 @@ function useFeedback() {
   return { kick, marker };
 }
 
-export function TacticalCrosshair({ cursorPos }: { cursorPos: Point | null }) {
+export function TacticalCrosshair({ active }: { active: boolean }) {
+  const reticle = useRef<HTMLDivElement>(null);
+  // Keep pointer updates off the React render path, including on high-polling mice.
+  useEffect(() => {
+    const move = (event: MouseEvent) => {
+      if (reticle.current) reticle.current.style.transform =
+        `translate3d(${event.clientX}px, ${event.clientY}px, 0)`;
+    };
+    window.addEventListener('mousemove', move);
+    window.addEventListener('mousedown', move);
+    return () => {
+      window.removeEventListener('mousemove', move);
+      window.removeEventListener('mousedown', move);
+    };
+  }, []);
   const player = useGameStore(s => s.snapshot.player);
   const { kick, marker } = useFeedback();
-  if (!cursorPos || !player) return null;
+  if (!player) return null;
 
   const weapon = player.weapons[player.activeWeaponSlot] ?? player.weapons[0];
   const def = WEAPON_MAP.get(weapon.weaponId)!;
@@ -59,7 +72,7 @@ export function TacticalCrosshair({ cursorPos }: { cursorPos: Point | null }) {
     : '';
 
   return (
-    <div aria-hidden="true" className="field-reticle" style={{ left: cursorPos.x, top: cursorPos.y, color }}>
+    <div ref={reticle} hidden={!active} aria-hidden="true" className="field-reticle" style={{ color }}>
       <svg width="60" height="60" viewBox="-30 -30 60 60" fill="none" stroke="currentColor">
         <circle r="1.7" fill="currentColor" />
         {reloading ? (

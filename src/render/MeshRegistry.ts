@@ -94,9 +94,6 @@ export class MeshRegistry {
     if (key === 'player') {
       attachPlayerGameplayAttachments(group);
       addPlayerEffects(group);
-      // Imported weapons are already attached to the animated hand bones.
-      const fallbackWeapon = group.children.find((child) => child.name === 'player_weapon');
-      if (fallbackWeapon) { fallbackWeapon.removeFromParent(); disposeModel(fallbackWeapon); }
       actor.setWeapon(group.userData.weaponId ?? 'pistol_9mm');
     }
     this.pending.delete(group);
@@ -112,13 +109,16 @@ export class MeshRegistry {
 
   createPlayerMesh(): THREE.Group {
     const group = new THREE.Group();
-    buildProceduralPlayerParts(group);
-    attachPlayerGameplayAttachments(group);
+    if (!this.loadedTemplates.has('player')) {
+      buildProceduralPlayerParts(group);
+      attachPlayerGameplayAttachments(group);
+    }
     this.register(group, 'player');
     return group;
   }
 
   syncPlayerWeaponVisual(playerGroup: THREE.Group, weaponId: string): void {
+    if (playerGroup.userData.weaponId === weaponId) return;
     playerGroup.userData.weaponId = weaponId;
     const actor = playerGroup.userData.importedActor as ImportedActor | undefined;
     if (actor) actor.setWeapon(weaponId);
@@ -134,7 +134,7 @@ export class MeshRegistry {
   createEnemyMesh(visualKey: string): THREE.Group {
     const group = new THREE.Group();
 
-    buildProceduralEnemyMesh(group, visualKey);
+    if (!this.loadedTemplates.has(visualKey)) buildProceduralEnemyMesh(group, visualKey);
 
     // Floating mini health bar background (shown only when damaged)
     const hpPivot = new THREE.Group();

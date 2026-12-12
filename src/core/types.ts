@@ -48,6 +48,7 @@ export interface PlayerState {
   dashCooldown: number;
   dashDirX: number;
   dashDirZ: number;
+  pendingDash: { x: number; z: number; remaining: number } | null;
   invulnTimer: number;
   dashKind: 'roll' | 'blood_mist' | 'spirit_step';
 

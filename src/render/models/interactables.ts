@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { finishObject } from './surfaceFinish';
-import { bevelBox } from './craft';
+import { batchDetails, bevelBox, detail, tube } from './craft';
+import { manorRoof } from './manorRoof';
 import { enrichProp } from './propDetails';
 import type { InteractableKind } from '@/data/schemas';
 import { createScreenTexture, enableShadows, getSoftGlowTexture } from './materials';
@@ -159,7 +160,7 @@ export function buildInteractableMesh(kind: InteractableKind, dungeonId?: string
             : 0x38bdf8;
 
       const pad = new THREE.Mesh(
-        new THREE.RingGeometry(0.86, 1.12, 36),
+        new THREE.RingGeometry(1.026, 1.108, 48),
         new THREE.MeshBasicMaterial({
           color: ringColor,
           side: THREE.DoubleSide,
@@ -174,7 +175,7 @@ export function buildInteractableMesh(kind: InteractableKind, dungeonId?: string
       group.add(pad);
 
       const innerRing = new THREE.Mesh(
-        new THREE.RingGeometry(0.56, 0.64, 32),
+        new THREE.RingGeometry(0.6, 0.634, 36),
         new THREE.MeshBasicMaterial({
           color: ringColor,
           side: THREE.DoubleSide,
@@ -209,6 +210,17 @@ export function buildInteractableMesh(kind: InteractableKind, dungeonId?: string
           }
         }
 
+        // Scrolled ends and a gilt apron on the incense table.
+        for (const side of [-1, 1]) {
+          detail(group, new THREE.BoxGeometry(0.072, 0.091, 0.64),
+            woodMat, side * 0.581, 0.922, 0).rotation.z = side * 0.24;
+          detail(group, new THREE.BoxGeometry(0.06, 0.034, 0.646),
+            goldMat, side * 0.571, 0.969, 0);
+        }
+        detail(group, new THREE.BoxGeometry(1.063, 0.038, 0.553), goldMat, 0, 0.751, 0);
+        detail(group, new THREE.BoxGeometry(0.58, 0.049, 0.051),
+          goldMat, 0, 0.666, 0.274);
+
         // Brass incense censer (香炉)
         const censer = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.12, 0.18, 12), goldMat);
         censer.position.set(0, 1.0, 0.08);
@@ -231,8 +243,10 @@ export function buildInteractableMesh(kind: InteractableKind, dungeonId?: string
         }
 
         // Glowing spirit tablet / sealing talisman (status_beacon)
+        detail(group, bevelBox(0.32, 0.57, 0.098), woodMat, 0, 1.17, -0.185);
+        detail(group, new THREE.BoxGeometry(0.35, 0.049, 0.139), goldMat, 0, 1.451, -0.185);
         const tablet = new THREE.Mesh(
-          bevelBox(0.24, 0.46, 0.08),
+          bevelBox(0.12, 0.383, 0.033),
           new THREE.MeshStandardMaterial({
             color: 0x38bdf8,
             emissive: 0x38bdf8,
@@ -255,6 +269,23 @@ export function buildInteractableMesh(kind: InteractableKind, dungeonId?: string
         const brassTrim = new THREE.Mesh(bevelBox(1.0, 0.08, 0.66), brassMat);
         brassTrim.position.y = 0.96;
         group.add(brassTrim);
+
+        // Railings and a pair of brass V stripes repeat the locomotive's nose.
+        for (const side of [-1, 1]) {
+          const stripe = detail(group, new THREE.BoxGeometry(0.494, 0.075, 0.03),
+            brassMat, side * 0.219, 0.59, 0.318);
+          stripe.rotation.z = side * 0.47;
+          tube(group, [[side * 0.39, 0.38, 0.3], [side * 0.52, 0.57, 0.385],
+            [side * 0.51, 1.12, 0.27], [side * 0.405, 1.14, -0.24],
+            [side * 0.39, 0.911, -0.25]], 0.022, brassMat);
+          const meter = detail(group, new THREE.CylinderGeometry(0.116, 0.149, 0.124, 12),
+            ironMat, side * 0.269, 1.061, -0.13);
+          meter.rotation.x = 0.56;
+          detail(group, new THREE.CylinderGeometry(0.085, 0.09, 0.048, 12),
+            brassMat, side * 0.269, 1.114, -0.093).rotation.x = 0.56;
+        }
+        for (let i = -3; i <= 3; i++)
+          detail(group, new THREE.BoxGeometry(0.048, 0.204, 0.08), brassMat, i * 0.1, 0.155, 0.307);
 
         // Twin throttle levers
         for (const lx of [-0.28, 0.28]) {
@@ -325,6 +356,7 @@ export function buildInteractableMesh(kind: InteractableKind, dungeonId?: string
         group.add(beacon);
       }
 
+      batchDetails(group);
       enableShadows(group);
       break;
     }
@@ -515,6 +547,33 @@ export function buildInteractableMesh(kind: InteractableKind, dungeonId?: string
       lintel.position.set(0, 2.26, 0);
       group.add(lintel);
 
+      if (isManor) {
+        const roof = manorRoof(1.68, 0.77, 'gate');
+        roof.position.y = 2.38;
+        group.add(roof);
+      }
+      // Brackets stay on the lintel when the panel retracts.
+      for (const s of [-1, 1]) {
+        const x = s * 0.708;
+        for (const y of [0.15, 2.086])
+          detail(group, new THREE.BoxGeometry(0.185, 0.085, 0.397), trimMat, x, y, 0);
+        if (isManor) {
+          detail(group, new THREE.BoxGeometry(0.33, 0.092, 0.49), frameMat, x * 0.94, 2.17, 0);
+          detail(group, new THREE.BoxGeometry(0.053, 0.423, 0.054), trimMat, x * 0.82, 2.054, 0.179)
+            .rotation.z = s * 0.74;
+          // Narrow hanging scrolls catch the light on each door jamb.
+          detail(group, new THREE.BoxGeometry(0.132, 1.48, 0.026), panelMat, x, 1.15, 0.184);
+          for (const y of [0.409, 1.89])
+            detail(group, new THREE.BoxGeometry(0.155, 0.039, 0.03), trimMat, x, y, 0.188);
+        } else {
+          const cylinder = detail(group, new THREE.CylinderGeometry(0.074, 0.074, 1.57, 8),
+            isExpress ? trimMat : panelMat, 0, 2.42, s * 0.127);
+          cylinder.rotation.z = Math.PI / 2;
+          detail(group, new THREE.BoxGeometry(0.165, 0.24, 0.435), frameMat, x, 2.398, 0);
+          detail(group, new THREE.BoxGeometry(0.063, 0.067, 0.465), trimMat, x, 2.51, 0);
+        }
+      }
+
       // Movable door panel group (keeps exact name 'door_panel')
       const panelGroup = new THREE.Group();
       panelGroup.position.y = 1.08;
@@ -532,11 +591,12 @@ export function buildInteractableMesh(kind: InteractableKind, dungeonId?: string
         rib.position.y = ry;
         panelGroup.add(rib);
       }
+      batchDetails(panelGroup);
       group.add(panelGroup);
 
       // Overhead status LED bar (keeps 'status_beacon')
       const led = new THREE.Mesh(
-        bevelBox(0.46, 0.1, 0.4),
+        bevelBox(0.46, 0.074, isManor ? 0.83 : 0.46),
         new THREE.MeshStandardMaterial({
           color: 0x22c55e,
           emissive: 0x22c55e,
@@ -546,7 +606,7 @@ export function buildInteractableMesh(kind: InteractableKind, dungeonId?: string
       led.position.set(0, 2.26, 0);
       led.name = 'status_beacon';
       group.add(led);
-
+      batchDetails(group);
       enableShadows(group);
       break;
     }

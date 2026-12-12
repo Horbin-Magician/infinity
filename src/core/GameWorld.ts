@@ -175,6 +175,7 @@ export class GameWorld {
     if (this.phase !== 'dungeon') return;
     if (this.paused || this.activeNoteModal) return;
     this.watchOpen = force ?? !this.watchOpen;
+    if (this.watchOpen && this.player) this.player.pendingDash = null;
   }
 
   closeNoteModal(): void {
@@ -353,6 +354,7 @@ export class GameWorld {
       dashCooldown: 0,
       dashDirX: 0,
       dashDirZ: 0,
+      pendingDash: null,
       invulnTimer: 0,
       dashKind: bloodline.dashOverride ?? 'roll',
       activeWeaponSlot: 0,
@@ -536,7 +538,10 @@ export class GameWorld {
   togglePause(force?: boolean): void {
     if (this.phase !== 'dungeon') return;
     this.paused = force ?? !this.paused;
-    if (this.paused) this.watchOpen = false;
+    if (this.paused) {
+      this.watchOpen = false;
+      if (this.player) this.player.pendingDash = null;
+    }
   }
 
   // --- Main Fixed-Step Tick ---
@@ -605,6 +610,7 @@ export class GameWorld {
       onSpawnExtractionWave: () => this.spawnEnemiesByTrigger('extraction'),
       onOpenNote: (note) => {
         this.activeNoteModal = note;
+        if (this.player) this.player.pendingDash = null;
       },
       onExtractionComplete: () => this.finishRun('extracted'),
     };

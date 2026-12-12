@@ -34,6 +34,61 @@ function key(code: string, repeat = false) {
   return event;
 }
 
+function release(code: string) {
+  window.dispatchEvent(Object.assign(new Event('keyup'), { code }));
+}
+
+it('registers a direction tapped entirely between frames once and stops immediately', () => {
+  const p = world.player!;
+  const z = p.z;
+  key('ShiftLeft');
+  key('KeyW');
+  release('KeyW');
+  release('ShiftLeft');
+  world.tick(0.02, input);
+  expect(p.z).toBeLessThan(z);
+  expect(p.isSneaking).toBe(true);
+  const stopped = p.z;
+  world.tick(0.02, input);
+  expect(p.z).toBe(stopped);
+  expect(p.isMoving).toBe(false);
+});
+
+it('keeps the direction at Space even if keys change before the frame', () => {
+  key('KeyD');
+  key('ArrowUp');
+  key('Space');
+  release('KeyD');
+  release('ArrowUp');
+  key('KeyA');
+  world.tick(0.02, input);
+  expect(world.player!.dashDirX).toBeCloseTo(Math.SQRT1_2);
+  expect(world.player!.dashDirZ).toBeCloseTo(-Math.SQRT1_2);
+  expect(input.moveX).toBe(-1);
+});
+
+it('keeps a standing dodge aimed at the cursor if walking starts in the same frame', () => {
+  const player = world.player!;
+  input.aimX = player.x;
+  input.aimZ = player.z - 2;
+  key('Space');
+  key('KeyD');
+  world.tick(0.02, input);
+  expect(player.dashDirX).toBeCloseTo(0);
+  expect(player.dashDirZ).toBeCloseTo(-1);
+  expect(input.moveX).toBe(1);
+});
+
+it('resets missed releases on mouse reentry without simulating a new click', () => {
+  window.dispatchEvent(Object.assign(new Event('mousedown'), { button: 0 }));
+  window.dispatchEvent(Object.assign(new Event('mousedown'), { button: 2 }));
+  clearOneShotInputs(input);
+  window.dispatchEvent(Object.assign(new Event('mousemove'), { buttons: 2 }));
+  expect(input).toMatchObject({ fireDown: false, secondaryDown: true, secondaryPressed: false });
+  window.dispatchEvent(Object.assign(new Event('mousemove'), { buttons: 0 }));
+  expect(input.secondaryDown).toBe(false);
+});
+
 it('clears held inputs on pause but accepts the first action immediately after resume', () => {
   key('KeyW');
   key('ShiftLeft');
@@ -58,7 +113,7 @@ it('reserves Tab for the watch and dismisses overlays without triggering combat'
   key('KeyW');
   expect(key('Tab').defaultPrevented).toBe(true);
   key('Tab', true);
-  key('Space');
+  expect(key('Space').defaultPrevented).toBe(true);
   expect(world.watchOpen).toBe(true);
   expect(input).toEqual(createEmptyInput());
   key('Escape');
@@ -84,6 +139,24 @@ it('switches once per wheel gesture, ignoring inertial tails and pinch zoom', ()
   expect(wheel(600, true)).toBe(false);
   key('Tab');
   expect(wheel(800)).toBe(false);
+});
+
+it('rejects tiny trackpad drift, horizontal scrolling and inertia from the watch', () => {
+  function swipe(timeStamp: number, deltaY: number, deltaX = 0) {
+    const event = Object.assign(new Event('wheel'), { deltaMode: 0, deltaY, deltaX });
+    window.dispatchEvent(Object.defineProperty(event, 'timeStamp', { value: timeStamp }));
+    const triggered = input.switchWeaponPressed;
+    clearOneShotInputs(input);
+    return triggered;
+  }
+  expect([swipe(0, 2), swipe(16, -2), swipe(32, 5), swipe(48, 4), swipe(64, 20)])
+    .toEqual([false, false, false, true, false]);
+  expect(swipe(250, 10, 50)).toBe(false);
+  key('Tab');
+  expect(swipe(500, 120)).toBe(false);
+  key('Escape');
+  expect(swipe(530, 50)).toBe(false);
+  expect(swipe(800, 100)).toBe(true);
 });
 
 it('pauses on blur and removes both browser listeners and state subscription on disposal', () => {

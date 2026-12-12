@@ -435,6 +435,10 @@
 
 .field-reticle {
   position: fixed;
+  top: 0;
+  left: 0;
+  transform: translate3d(-150px,-150px,0);
+  will-change: transform;
   z-index: 50;
   pointer-events: none;
   translate: -50% -50%;

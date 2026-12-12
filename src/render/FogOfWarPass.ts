@@ -17,6 +17,8 @@ import {
 export class FogOfWarPass {
   private readonly canvas: HTMLCanvasElement;
   private readonly ctx: CanvasRenderingContext2D;
+  private readonly explored: HTMLCanvasElement;
+  private readonly tiles: ImageData;
   private readonly texture: THREE.CanvasTexture;
   readonly mesh: THREE.Mesh;
 
@@ -40,10 +42,15 @@ export class FogOfWarPass {
       throw new Error('Could not acquire 2D context for FogOfWarPass');
     }
     this.ctx = ctx;
+    this.explored = document.createElement('canvas');
+    this.explored.width = nav.width;
+    this.explored.height = nav.height;
+    this.tiles = ctx.createImageData(nav.width, nav.height);
     this.scaleX = canvasW / this.worldWidth;
     this.scaleZ = canvasH / this.worldHeight;
 
     this.texture = new THREE.CanvasTexture(this.canvas);
+    this.texture.colorSpace = THREE.SRGBColorSpace;
     this.texture.generateMipmaps = false;
     this.texture.minFilter = THREE.LinearFilter;
     this.texture.magFilter = THREE.LinearFilter;
@@ -69,21 +76,24 @@ export class FogOfWarPass {
     ctx.clearRect(0, 0, w, h);
 
     // 1. Base unexplored darkness
-    const shroud = this.theme === 'huaiyin_manor' ? '5,3,3' : this.theme === 'zero_express' ? '5,4,3' : '3,5,6';
+    const shroud = this.theme === 'huaiyin_manor' ? '17,9,15' : this.theme === 'zero_express' ? '18,12,10' : '6,17,19';
     ctx.fillStyle = redCandleDark ? 'rgba(4, 2, 5, 0.96)' : `rgba(${shroud},0.88)`;
     ctx.fillRect(0, 0, w, h);
 
-    // 2. Explored tiles become semi-transparent dim shroud
-    const tileW = nav.tileSize * this.scaleX + 0.8;
-    const tileH = nav.tileSize * this.scaleZ + 0.8;
-    ctx.globalCompositeOperation = 'destination-out';
-    ctx.fillStyle = redCandleDark ? 'rgba(0,0,0,0.22)' : 'rgba(0,0,0,0.63)';
-    for (let gz = 0; gz < nav.height; gz++) {
-      for (let gx = 0; gx < nav.width; gx++) {
-        if (!nav.isExplored(gx, gz)) continue;
-        ctx.fillRect(gx * nav.tileSize * this.scaleX, gz * nav.tileSize * this.scaleZ, tileW, tileH);
-      }
+    // A bilinearly sampled cell mask gives a soft boundary without brighter
+    // seams at overlapping edges. Upload the tiny source only on exploration.
+    let changed = false;
+    for (let i = 0; i < nav.explored.length; i++) {
+      const value = nav.explored[i] ? 255 : 0;
+      if (this.tiles.data[4 * i + 3] === value) continue;
+      this.tiles.data[4 * i + 3] = value;
+      changed = true;
     }
+    if (changed) this.explored.getContext('2d')!.putImageData(this.tiles, 0, 0);
+    ctx.globalCompositeOperation = 'destination-out';
+    ctx.globalAlpha = redCandleDark ? 0.22 : 0.67;
+    ctx.drawImage(this.explored, 0, 0, w, h);
+    ctx.globalAlpha = 1;
 
     const px = player.x * this.scaleX;
     const pz = player.z * this.scaleZ;

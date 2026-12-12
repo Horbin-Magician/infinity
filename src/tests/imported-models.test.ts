@@ -101,6 +101,9 @@ it('freezes mixer time when paused, switches to movement and plays death once', 
 
 it('fits researcher clothing to animated torso and arm bones', async () => {
   const actor = new ImportedActor(await readActor('infected.glb'), 'enemy_zombie');
+  const hood = actor.root.getObjectByName('isolation_hood')!;
+  expect(hood.parent).toBeInstanceOf(THREE.Bone);
+  expect(actor.root.getObjectByName('infected_lens')!.parent).toBe(hood.parent);
   const coat=actor.root.getObjectByName('research_coat')!;
   expect(coat.parent).toBeInstanceOf(THREE.Bone);
   for (const side of ['L','R']) expect(actor.root.getObjectByName(`coat_sleeve_${side}`)!.parent).toBeInstanceOf(THREE.Bone);
@@ -116,7 +119,9 @@ it('preserves the tyrant weakspot on an animated bone and removes the cartoon fa
   const actor = new ImportedActor({ ...await readActor('brute.glb'), height: 2.5 }, 'enemy_tyrant');
   const weakspot = actor.root.getObjectByName('weakspot')!;
   expect(weakspot.parent).toBeInstanceOf(THREE.Bone);
-  expect(actor.root.getObjectByName('containment_mask')).toBeDefined();
+  expect(actor.root.getObjectByName('containment_mask')!.parent).toBeInstanceOf(THREE.Bone);
+  expect(actor.root.getObjectByName('containment_breastplate')!.parent).toBe(weakspot.parent);
+  expect(actor.root.getObjectsByProperty('name', 'lamellar_shoulder')).toHaveLength(2);
   expect(actor.root.getObjectByName('Tongue')!.visible).toBe(false);
   actor.root.updateMatrixWorld(true);
   const before = weakspot.getWorldPosition(new THREE.Vector3());

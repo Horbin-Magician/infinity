@@ -9,12 +9,24 @@ import { hasPassiveItemEffect } from './PassiveItemEffects';
 const BASE_MOVE_SPEED = 4.6;
 const SNEAK_SPEED_MULT = 0.55;
 const DASH_DURATION = 0.24;
-const DASH_COOLDOWN = 0.75;
+export const DASH_COOLDOWN = 0.75;
+const DASH_BUFFER = 0.1;
 export const DASH_STAMINA_COST = 28;
 const DASH_SPEED = 13.5;
 const SONAR_COOLDOWN_SEC = 22;
 const SONAR_DURATION_SEC = 5.0;
 const SONAR_RADIUS = 24;
+
+function dashDistance(kind: PlayerState['dashKind']) {
+  return DASH_SPEED * DASH_DURATION * (kind === 'blood_mist' ? 1.25 : 1);
+}
+
+// Strong first step, softer exit. Integrate the curve by endpoints so every
+// frame rate covers the same distance in the same time.
+function dashProgress(remaining: number) {
+  const t = 1 - remaining / DASH_DURATION;
+  return t + 0.5 * t * (1 - t);
+}
 
 export function updatePlayerMovement(
   player: PlayerState,
@@ -36,6 +48,7 @@ export function updatePlayerMovement(
   }
 
   // Cooldowns & timers
+  const canBufferDash = player.dashTimer <= 0 && player.dashCooldown <= DASH_BUFFER + 1e-6;
   player.dashCooldown = Math.max(0, player.dashCooldown - playerDt);
   player.invulnTimer = Math.max(0, player.invulnTimer - playerDt);
   player.activeSkillCooldown = Math.max(0, player.activeSkillCooldown - playerDt);
@@ -123,33 +136,39 @@ export function updatePlayerMovement(
     player.spirit = Math.min(player.maxSpirit, player.spirit + spiritRegen * playerDt);
   }
 
-  // Trigger tactical dash / blood_mist / spirit_step
-  if (input.dashPressed && player.dashTimer <= 0 && player.dashCooldown <= 0) {
-    if (player.stamina >= DASH_STAMINA_COST) {
-      player.stamina -= DASH_STAMINA_COST;
-      const moveDir = normalize(input.moveX, input.moveZ);
-      const dirX =
-        moveDir.x !== 0 || moveDir.z !== 0 ? moveDir.x : Math.cos(player.facingAngle);
-      const dirZ =
-        moveDir.x !== 0 || moveDir.z !== 0 ? moveDir.z : Math.sin(player.facingAngle);
+  const tap = input.moveX || input.moveZ ? null : input.movePressed;
+  const dir = tap ? normalize(tap.x, tap.z) : normalize(input.moveX, input.moveZ);
 
-      const startX = player.x;
-      const startZ = player.z;
-      player.dashDirX = dirX;
-      player.dashDirZ = dirZ;
-      player.dashTimer = DASH_DURATION;
-      player.dashCooldown = DASH_COOLDOWN;
-      player.dashKind = bloodline.dashOverride ?? 'roll';
-      player.invulnTimer = Math.max(player.invulnTimer, player.dashKind === 'blood_mist' ? 0.36 : 0.28);
+  // Remember a slightly early press, including the intended direction, but
+  // never spend stamina or grant protection until the roll actually starts.
+  if (input.dashPressed && canBufferDash) {
+    const requested = input.dashDirection ? normalize(input.dashDirection.x, input.dashDirection.z) : dir;
+    const direction = requested.x || requested.z
+      ? requested
+      : { x: Math.cos(player.facingAngle), z: Math.sin(player.facingAngle) };
+    player.pendingDash = { ...direction, remaining: DASH_BUFFER };
+  } else if (player.pendingDash) {
+    player.pendingDash.remaining -= playerDt;
+    if (player.pendingDash.remaining < -1e-6) player.pendingDash = null;
+  }
+  if (player.pendingDash && player.dashCooldown <= 1e-6 && player.stamina >= DASH_STAMINA_COST) {
+    player.stamina -= DASH_STAMINA_COST;
+    player.dashDirX = player.pendingDash.x;
+    player.dashDirZ = player.pendingDash.z;
+    player.pendingDash = null;
+    player.dashTimer = DASH_DURATION;
+    player.dashCooldown = DASH_COOLDOWN;
+    player.dashKind = bloodline.dashOverride ?? 'roll';
+    player.invulnTimer = Math.max(player.invulnTimer, player.dashKind === 'blood_mist' ? 0.36 : 0.28);
 
-      events.emit('dash', {
-        x: startX,
-        z: startZ,
-        toX: startX + dirX * DASH_SPEED * DASH_DURATION,
-        toZ: startZ + dirZ * DASH_SPEED * DASH_DURATION,
-        kind: player.dashKind,
-      });
-    }
+    const distance = dashDistance(player.dashKind);
+    events.emit('dash', {
+      x: player.x,
+      z: player.z,
+      toX: player.x + player.dashDirX * distance,
+      toZ: player.z + player.dashDirZ * distance,
+      kind: player.dashKind,
+    });
   }
 
   // Stamina regeneration (paused while dashing or actively blocking)
@@ -158,7 +177,22 @@ export function updatePlayerMovement(
     player.stamina = Math.min(player.maxStamina, player.stamina + regenRate * playerDt);
   }
 
-  player.isSneaking = input.sneak && player.dashTimer <= 0;
+  // Resolve the dash and any walking left in its last frame separately. A
+  // reversed input can then move away from a wall immediately on landing.
+  const startX = player.x;
+  const startZ = player.z;
+  const dashTime = Math.min(player.dashTimer, playerDt);
+  const walkTime = playerDt - dashTime;
+  if (dashTime > 0) {
+    const from = dashProgress(player.dashTimer);
+    player.dashTimer -= dashTime;
+    const distance = (dashProgress(player.dashTimer) - from) * dashDistance(player.dashKind);
+    const end = nav.moveCircle(startX, startZ, player.radius, player.dashDirX * distance, player.dashDirZ * distance);
+    player.x = end.x;
+    player.z = end.z;
+  }
+
+  player.isSneaking = (input.sneak || !!tap?.sneak) && player.dashTimer <= 0;
 
   let moveSpeed = BASE_MOVE_SPEED * bloodline.moveSpeedMult;
   if (player.traumas.includes('fracture')) {
@@ -182,28 +216,21 @@ export function updatePlayerMovement(
     moveSpeed *= sneakMult;
   }
 
-  // Split the last frame between rolling and walking. Without this split a
-  // slow frame could give the player almost an extra tile of travel.
-  const dashTime = Math.min(player.dashTimer, playerDt);
-  player.dashTimer -= dashTime;
-  const dashFraction = playerDt > 0 ? dashTime / playerDt : 0;
-  const dashSpeed = DASH_SPEED * (player.dashKind === 'blood_mist' ? 1.25 : 1);
-  const dir = normalize(input.moveX, input.moveZ);
-  player.vx = player.dashDirX * dashSpeed * dashFraction + dir.x * moveSpeed * (1 - dashFraction);
-  player.vz = player.dashDirZ * dashSpeed * dashFraction + dir.z * moveSpeed * (1 - dashFraction);
-
+  if (walkTime > 0) {
+    const distance = moveSpeed * walkTime;
+    const end = nav.moveCircle(player.x, player.z, player.radius, dir.x * distance, dir.z * distance);
+    player.x = end.x;
+    player.z = end.z;
+  }
+  // Drive footsteps and animation from real travel, including wall slides.
+  player.vx = playerDt > 0 ? (player.x - startX) / playerDt : 0;
+  player.vz = playerDt > 0 ? (player.z - startZ) / playerDt : 0;
   const speedSq = player.vx * player.vx + player.vz * player.vz;
   player.isMoving = speedSq > 0.04;
 
-  const nextX = player.x + player.vx * playerDt;
-  const nextZ = player.z + player.vz * playerDt;
-  const resolved = nav.resolveCircleCollision(nextX, nextZ, player.radius);
-  player.x = resolved.x;
-  player.z = resolved.z;
-
   // Footstep sound ripples + actual enemy hearing alert!
   if (player.isMoving && player.dashTimer <= 0) {
-    player.footstepTimer -= playerDt;
+    player.footstepTimer -= walkTime;
     if (player.footstepTimer <= 0) {
       player.footstepTimer = player.isSneaking ? 0.68 : 0.36;
       const baseNoise = player.isSneaking ? 2.2 : 6.4;

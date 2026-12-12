@@ -2,6 +2,7 @@ import * as THREE from "three";
 import type { DungeonDef } from "@/data/schemas";
 import type { GridNav } from "@/core/nav/GridNav";
 import { batchDetails, bevelBox, detail, tube } from "./craft";
+import { buildVessel, vesselSites } from "./hiveVessel";
 import { finishMaterial } from "./surfaceFinish";
 
 function surface(
@@ -177,12 +178,41 @@ export function buildWallFixture(theme: string, variant: number): THREE.Group {
   return g;
 }
 
+/** A double-happiness seal cut from straight strokes so the print is independent of installed fonts. */
+function weddingSeal(ctx: CanvasRenderingContext2D): void {
+  ctx.save();
+  ctx.translate(256, 238);
+  ctx.fillStyle = "rgba(164,37,27,.35)";
+  ctx.strokeStyle = ctx.fillStyle;
+  ctx.lineWidth = 4;
+  for (const radius of [65, 73]) {
+    ctx.beginPath();
+    ctx.arc(0, 0, radius, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  for (const side of [-1, 1]) {
+    ctx.save();
+    ctx.translate(23 * side, 0);
+    ctx.fillRect(-22, -34, 44, 5);
+    ctx.fillRect(-3, -41, 6, 19);
+    ctx.fillRect(-17, -24, 34, 5);
+    ctx.strokeRect(-15, -14, 30, 11);
+    ctx.fillRect(-13, -1, 5, 9);
+    ctx.fillRect(8, -1, 5, 9);
+    ctx.fillRect(-23, 8, 46, 5);
+    ctx.strokeRect(-16, 19, 32, 16);
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
 function floorArtwork(
   def: DungeonDef,
   room: DungeonDef["rooms"][number],
   index: number,
 ): THREE.Texture | null {
   if (typeof document === "undefined") return null;
+  if (def.id === "zero_express" && room.h <= 2) return null; // Exposed decks have no carpet.
   const canvas = document.createElement("canvas");
   canvas.width = 512;
   canvas.height = 512;
@@ -202,18 +232,64 @@ function floorArtwork(
   ctx.lineWidth = 3;
   ctx.strokeRect(22, 22, 468, 468);
   if (train) {
-    ctx.fillStyle = "rgba(74,29,31,.64)";
-    ctx.fillRect(122, 24, 268, 464);
-    ctx.strokeStyle = "rgba(166,132,82,.55)";
-    ctx.strokeRect(130, 24, 252, 464);
-    for (let y = 42; y < 490; y += 46) {
+    // The aisle runs along X, through the double doors at either end of the carriage.
+    ctx.fillStyle = "rgba(83,26,25,.75)";
+    ctx.fillRect(0, 150, 512, 212);
+    ctx.fillStyle = "rgba(34,18,17,.56)";
+    ctx.fillRect(0, 166, 512, 180);
+    ctx.strokeStyle = "rgba(192,146,80,.64)";
+    ctx.lineWidth = 2;
+    for (const y of [159, 169, 344, 354]) ctx.strokeRect(-4, y, 520, 1);
+    for (let x = 0; x < 512; x += 64) {
       ctx.save();
-      ctx.translate(256, y);
+      ctx.translate(x, 256);
+      ctx.scale(room.h / room.w, 1);
       ctx.rotate(Math.PI / 4);
-      ctx.strokeRect(-9, -9, 18, 18);
+      ctx.strokeStyle = "rgba(180,132,71,.39)";
+      ctx.strokeRect(-12, -12, 24, 24);
+      ctx.strokeRect(-6, -6, 12, 12);
       ctx.restore();
+      for (const y of [183, 329]) {
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + 27, y);
+        ctx.lineTo(x + 32, y + (y < 256 ? 7 : -7));
+        ctx.lineTo(x + 37, y);
+        ctx.lineTo(x + 64, y);
+        ctx.stroke();
+      }
     }
   } else if (manor) {
+    // Woodcut corners, curved rain cracks and scattered blossom petals on slate.
+    for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
+      ctx.save();
+      ctx.translate(256, 256);
+      ctx.scale(sx, sy);
+      ctx.translate(-234, -234);
+      ctx.strokeStyle = "rgba(180,121,61,.52)";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(9, 9, 38, 38);
+      ctx.strokeRect(18, 18, 16, 16);
+      ctx.strokeRect(0, 26, 26, 38);
+      ctx.strokeRect(26, 0, 38, 26);
+      ctx.restore();
+    }
+    if (index === 3 || index >= 6) {
+      ctx.save();
+      ctx.translate(256, 0);
+      ctx.scale(room.h / room.w, 1);
+      ctx.translate(-256, 0);
+      weddingSeal(ctx);
+      ctx.restore();
+    }
+    for (let i = 0; i < 88; i++) {
+      const side = i % 2 ? 1 : -1;
+      const x = 256 + side * (192 + 35 * Math.sin(i * 0.4) + 16 * random());
+      ctx.fillStyle = i % 3 ? "rgba(168,35,27,.72)" : "rgba(240,103,53,.52)";
+      ctx.beginPath();
+      ctx.ellipse(x, 42 + random() * 420, random() * 3 + 1, 1.65, random() * Math.PI, 0, Math.PI * 2);
+      ctx.fill();
+    }
     ctx.strokeStyle = "rgba(55,35,28,.7)";
     ctx.lineWidth = 1;
     for (let i = 0; i < 16; i++) {
@@ -250,6 +326,14 @@ function floorArtwork(
     ctx.font = "16px sans-serif";
     ctx.fillText(room.name, 42, 82);
   }
+  // Thin, irregular scratches break up the ink and stencilled paint inside each decal.
+  ctx.save();
+  ctx.globalCompositeOperation = "destination-out";
+  for (let i = 0; i < 520; i++) {
+    ctx.fillStyle = "rgba(0,0,0,.46)";
+    ctx.fillRect(random() * 512, random() * 512, 1 + random() * 16, 0.5 + random() * 1.3);
+  }
+  ctx.restore();
   // Localised stains, scuffs and paper ash; generated once, never randomised per frame.
   for (let i = 0; i < 70; i++) {
     const x = random() * 512,
@@ -279,7 +363,7 @@ function floorArtwork(
       ctx.fillRect(-2, -6, 4, 12);
     } else if (train) {
       // Loose punched tickets beside the aisle.
-      ctx.translate((i%2 ? 115 : 398) + random()*55-27, 24+random()*464);
+      ctx.translate(24 + random() * 464, (i % 2 ? 143 : 369) + random() * 55 - 27);
       ctx.rotate(random()*Math.PI);
       ctx.fillStyle = "#d1ae7159";
       ctx.fillRect(-7,-3,14,6);
@@ -309,7 +393,16 @@ export function buildRoomDressing(def: DungeonDef, nav: GridNav): THREE.Group {
   const fixtureFaces: string[] = [];
   root.userData.fixtureFaces = fixtureFaces;
   const dummy = new THREE.Object3D();
-  const matrices: THREE.Matrix4[][] = [[], []];
+  const matrices: THREE.Matrix4[][] = [[], [], []];
+  const vessels = def.id === "abyss_hive" ? vesselSites(nav) : new Set<string>();
+  root.userData.vesselTiles = vessels;
+  for (const cell of vessels) {
+    const [gx, gz] = cell.split(",").map(Number);
+    const center = nav.gridToWorldCenter(gx!, gz!);
+    matrices[2]!.push(new THREE.Matrix4().makeTranslation(center.x, 0, center.z));
+    for (const face of ["0,1", "0,-1", "1,0", "-1,0"])
+      fixtureFaces.push(`${cell},${face}`);
+  }
   def.rooms.forEach((room, index) => {
     const map = floorArtwork(def, room, index);
     if (map) {
@@ -343,6 +436,7 @@ export function buildRoomDressing(def: DungeonDef, nav: GridNav): THREE.Group {
     ];
     placements.forEach(([gx, gz, angle, normalZ], i) => {
       if (!nav.inBounds(gx, gz) || nav.getTile(gx, gz) !== "wall") return;
+      if (vessels.has(`${gx},${gz}`)) return;
       fixtureFaces.push(`${gx},${gz},${normalZ ? 0 : 1},${normalZ ? 1 : 0}`);
       const p = nav.gridToWorldCenter(gx, gz);
       dummy.position.set(
@@ -352,11 +446,14 @@ export function buildRoomDressing(def: DungeonDef, nav: GridNav): THREE.Group {
       );
       dummy.rotation.set(0, angle, 0);
       dummy.updateMatrix();
-      matrices[(index + i) % 2]!.push(dummy.matrix.clone());
+      // The manor and carriage inserts have a single shared kit.
+      const variant = def.id === "abyss_hive" ? (index + i) % 2 : 0;
+      matrices[variant]!.push(dummy.matrix.clone());
     });
   });
-  for (let variant = 0; variant < 2; variant++) {
-    const kit = buildWallFixture(def.id, variant);
+  for (let variant = 0; variant < matrices.length; variant++) {
+    if (!matrices[variant]!.length) continue;
+    const kit = variant === 2 ? buildVessel() : buildWallFixture(def.id, variant);
     kit.updateMatrix();
     for (const child of kit.children) {
       if (!(child instanceof THREE.Mesh)) continue;
@@ -370,7 +467,8 @@ export function buildRoomDressing(def: DungeonDef, nav: GridNav): THREE.Group {
       matrices[variant]!.forEach((matrix, i) =>
         instances.setMatrixAt(i, matrix),
       );
-      instances.castShadow = false;
+      if (variant === 2) instances.name = "hive_vessel";
+      instances.castShadow = variant === 2 && child.material instanceof THREE.MeshStandardMaterial;
       instances.receiveShadow = true;
       root.add(instances);
     }

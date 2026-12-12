@@ -1,6 +1,8 @@
 import * as THREE from 'three';
-import { bevelBox, cloth, skirt, contourHull, tube } from './craft';
+import { buildShadowStalker, dressTrainGuard } from './fieldCreatures';
+import { bevelBox, cloth, contourHull, batchDetails } from './craft';
 import { finishObject } from './surfaceFinish';
+import { buildManorSpirit } from './manorSpirits';
 import { enrichEnemy } from './enemyDetails';
 import type { EnemyEntity } from '@/core/types';
 import { enableShadows } from './materials';
@@ -15,6 +17,7 @@ interface EnemyAnimRefs {
   head?: THREE.Object3D;
   spinners?: THREE.Object3D[];
   orbiters?: THREE.Object3D;
+  trains?: THREE.Group[];
   weakspot?: THREE.Mesh;
   extraLimbs?: THREE.Object3D[];
 }
@@ -137,96 +140,6 @@ function buildZombieResearcher(group: THREE.Group): void {
     leftArm,
     rightArm,
     head,
-  } satisfies EnemyAnimRefs;
-}
-
-function buildShadowStalker(group: THREE.Group): void {
-  const root = new THREE.Group();
-  group.add(root);
-
-  const fleshMat = new THREE.MeshStandardMaterial({ color: 0x5c1824, roughness: 0.55, metalness: 0.15 });
-  const chitinMat = new THREE.MeshStandardMaterial({ color: 0x1e1418, roughness: 0.35, metalness: 0.45 });
-  const boneMat = new THREE.MeshStandardMaterial({ color: 0xd6cfc2, roughness: 0.65 });
-  const eyeMat = new THREE.MeshStandardMaterial({
-    color: 0xef4444,
-    emissive: 0xef4444,
-    emissiveIntensity: 3.6,
-  });
-
-  // Low predatory sinuous body
-  const thorax = new THREE.Mesh(contourHull([[-.42,0,0,0],[-.3,.12,.13,-.015],[-.12,.2,.2,0],[.12,.18,.16,.03],[.3,.1,.1,.015],[.36,0,0,0]]), fleshMat);
-  thorax.rotation.z = Math.PI / 2;
-  thorax.position.set(0.05, 0.38, 0);
-  root.add(thorax);
-
-  const abdomen = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 8), chitinMat);
-  abdomen.scale.set(1.25, 0.82, 0.9);
-  abdomen.position.set(-0.26, 0.36, 0);
-  root.add(abdomen);
-
-  // Dorsal bone ridge spikes along spine
-  for (let i = 0; i < 4; i++) {
-    const spike = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.2, 5), boneMat);
-    spike.position.set(0.2 - i * 0.17, 0.57 - i * 0.02, 0);
-    spike.rotation.z = 0.42;
-    root.add(spike);
-  }
-
-  // Whip-like spiked tail
-  const tail = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.52, 6), chitinMat);
-  tail.rotation.z = Math.PI / 2 + 0.35;
-  tail.position.set(-0.62, 0.42, 0);
-  root.add(tail);
-
-  // Elongated skull head with 4 predator eyes and mandibles
-  const head = new THREE.Group();
-  head.position.set(0.4, 0.42, 0);
-  root.add(head);
-
-  const cranium = new THREE.Mesh(contourHull([[-.18,0,0,0],[-.12,.14,.16,0],[.04,.12,.13,0],[.18,.045,.07,-.025],[.2,0,0,-.025]],12), chitinMat);
-  cranium.rotation.z = -Math.PI / 2;
-  cranium.scale.set(0.75, 1, 1.05);
-  head.add(cranium);
-
-  for (const [ex, ey, ez] of [
-    [0.08, 0.05, 0.08],
-    [0.08, 0.05, -0.08],
-    [0.14, 0.02, 0.045],
-    [0.14, 0.02, -0.045],
-  ]) {
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.028, 6, 6), eyeMat);
-    eye.position.set(ex!, ey!, ez!);
-    head.add(eye);
-  }
-
-  // 4 multi-jointed arachnid/predator legs with scythe claws
-  const extraLimbs: THREE.Object3D[] = [];
-  const legAnchors: Array<[number, number, number]> = [
-    [0.24, 0.36, -0.2],
-    [0.24, 0.36, 0.2],
-    [-0.18, 0.34, -0.2],
-    [-0.18, 0.34, 0.2],
-  ];
-  for (const [lx, ly, lz] of legAnchors) {
-    const side = Math.sign(lz);
-    const limb = new THREE.Group();
-    limb.position.set(lx, ly, lz);
-
-    tube(limb, [[0,0,0],[.025,.10,side*.14],[.055,.08,side*.25]], .041, fleshMat);
-    tube(limb, [[.055,.08,side*.25],[.09,-.10,side*.32],[.17,-.34,side*.34]], .025, chitinMat);
-    const joint = new THREE.Mesh(new THREE.IcosahedronGeometry(.065,1), chitinMat);
-    joint.position.set(.055,.08,side*.25); limb.add(joint);
-
-    root.add(limb);
-    extraLimbs.push(limb);
-  }
-
-  enableShadows(root);
-  group.userData.enemyAnim = {
-    kind: 'enemy_stalker',
-    bodyRoot: root,
-    head,
-    extraLimbs,
   } satisfies EnemyAnimRefs;
 }
 
@@ -367,292 +280,13 @@ function buildTyrantBoss(group: THREE.Group): void {
   } satisfies EnemyAnimRefs;
 }
 
-function buildPaperWraith(group: THREE.Group): void {
-  const root = new THREE.Group();
-  group.add(root);
-
-  const paperMat = new THREE.MeshStandardMaterial({
-    color: 0xcac3a8,
-    roughness: 0.85,
-    emissive: 0x0f766e,
-    emissiveIntensity: 0.08,
-  });
-  const trimMat = new THREE.MeshStandardMaterial({
-    color: 0x991b1b,
-    emissive: 0x7f1d1d,
-    emissiveIntensity: 0.45,
-    roughness: 0.7,
-  });
-  const talismanMat = new THREE.MeshStandardMaterial({
-    color: 0xfef08a,
-    emissive: 0xf59e0b,
-    emissiveIntensity: 1.4,
-    side: THREE.DoubleSide,
-  });
-  const darkInkMat = new THREE.MeshBasicMaterial({ color: 0x090d14 });
-  const blushMat = new THREE.MeshBasicMaterial({ color: 0xdc2626 });
-
-  // Multi-tiered pleated paper burial gown floating slightly off ground
-  const lowerSkirt = new THREE.Mesh(skirt(0.18,0.42,0.92,8), paperMat);
-  lowerSkirt.position.y = 1.12;
-  root.add(lowerSkirt);
-
-  const upperTunic = new THREE.Mesh(skirt(0.16,0.28,0.56,8), paperMat);
-  upperTunic.position.y = 1.4;
-  root.add(upperTunic);
-
-  // Crimson funerary waist sash & collar trim
-  const sash = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.045, 6, 12), trimMat);
-  sash.rotation.x = Math.PI / 2;
-  sash.position.y = 0.94;
-  root.add(sash);
-
-  const sashTail = new THREE.Mesh(cloth(0.14, 0.55, 2, 0.04), trimMat);
-  sashTail.rotation.y = Math.PI / 2;
-  sashTail.position.set(0.24, 0.68, 0);
-  sashTail.rotation.z = -0.15;
-  root.add(sashTail);
-
-  // Wide stiff paper sleeves raised forward
-  const makeSleeve = (side: -1 | 1) => {
-    const arm = new THREE.Group();
-    arm.position.set(0.06, 1.2, side * 0.24);
-    const sleeve = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.48, 5), paperMat);
-    sleeve.rotation.z = -Math.PI / 2 + 0.2;
-    sleeve.position.set(0.2, -0.06, 0);
-    arm.add(sleeve);
-    const cuff = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.018, 6, 8), trimMat);
-    cuff.rotation.y = Math.PI / 2;
-    cuff.position.set(0.4, -0.11, 0);
-    arm.add(cuff);
-    return arm;
-  };
-  const leftArm = makeSleeve(-1);
-  const rightArm = makeSleeve(1);
-  root.add(leftArm, rightArm);
-
-  // Pale paper-mâché oval head with painted features & mourning hat
-  const head = new THREE.Group();
-  head.position.y = 1.56;
-  root.add(head);
-
-  const face = new THREE.Mesh(
-    contourHull([[-.23,0,0,0],[-.17,.105,.09,.035],[-.06,.17,.15,.01],[.1,.17,.16,0],[.2,.12,.11,-.015],[.23,0,0,0]],12),
-    new THREE.MeshStandardMaterial({ color: 0xded5bb, roughness: 0.9 })
-  );
-  face.scale.set(0.95, 1.18, 0.92);
-  head.add(face);
-
-  // Traditional paper servant cap
-  const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.17, 0.16, 8), darkInkMat);
-  cap.position.y = 0.18;
-  head.add(cap);
-
-  // Painted black slit eyes & eerie crimson cheeks
-  for (const side of [-1, 1]) {
-    const eye = new THREE.Mesh(bevelBox(0.03, 0.025, 0.065), darkInkMat);
-    eye.position.set(0.165, 0.04, side * 0.068);
-    head.add(eye);
-
-    const cheek = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.02, 10), blushMat);
-    cheek.rotation.z = Math.PI / 2;
-    cheek.position.set(0.165, -0.03, side * 0.095);
-    head.add(cheek);
-  }
-
-  // Forehead Daoist yellow talisman strip
-  const talisman = new THREE.Mesh(new THREE.PlaneGeometry(0.12, 0.28), talismanMat);
-  talisman.rotation.y = Math.PI / 2;
-  talisman.position.set(0.21, 0.02, 0);
-  head.add(talisman);
-
-  // Ghostly orbiting jade wisps
-  const orbiters = new THREE.Group();
-  orbiters.position.y = 0.55;
-  const wispMat = new THREE.MeshBasicMaterial({
-    color: 0x34d399,
-    transparent: true,
-    opacity: 0.85,
-  });
-  for (let i = 0; i < 3; i++) {
-    const ang = (i / 3) * Math.PI * 2;
-    const wisp = new THREE.Mesh(new THREE.OctahedronGeometry(0.055, 0), wispMat);
-    wisp.position.set(Math.cos(ang) * 0.55, (i % 2) * 0.18, Math.sin(ang) * 0.55);
-    orbiters.add(wisp);
-  }
-  root.add(orbiters);
-
-  enableShadows(root);
-  group.userData.enemyAnim = {
-    kind: 'enemy_wraith',
-    bodyRoot: root,
-    leftArm,
-    rightArm,
-    head,
-    orbiters,
-  } satisfies EnemyAnimRefs;
-}
-
-function buildGhostBrideBoss(group: THREE.Group): void {
-  const root = new THREE.Group();
-  group.add(root);
-
-  const silkCrimson = new THREE.MeshStandardMaterial({
-    color: 0x991b1b,
-    emissive: 0x6b1111,
-    emissiveIntensity: 0.12,
-    roughness: 0.42,
-    metalness: 0.18,
-  });
-  const outerVeilMat = new THREE.MeshStandardMaterial({
-    color: 0xdc2626,
-    emissive: 0xef4444,
-    emissiveIntensity: 0.12,
-    transparent: true,
-    opacity: 0.82,
-    side: THREE.DoubleSide,
-  });
-  const goldMat = new THREE.MeshStandardMaterial({
-    color: 0xc3a467,
-    emissive: 0xd97706,
-    emissiveIntensity: 0.08,
-    roughness: 0.22,
-    metalness: 0.92,
-  });
-  const jadeSpiritMat = new THREE.MeshBasicMaterial({
-    color: 0x34d399,
-    transparent: true,
-    opacity: 0.9,
-  });
-
-  // Layered imperial crimson wedding gown (凤冠霞帔)
-  const lowerGown = new THREE.Mesh(skirt(0.22,0.62,1.35,12), silkCrimson);
-  lowerGown.position.y = 1.555;
-  root.add(lowerGown);
-
-  // Translucent spectral outer train
-  const outerTrain = new THREE.Mesh(skirt(0.25,0.76,1.15,12), outerVeilMat);
-  outerTrain.position.y = 1.295;
-  root.add(outerTrain);
-
-  // Gold-embroidered cloud-shoulder capelet (云肩)
-  const cloudShoulder = new THREE.Mesh(skirt(0.13, 0.46, 0.26, 6), silkCrimson);
-  cloudShoulder.position.y = 1.73;
-  root.add(cloudShoulder);
-
-  // Crimson embroidered front stole (霞帔)
-  const stole = new THREE.Mesh(cloth(0.24, 1.05, 3, 0.035), silkCrimson);
-  stole.rotation.y = Math.PI / 2;
-  stole.position.set(0.34, 1.02, 0);
-  stole.rotation.z = -0.24;
-  root.add(stole);
-
-  // Billowing long red silk water-sleeves (水袖)
-  const makeWaterSleeve = (side: -1 | 1) => {
-    const arm = new THREE.Group();
-    arm.position.set(0.08, 1.54, side * 0.34);
-    const upperSleeve = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.56, 8), silkCrimson);
-    upperSleeve.rotation.z = -Math.PI / 2 + 0.32;
-    upperSleeve.position.set(0.22, -0.08, side * 0.08);
-    arm.add(upperSleeve);
-
-    const silkRibbon = new THREE.Mesh(cloth(0.24,0.58,3,0.18), silkCrimson);
-    silkRibbon.position.set(0.5, -0.47, side * 0.16);
-    silkRibbon.rotation.y = Math.PI / 2;
-    silkRibbon.rotation.z = -0.35;
-    arm.add(silkRibbon);
-    return arm;
-  };
-  const leftArm = makeWaterSleeve(-1);
-  const rightArm = makeWaterSleeve(1);
-  root.add(leftArm, rightArm);
-
-  // Head + Crimson Bridal Veil (红盖头) + Elaborate Golden Phoenix Crown (凤冠)
-  const head = new THREE.Group();
-  head.position.y = 1.94;
-  root.add(head);
-
-  const skull = new THREE.Mesh(
-    new THREE.SphereGeometry(0.19, 12, 10),
-    new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.7 })
-  );
-  head.add(skull);
-
-  // Eerie glowing ghostly eyes peeking beneath the veil
-  for (const side of [-1, 1]) {
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.032, 8, 8), jadeSpiritMat);
-    eye.position.set(0.17, 0.02, side * 0.065);
-    head.add(eye);
-  }
-
-  // Draped crimson wedding veil
-  const veil = new THREE.Mesh(skirt(0.24,0.31,0.46,8), outerVeilMat);
-  veil.position.y = 0.21;
-  head.add(veil);
-
-  // Golden Phoenix Crown tiers & filigree arcs
-  const crownBase = new THREE.Mesh(new THREE.TorusGeometry(0.23, 0.042, 8, 20), goldMat);
-  crownBase.rotation.x = Math.PI / 2;
-  crownBase.position.y = 0.2;
-  head.add(crownBase);
-
-  const crownUpper = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.032, 8, 16), goldMat);
-  crownUpper.rotation.x = Math.PI / 2;
-  crownUpper.position.y = 0.34;
-  head.add(crownUpper);
-
-  // Phoenix crest wings & hanging tassel beads
-  for (const side of [-1, 1]) {
-    const wing = new THREE.Mesh(bevelBox(0.05, 0.24, 0.18), goldMat);
-    wing.position.set(0.04, 0.32, side * 0.24);
-    wing.rotation.x = side * 0.45;
-    head.add(wing);
-
-    const tassel = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.022, 0.34, 6), goldMat);
-    tassel.position.set(0.06, 0.02, side * 0.26);
-    head.add(tassel);
-  }
-  const topRuby = new THREE.Mesh(
-    new THREE.OctahedronGeometry(0.075, 0),
-    new THREE.MeshStandardMaterial({ color: 0xf43f5e, emissive: 0xf43f5e, emissiveIntensity: 3.2 })
-  );
-  topRuby.position.set(0.12, 0.42, 0);
-  head.add(topRuby);
-
-  // Orbiting ghostly bridal lanterns / spirit orbs
-  const orbiters = new THREE.Group();
-  orbiters.position.y = 1.25;
-  for (let i = 0; i < 4; i++) {
-    const ang = (i / 4) * Math.PI * 2;
-    const orb = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.09, 0),
-      i % 2 === 0
-        ? jadeSpiritMat
-        : new THREE.MeshBasicMaterial({ color: 0xf43f5e, transparent: true, opacity: 0.9 })
-    );
-    orb.position.set(Math.cos(ang) * 0.92, Math.sin(i * 1.5) * 0.22, Math.sin(ang) * 0.92);
-    orbiters.add(orb);
-  }
-  root.add(orbiters);
-
-  enableShadows(root);
-  group.userData.enemyAnim = {
-    kind: 'enemy_bride',
-    bodyRoot: root,
-    leftArm,
-    rightArm,
-    head,
-    orbiters,
-  } satisfies EnemyAnimRefs;
-}
-
 function buildSteamAutomaton(group: THREE.Group): void {
   const root = new THREE.Group();
   group.add(root);
 
-  const brassMat = new THREE.MeshStandardMaterial({ color: 0xb99a62, roughness: 0.45, metalness: 0.65 });
-  const darkBronzeMat = new THREE.MeshStandardMaterial({ color: 0x436665, roughness: 0.58, metalness: 0.5 });
-  const ironMat = new THREE.MeshStandardMaterial({ color: 0x292524, roughness: 0.5, metalness: 0.78 });
+  const brassMat = new THREE.MeshStandardMaterial({ color: 0x9a6837, roughness: 0.45, metalness: 0.65 });
+  const darkBronzeMat = new THREE.MeshStandardMaterial({ color: 0x273432, roughness: 0.58, metalness: 0.5 });
+  const ironMat = new THREE.MeshStandardMaterial({ color: 0x1f2023, roughness: 0.5, metalness: 0.78 });
   const furnaceMat = new THREE.MeshStandardMaterial({
     color: 0xfbbf24,
     emissive: 0xf97316,
@@ -763,10 +397,6 @@ function buildSteamAutomaton(group: THREE.Group): void {
   const dome = new THREE.Mesh(contourHull([[-.22,0,0,0],[-.21,.21,.22,0],[.08,.25,.25,0],[.19,.18,.20,-.025],[.24,.08,.10,-.04],[.25,0,0,-.04]],16), brassMat);
   head.add(dome);
 
-  const crest = new THREE.Mesh(bevelBox(0.36, 0.12, 0.05), darkBronzeMat);
-  crest.position.set(-0.02, 0.24, 0);
-  head.add(crest);
-
   const lensRing = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.14, 0.12, 12), ironMat);
   lensRing.rotation.z = Math.PI / 2;
   lensRing.position.set(0.22, 0.02, 0);
@@ -776,6 +406,8 @@ function buildSteamAutomaton(group: THREE.Group): void {
   lens.rotation.z = Math.PI / 2;
   lens.position.set(0.24, 0.02, 0);
   head.add(lens);
+  for (const part of [root, head, gearGroup, leftLeg, rightLeg, leftArm, rightArm]) batchDetails(part);
+  dressTrainGuard(root, head, [leftArm, rightArm], [leftLeg, rightLeg]);
 
   enableShadows(root);
   group.userData.enemyAnim = {
@@ -945,10 +577,8 @@ export function buildProceduralEnemyMesh(group: THREE.Group, visualKey: string):
       buildShadowStalker(group);
       break;
     case 'enemy_wraith':
-      buildPaperWraith(group);
-      break;
     case 'enemy_bride':
-      buildGhostBrideBoss(group);
+      buildManorSpirit(group, visualKey === 'enemy_bride');
       break;
     case 'enemy_automaton':
       buildSteamAutomaton(group);
@@ -960,7 +590,7 @@ export function buildProceduralEnemyMesh(group: THREE.Group, visualKey: string):
       buildZombieResearcher(group);
       break;
   }
-  enrichEnemy(group, visualKey);
+  if (visualKey !== 'enemy_wraith' && visualKey !== 'enemy_bride') enrichEnemy(group, visualKey);
   finishObject(group, visualKey === 'enemy_wraith' ? 'paper' : undefined);
 }
 
@@ -992,22 +622,32 @@ export function animateEnemyMesh(
       anim.leftArm.rotation.y = spread;
       anim.rightArm.rotation.y = -spread;
     }
-    if (anim.orbiters) {
-      anim.orbiters.rotation.y = t * (anim.kind === 'enemy_bride' ? 2.2 : 1.7);
+    if (anim.orbiters) anim.orbiters.rotation.y = t * (anim.kind === 'enemy_bride' ? 1.12 : 1.7);
+    if (anim.head) {
+      anim.head.rotation.x = 0.09 * Math.sin(t * 1.24) + (isWindup ? 0.23 : 0);
+      anim.head.rotation.y = 0.11 * Math.cos(t * 1.15);
     }
+    anim.trains?.forEach((train, index) => {
+      train.rotation.z = -0.12 - 0.19 * moveFactor + Math.sin(t * 2.4 + index) * 0.095;
+      train.rotation.y = Math.cos(t * 2.1 + index * 2) * 0.14;
+    });
   } else if (anim.kind === 'enemy_stalker') {
     // Rapid arachnid skitter
     const skitter = t * 18;
     anim.bodyRoot.position.y = isWindup ? -0.06 : Math.abs(Math.sin(skitter)) * 0.05 * moveFactor;
     anim.bodyRoot.rotation.z = isWindup ? 0.18 : 0;
+    if (anim.head) anim.head.rotation.z = isWindup ? 0.17 : 0.05 * Math.sin(t * 4.8);
     if (anim.extraLimbs) {
       anim.extraLimbs.forEach((limb, idx) => {
         const dir = idx % 2 === 0 ? 1 : -1;
-        limb.rotation.y = Math.sin(skitter + idx * 1.6) * 0.45 * moveFactor * dir;
+        const cycle = skitter + (idx === 0 || idx === 3 ? 0 : Math.PI);
+        limb.rotation.y = Math.sin(cycle) * 0.31 * moveFactor * dir;
+        limb.rotation.x = Math.max(0, Math.cos(cycle)) * 0.21 * moveFactor * dir;
       });
     }
   } else {
     // Bipedal gait (zombie, tyrant, automaton, rival)
+    if (anim.kind === 'enemy_automaton' && anim.head) anim.head.rotation.y = isWindup ? 0 : Math.sin(t * 1.8) * 0.23;
     const freq = anim.kind === 'enemy_tyrant' ? 7.0 : anim.kind === 'enemy_rival' ? 12.0 : 8.5;
     const stride = Math.sin(t * freq) * 0.52 * moveFactor;
     if (anim.leftLeg && anim.rightLeg) {

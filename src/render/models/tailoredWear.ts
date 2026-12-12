@@ -43,7 +43,7 @@ export function addTailoredWear(
   root.updateMatrixWorld(true);
   const center = torso.getWorldPosition(new THREE.Vector3());
   const fabric = new THREE.MeshStandardMaterial({
-    color: researcher ? 0x9eaa94 : kind === "player" ? 0x405158 : 0x62443d,
+    color: researcher ? 0x899a83 : kind === "player" ? 0x405158 : 0x62443d,
     roughness: 0.92,
     side: THREE.DoubleSide,
   });
@@ -132,29 +132,11 @@ export function addTailoredWear(
   badge.name = "identity_badge";
   detail(clothes, bevelBox(0.028, 0.035, 0.055), dark, 0.378, 0.065, -0.15);
   if (researcher) {
-    const stain = new THREE.MeshStandardMaterial({
-      color: 0x462523,
-      roughness: 0.76,
-    });
-    finishMaterial(stain, "cloth");
-    for (let i = 0; i < 4; i++) {
-      const tear = detail(
-        clothes,
-        plate(
-          [
-            [-0.02, 0.05],
-            [0.025, 0.03],
-            [0.01, -0.07],
-          ],
-          0.004,
-        ),
-        stain,
-        0.36,
-        -0.2 - i * 0.055,
-        0.09 + i * 0.025,
-      );
-      tear.rotation.y = Math.PI / 2;
-    }
+    // Cap the sleeve openings and tie the coat into the isolation hood.
+    const mantle = detail(clothes, new THREE.SphereGeometry(1, 14, 8), fabric, -0.08, 0.195, 0);
+    mantle.scale.set(0.327, 0.225, 0.449);
+    const bib = detail(clothes, new THREE.SphereGeometry(1, 14, 8), dark, 0.044, 0.221, 0);
+    bib.scale.set(0.296, 0.199, 0.356);
   }
   batchDetails(clothes);
   clothes.traverse((o) => {
@@ -188,6 +170,9 @@ export function addTailoredWear(
         new THREE.Vector3(0, 1, 0),
         start.clone().sub(end).normalize(),
       );
+      const seam = detail(sleeve, new THREE.CylinderGeometry(0.185, 0.185, 0.045, 14),
+        dark, 0, -start.distanceTo(end) * 0.416, 0);
+      seam.receiveShadow = true;
       sleeve.name = `coat_sleeve_${side}`;
       sleeve.castShadow = sleeve.receiveShadow = true;
       root.add(sleeve);

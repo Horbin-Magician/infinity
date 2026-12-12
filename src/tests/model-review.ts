@@ -1,6 +1,7 @@
 // Local art review only; deliberately excluded from the production entry.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { createScarf, animateScarf } from '@/render/models/scarf';
 import { MeshRegistry } from '@/render/MeshRegistry';
 import { createProceduralEnvMap } from '@/render/models/materials';
 import { createWeaponMount } from '@/render/models/weapons';
@@ -19,7 +20,8 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.15;
 document.body.append(renderer.domElement);
 const scene = new THREE.Scene();
-scene.background = new THREE.Color('#111820');
+scene.background = new THREE.Color('#0a1416');
+scene.fog = new THREE.FogExp2(0x0a1416, 0.014);
 scene.environment = createProceduralEnvMap(renderer);
 scene.environmentIntensity = 0.65;
 scene.add(new THREE.HemisphereLight(0xc0dae5, 0x393142, 2.2));
@@ -89,10 +91,27 @@ if (focus !== null) {
 }
 
 if (items.length === 1) {
-  const boss = items[0]?.[1].userData.importedActor?.visualKey === 'enemy_tyrant';
+  const boss = items[0]?.[1].userData.importedActor?.visualKey === 'enemy_tyrant' ||
+    items[0]?.[1].userData.enemyAnim?.kind === 'enemy_bride';
   camera.position.set(boss ? 4.2 : 3.5, boss ? 3.8 : 3.1, boss ? 5.7 : 4.7);
   controls.target.set(0, boss ? 1.25 : 1.0, 0);
   controls.update();
+}
+const cast = set === 'characters' && items.length > 1;
+if (cast) {
+  camera.position.set(0, 11.9, 15.55);
+  camera.zoom = Math.min(1, camera.aspect / 1.43);
+  camera.updateProjectionMatrix();
+  controls.target.set(0, 0.7, 0);
+  controls.update();
+}
+const traveller = items.find(([name]) => name === '轮回者')?.[1];
+const scarf = traveller?.getObjectByName('scarf_anchor') ? createScarf() : null;
+if (scarf) {
+  scarf.rotation.y = Math.PI + 0.08;
+  scarf.scale.set(0.94, 1, 1);
+  scarf.getObjectByName('collar')!.visible = false;
+  scene.add(scarf);
 }
 const toolbar = document.createElement('div');
 toolbar.style.cssText = 'position:absolute;right:24px;top:24px;z-index:2;display:flex;gap:10px;align-items:center';
@@ -112,32 +131,41 @@ const labels: Array<{ el: HTMLElement; position: THREE.Vector3 }> = [];
 items.forEach(([name, model], i) => {
   const cols = items.length === 1 ? 1 : set === 'weapons' || set === 'architecture' ? 3 : 4;
   const x = ((i % cols) - (cols - 1) / 2) * (set === 'architecture' ? 5.2 : 3.5),
-    z = (Math.floor(i / cols) - (Math.ceil(items.length / cols) - 1) / 2) * 4.3;
+    z = (Math.floor(i / cols) - (Math.ceil(items.length / cols) - 1) / 2) * (cast ? 6.55 : 4.3);
   model.position.set(x, 0.13, z);
-  model.rotation.y = set === 'architecture' ? -0.15 : -0.7;
+  model.rotation.y = set === 'architecture' ? -0.15 : set === 'characters'
+    ? (items.length === 1 ? -0.51 : -1.2) : -0.7;
+  const ring = model.getObjectByName('player_ring');
+  if (ring) ring.visible = false;
   const beam = model.getObjectByName('flashlight_beam');
   if (beam) beam.visible = false;
   scene.add(model);
   const base = new THREE.Mesh(
     new THREE.CylinderGeometry(1.35, 1.42, 0.12, 48),
-    new THREE.MeshStandardMaterial({ color: 0x27323e, roughness: 0.7 })
+    new THREE.MeshStandardMaterial({ color: 0x202e30, roughness: 0.67 })
   );
   base.position.set(x, 0.06, z);
   base.receiveShadow = true;
   scene.add(base);
+  const inlay = new THREE.Mesh(new THREE.RingGeometry(1.225, 1.24, 96),
+    new THREE.MeshStandardMaterial({ color: 0xc18c4e, roughness: 0.54, metalness: 0.5 }));
+  inlay.rotation.x = -Math.PI / 2;
+  inlay.position.set(x, 0.126, z);
+  scene.add(inlay);
   const el = document.createElement('a');
   el.className = 'label';
   el.textContent = name;
   const url = new URL(location.href);
-  url.searchParams.set('focus', String(focus === null ? i : focus));
+  if (focus === null) url.searchParams.set('focus', String(i));
+  else url.searchParams.delete('focus');
   el.href = url.toString();
   el.style.pointerEvents = 'auto';
   document.getElementById('labels')!.append(el);
-  labels.push({ el, position: new THREE.Vector3(x, 0, z + 1.6) });
+  labels.push({ el, position: new THREE.Vector3(x, 0, z + (cast ? 1.43 : 1.6)) });
 });
 const floor = new THREE.Mesh(
-  new THREE.PlaneGeometry(100, 100),
-  new THREE.MeshStandardMaterial({ color: 0x161f29, roughness: 0.86 })
+  new THREE.PlaneGeometry(400, 400),
+  new THREE.MeshStandardMaterial({ color: 0x0f1a1c, roughness: 0.86 })
 );
 floor.rotation.x = -Math.PI / 2;
 floor.position.y = -0.02;
@@ -145,6 +173,7 @@ floor.receiveShadow = true;
 scene.add(floor);
 window.addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight;
+  if (cast) camera.zoom = Math.min(1, camera.aspect / 1.43);
   camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
 });
@@ -186,9 +215,13 @@ renderer.setAnimationLoop(() => {
     const actor = model.userData.importedActor;
     if (actor) { actor.play(animationSelect.value, 0.15, animationSelect.value === 'Death'); actor.updateDeath(frozen ? 0 : dt); }
   }
+  if (scarf && traveller) {
+    traveller.getObjectByName('scarf_anchor')!.getWorldPosition(scarf.position);
+    animateScarf(scarf, previewElapsed);
+  }
   controls.update();
   renderer.render(scene, camera);
-  stats.textContent = `${renderer.info.render.triangles.toLocaleString()} triangles · ${renderer.info.render.calls} draw calls\n` + items.map(([name, m]) => {
+  stats.textContent = `${renderer.info.render.triangles.toLocaleString()} triangles · ${renderer.info.render.calls} draw calls\n` + (items.length > 1 ? [] : items).map(([name, m]) => {
     const a = m.userData.importedActor;
     return `${name}: ${a ? `${a.actions.size} clips / ${a.materials.length} materials / ${a.root.userData.animation}` : '程序模型'}`;
   }).join('\n') + (registry.errors.length ? `\n${registry.errors.join('\n')}` : '');

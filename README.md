@@ -85,6 +85,7 @@ npm run dev:review
 
 ## 设计与技术文档
 
+- [角色与场景前后对比、操作手感及渲染统计](docs/08-INK-AND-MOTION.md)
 - [0.3.0 回声追迹与实机截图](docs/06-ECHO-RELEASE.md)
 - [插画来源与生成提示词](docs/07-ART-SOURCES.md)
 - [游戏设计](docs/01-GDD.md)
@@ -96,7 +97,8 @@ npm run dev:review
 
 主角、感染者、暴君和敌对轮回者已接入本地 GLB 骨骼角色，支持独立动画混合、受击和敌人死亡。角色基础资源来自 Quaternius 的 CC0 Zombie Apocalypse Kit，经过比例、配色、武器挂点与暴君束缚装甲适配；来源和许可见 [模型资源说明](public/assets/models/CREDITS.md)。六种原有武器、腕表、技能特效和血条保留。模型异步加载失败时使用程序模型，加载成功后替换已存在的角色。
 
-其余四类敌人使用重塑后的截面、曲线与褶皱几何；研究员实验服、孤狼面罩与电磁枪、三副本主题陈设和撤离地标已接入。局内包含主题光照、材质层次、接触阴影与分类死亡表现。实现、截图、性能数据和质量边界见 [美术升级记录](docs/05-ART-UPGRADE.md)。
+轮回者与孤狼 K 使用骨骼驱动的新造型，另外四类敌人由程序生成。主神空间延续封面的日食、水面与朱红围巾。三关的建筑、灯影与撤离地标对应选关插画。查看[最新角色、实机对比与操作说明](docs/08-INK-AND-MOTION.md)或[早期美术升级记录](docs/05-ART-UPGRADE.md)。
+
 运行 `npm run dev:review` 后打开 `http://localhost:5174/review/models.html`，切换角色、道具、武器和建筑；拖动旋转、滚轮缩放，点击名称查看单体。右上方可切换角色动作并暂停，左下方显示动作数与绘制统计。道具可添加 `&theme=huaiyin_manor` 或 `&theme=zero_express` 查看主题变体。实战检视使用 `review/index.html?state=pause&dungeon=huaiyin_manor`，副本参数也支持 `abyss_hive`、`zero_express`。固定美术验收入口为 `review/index.html?state=art`，可切换副本、敌人数、动作、武器和技能效果，查看帧间隔与资源计数。这些页面不写入玩家存档，也不进入生产构建。
 
 建筑使用实例化构件，新增静态装饰按材质合并，角色关节、弱点、武器切换与机关动画节点独立保留。模型测试检查几何有效性、面数预算、动画兼容和资源释放；实际帧率仍取决于显卡、分辨率和同屏敌人数。

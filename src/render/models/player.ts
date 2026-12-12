@@ -27,13 +27,13 @@ export function buildProceduralPlayerParts(group: THREE.Group): void {
   bodyRoot.name = 'player_body_root';
   group.add(bodyRoot);
 
-  // Palette & PBR materials
-  const undersuitMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.72, metalness: 0.25 });
-  const armorMat = new THREE.MeshStandardMaterial({ color: 0x435764, roughness: 0.6, metalness: 0.38 });
-  const plateAccentMat = new THREE.MeshStandardMaterial({ color: 0xb9c4ba, roughness: 0.52, metalness: 0.38 });
-  const trimSteelMat = new THREE.MeshStandardMaterial({ color: 0xc2a574, roughness: 0.4, metalness: 0.72 });
+  // Keep the loading silhouette in the same ink, canvas and aged brass palette.
+  const undersuitMat = new THREE.MeshStandardMaterial({ color: 0x152323, roughness: 0.82, metalness: 0.12 });
+  const armorMat = new THREE.MeshStandardMaterial({ color: 0x304440, roughness: 0.82, metalness: 0.1 });
+  const plateAccentMat = new THREE.MeshStandardMaterial({ color: 0x546255, roughness: 0.73, metalness: 0.18 });
+  const trimSteelMat = new THREE.MeshStandardMaterial({ color: 0x94714b, roughness: 0.55, metalness: 0.6 });
   const capeMat = new THREE.MeshStandardMaterial({
-    color: 0x9b4e35,
+    color: 0x283534,
     roughness: 0.82,
     metalness: 0.1,
     side: THREE.DoubleSide,
@@ -47,8 +47,8 @@ export function buildProceduralPlayerParts(group: THREE.Group): void {
     metalness: 0.3,
   });
   const watchMat = new THREE.MeshStandardMaterial({
-    color: 0x38bdf8,
-    emissive: 0x0ea5e9,
+    color: 0xffbd54,
+    emissive: 0xff6307,
     emissiveIntensity: 1.4,
   });
 
@@ -269,7 +269,7 @@ export function buildProceduralPlayerParts(group: THREE.Group): void {
   shieldShell.visible = false;
   group.add(shieldShell);
 
-  // Readable expedition silhouette: ivory breastplate, brass fasteners, rust cloth.
+  // Cloth panels and brass fasteners.
   const tailoring = new THREE.Group();
   const breast = detail(
     tailoring,
@@ -377,15 +377,10 @@ export function buildProceduralPlayerParts(group: THREE.Group): void {
  */
 export function attachPlayerGameplayAttachments(group: THREE.Group): void {
   const rig = group.userData.playerRig as PlayerRigRefs | undefined;
-  const weaponMount = createWeaponMount();
-
   if (rig) {
-    // Attach inside rightArm so weapon naturally sways & recoils with arm!
+    const weaponMount = createWeaponMount();
     weaponMount.position.set(0.36, -0.16, -0.05);
     rig.rightArm.add(weaponMount);
-  } else {
-    weaponMount.position.set(0.45, 0.92, 0.2);
-    group.add(weaponMount);
   }
 
   // Subtle low-profile volumetric flashlight glow kept strictly below wall height (2.4m)
@@ -401,6 +396,18 @@ export function attachPlayerGameplayAttachments(group: THREE.Group): void {
     depthWrite: false,
     blending: THREE.AdditiveBlending,
   });
+  // Fade out the far edge and graze the sides of the light shaft.
+  coneMat.forceSinglePass = true;
+  coneMat.onBeforeCompile = (shader) => {
+    shader.vertexShader = 'varying vec2 shaft;\n' + shader.vertexShader.replace(
+      '#include <project_vertex>',
+      '#include <project_vertex>\nshaft = vec2(uv.y, dot(normalize(normalMatrix * normal), normalize(-mvPosition.xyz)));'
+    );
+    shader.fragmentShader = 'varying vec2 shaft;\n' + shader.fragmentShader.replace(
+      '#include <color_fragment>',
+      '#include <color_fragment>\ndiffuseColor.a *= smoothstep(0.0, 0.58, shaft.x) * smoothstep(0.0, 0.62, abs(shaft.y));'
+    );
+  };
   const beam = new THREE.Mesh(coneGeo, coneMat);
   beam.position.set(0.28, 0.58, 0);
   beam.name = 'flashlight_beam';
@@ -422,6 +429,8 @@ export function attachPlayerGameplayAttachments(group: THREE.Group): void {
       depthWrite: false,
     })
   );
+  outerRing.name = 'dodge_meter';
+  outerRing.renderOrder = 9;
   outerRing.rotation.x = -Math.PI / 2;
   ringGroup.add(outerRing);
 
@@ -436,6 +445,7 @@ export function attachPlayerGameplayAttachments(group: THREE.Group): void {
       depthWrite: false,
     })
   );
+  chevron.renderOrder = 9;
   chevron.rotation.z = -Math.PI / 2;
   chevron.scale.set(0.16, 1, 1);
   chevron.position.set(0.62, 0.01, 0);

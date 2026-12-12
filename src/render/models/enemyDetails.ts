@@ -10,7 +10,7 @@ export function enrichEnemy(group: THREE.Group, kind: string): void {
     leftArm?: THREE.Group;
     rightArm?: THREE.Group;
   };
-  if (!rig) return;
+  if (!rig || kind === 'enemy_stalker') return;
   const root = new THREE.Group(),
     head = new THREE.Group();
   const mat = (color: number, metalness = 0, roughness = 0.65) =>
@@ -23,7 +23,6 @@ export function enrichEnemy(group: THREE.Group, kind: string): void {
   const ivory = mat(0xc8bda3),
     brass = mat(0xb89b65, 0.65, 0.42),
     dark = mat(0x202c32, 0.3),
-    red = mat(0x692633),
     ink = mat(0x272a29),
     jade = mat(0x4b9481, 0.2);
   if (kind === 'enemy_zombie') {
@@ -78,41 +77,6 @@ export function enrichEnemy(group: THREE.Group, kind: string): void {
     }
     for (let i = 0; i < 3; i++)
       detail(root, bevelBox(0.02, 0.025, 0.025), ink, 0.28, 0.73 + i * 0.09, -0.02);
-  } else if (kind === 'enemy_stalker') {
-    // Overlapping carapace plates, ribbed flanks and hooked mandibles.
-    for (let i = 0; i < 5; i++) {
-      const shell = detail(
-        root,
-        new THREE.SphereGeometry(0.17 - i * 0.012, 8, 6),
-        i % 2 ? red : dark,
-        0.16 - i * 0.14,
-        0.45,
-        0
-      );
-      shell.scale.set(0.55, 0.6, 1.25);
-      for (const side of [-1, 1])
-        tube(
-          root,
-          [
-            [0.21 - i * 0.13, 0.44, side * 0.13],
-            [0.17 - i * 0.13, 0.36, side * 0.2],
-            [0.1 - i * 0.13, 0.29, side * 0.16],
-          ],
-          0.017,
-          ivory
-        );
-    }
-    for (const side of [-1, 1])
-      tube(
-        head,
-        [
-          [0.08, -0.03, side * 0.12],
-          [0.24, -0.07, side * 0.15],
-          [0.3, -0.02, side * 0.06],
-        ],
-        0.026,
-        ivory
-      );
   } else if (kind === 'enemy_tyrant') {
     const restraint = mat(0xa2a28e, 0.45),
       hazard = mat(0xb29146, 0.35);
@@ -154,93 +118,6 @@ export function enrichEnemy(group: THREE.Group, kind: string): void {
     if (rig.leftArm)
       for (const z of [-0.12, 0, 0.12])
         detail(rig.leftArm, new THREE.OctahedronGeometry(0.055), brass, 0.55, -0.39, z);
-  } else if (kind === 'enemy_wraith') {
-    // Ink sigils and pleated shoulder flaps, with a readable funerary paper silhouette.
-    for (const side of [-1, 1]) {
-      const flap = detail(root, cloth(0.22, 0.5, 3, 0.08), ivory, 0.23, 1.04, side * 0.12);
-      flap.rotation.y = Math.PI / 2;
-      for (let i = 0; i < 4; i++)
-        detail(
-          root,
-          bevelBox(0.016, 0.018, 0.1 - i * 0.012),
-          red,
-          0.246,
-          1.17 - i * 0.09,
-          side * 0.12
-        );
-    }
-    for (let i = 0; i < 5; i++) {
-      const stroke = detail(
-        head,
-        bevelBox(0.008, 0.012, 0.075 - (i % 2) * 0.03),
-        red,
-        0.219,
-        0.13 - i * 0.045,
-        0
-      );
-      stroke.rotation.x = i % 2 ? 0.35 : -0.2;
-    }
-    const mouth = detail(head, bevelBox(0.02, 0.035, 0.028), ink, 0.173, -0.13, 0);
-    mouth.rotation.x = 0.1;
-  } else if (kind === 'enemy_bride') {
-    // Phoenix feather crest, jade beads, and golden embroidered skirt panels.
-    for (const side of [-1, 1]) {
-      for (let i = 0; i < 4; i++) {
-        const feather = detail(
-          head,
-          plate(
-            [
-              [-0.025, -0.1],
-              [0.025, -0.07],
-              [0.05, 0.15],
-              [0, 0.24],
-              [-0.04, 0.12],
-            ],
-            0.015
-          ),
-          brass,
-          0.02,
-          0.33 + i * 0.025,
-          side * (0.17 + i * 0.08)
-        );
-        feather.rotation.x = side * (0.35 + i * 0.2);
-        const z = side * (0.2 + i * 0.05);
-        tube(
-          head,
-          [
-            [0.12, 0.24, z],
-            [0.15, 0.06, z],
-            [0.16, -0.12 - i * 0.025, z],
-          ],
-          0.009,
-          brass
-        );
-        detail(head, new THREE.SphereGeometry(0.023, 6, 6), jade, 0.16, -0.13 - i * 0.025, z);
-      }
-    }
-    for (let i = 0; i < 10; i++) {
-      const a = (i * Math.PI) / 5;
-      tube(
-        root,
-        [
-          [Math.cos(a) * 0.3, 1.14, Math.sin(a) * 0.3],
-          [Math.cos(a) * 0.45, 0.72, Math.sin(a) * 0.45],
-          [Math.cos(a) * 0.62, 0.27, Math.sin(a) * 0.62],
-        ],
-        0.012,
-        brass
-      );
-      const flower = detail(
-        root,
-        new THREE.TorusGeometry(0.055, 0.012, 4, 8),
-        brass,
-        Math.cos(a) * 0.53,
-        0.5,
-        Math.sin(a) * 0.53
-      );
-      flower.rotation.y = Math.PI / 2 - a;
-      flower.rotation.z = Math.PI / 4;
-    }
   } else if (kind === 'enemy_automaton') {
     // Furnace grille, pressure gauge, copper plumbing and raised rivet seams.
     for (let i = -2; i <= 2; i++)

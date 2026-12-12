@@ -106,6 +106,19 @@ export class GridNav {
     return this.explored[gz * this.width + gx] === 1;
   }
 
+  /** Slide along each surface in order, even on a long frame during a dash. */
+  moveCircle(x: number, z: number, radius: number, dx: number, dz: number): { x: number; z: number } {
+    // Keep the center outside the solid tiles. Once inside, resolving from the
+    // endpoint alone can choose the far face of a wall or the seam between tiles.
+    const steps = Math.max(1, Math.ceil(Math.hypot(dx, dz) / Math.max(radius * 0.5, this.tileSize * 0.05)));
+    for (let i = 0; i < steps; i++) {
+      const next = this.resolveCircleCollision(x + dx / steps, z + dz / steps, radius);
+      x = next.x;
+      z = next.z;
+    }
+    return { x, z };
+  }
+
   /**
    * Resolve circle vs wall tiles (AABB) collision cleanly with corner slide.
    */
@@ -132,6 +145,10 @@ export class GridNav {
         const distSq = dx * dx + dz * dz;
 
         if (distSq < radius * radius) {
+          // A corner covered by a neighboring solid is part of a flat wall.
+          // Its radial push would otherwise catch the player at every seam.
+          if (dx && dz && (!this.isWalkable(gx + Math.sign(dx), gz) ||
+            !this.isWalkable(gx, gz + Math.sign(dz)))) continue;
           const d = Math.sqrt(distSq);
           if (d > 1e-5) {
             const push = radius - d;
