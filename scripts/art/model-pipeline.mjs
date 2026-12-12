@@ -1,49 +1,16 @@
-import { execFileSync } from 'node:child_process';
+import { blender, run, root, workspace } from './offline.mjs';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, join, relative, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { REVISION } from 'three';
 import { checkTraveller, inspectModel, sha256 } from './inspect-model.mjs';
 import { createStudy } from './traveller/study.mjs';
 import { prepareViews } from './turnaround.mjs';
 
-const root = fileURLToPath(new URL('../../', import.meta.url));
-const workspace = join(root, '.model-build');
 const shipped = join(root, 'public/assets/models/traveller.glb');
 const backups = join(workspace, 'backups');
 const staging = (variant) => join(workspace, variant === 'hd' ? 'traveller' : 'traveller-lite');
 const json = (data) => JSON.stringify(data, null, 2) + '\n';
-
-function run(cmd, args, env = {}) {
-  execFileSync(cmd, args, { cwd: root, stdio: 'inherit', env: { ...process.env, ...env } });
-}
-
-function blender(script, ...files) {
-  const home = join(workspace, 'blender-home');
-  mkdirSync(home, { recursive: true });
-  try {
-    run(
-      process.env.BLENDER_BIN || 'blender',
-      [
-        '-b',
-        '--factory-startup',
-        '--disable-autoexec',
-        '--python-exit-code',
-        '1',
-        '-P',
-        `scripts/art/blender/${script}.py`,
-        '--',
-        ...files,
-      ],
-      { HOME: home, BLENDER_USER_RESOURCES: home }
-    );
-  } catch (error) {
-    if (error.code === 'ENOENT')
-      throw new Error('找不到 Blender。请安装 Blender 并设置 BLENDER_BIN 为可执行文件路径');
-    throw error;
-  }
-}
 
 async function verify(file, variant) {
   const bytes = readFileSync(file);

@@ -5,6 +5,7 @@ import { dressHiveActor } from './hiveActors';
 import { addTailoredWear } from './tailoredWear';
 import { createTraveller, travellerMotion } from './traveller';
 import { InkTraveller } from './InkTraveller';
+import { InkCast } from './InkCast';
 import { addRivalEquipment, createRivalRailgun } from './rivalEquipment';
 import { finishObject } from './surfaceFinish';
 import { createWeaponMount } from './weapons';
@@ -26,6 +27,7 @@ export class ImportedActor {
   readonly actions = new Map<string, THREE.AnimationAction>();
   readonly materials: THREE.MeshStandardMaterial[] = [];
   readonly ink?: InkTraveller;
+  readonly cast?: InkCast;
   private current = '';
   private weapon = 'pistol_9mm';
   private lastHp: number | undefined;
@@ -48,6 +50,14 @@ export class ImportedActor {
       && this.model.getObjectByName('Matt') instanceof THREE.SkinnedMesh;
     this.root.add(this.model);
     this.model.rotation.y = template.rotationY ?? 0;
+    const cast = this.model.getObjectByName('InkCast');
+    if (cast instanceof THREE.SkinnedMesh && visualKey === `enemy_${cast.userData.role}`) {
+      this.model.scale.multiplyScalar(template.height ? template.height / cast.userData.boardHeight : template.scale ?? 1);
+      this.mixer = new THREE.AnimationMixer(this.model);
+      for (const clip of template.animations) this.actions.set(clip.name, this.mixer.clipAction(clip));
+      this.cast = new InkCast(this, cast);
+      return;
+    }
     const inkBody = this.model.getObjectByName('InkTraveller');
     if (visualKey === 'player' && inkBody instanceof THREE.SkinnedMesh) {
       // Native scale and pivot are already calibrated to the sole in metres.
@@ -288,6 +298,11 @@ export class ImportedActor {
 
   updateEnemy(enemy: EnemyEntity, dt: number): void {
     if (this.dead) { this.updateDeath(dt); return; }
+    if (this.cast) {
+      if (enemy.hp <= 0) { this.die(); this.updateDeath(dt); }
+      else this.cast.update(enemy, dt);
+      return;
+    }
     this.clearWeaponPose();
     if (this.lastHp !== undefined && enemy.hp < this.lastHp) this.reaction = 0.22;
     this.lastHp = enemy.hp;
@@ -309,6 +324,7 @@ export class ImportedActor {
   }
 
   updateDeath(dt: number): void {
+    if (this.cast) { this.cast.preview(dt, this.current); return; }
     if (this.ink) { this.ink.preview(dt, this.current); return; }
     this.clearWeaponPose();
     this.mixer.update(dt);

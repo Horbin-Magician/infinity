@@ -1,12 +1,14 @@
 # 《无限》模型生产流程
 
-[旅人定稿与实测](../art/traveller/README.md) · [新角色制作单](../art/template/README.md) · [图生 3D 预设](../art/presets/README.md) · [运行时美术说明](08-INK-AND-MOTION.md)
+[旅人定稿与实测](../art/traveller/README.md) · [七名异界角色的完整实例](../art/cast/README.md) · [新角色制作单](../art/template/README.md) · [图生 3D 预设](../art/presets/README.md) · [运行时美术说明](08-INK-AND-MOTION.md)
 
 **复现现有旅人**从本地造型源码开始。**制作新角色**从制作单和四视图开始，可选择手工建模或图生 3D 母版。两条路都要经过修形、绑定、动作与装备、游戏灯光和性能验收。旅人的原画由内置 ImageGen 生成，游戏网格在本地编写。本仓库没有调用商业生成服务。
 
 | 我要做什么 | 从这里开始 | 得到什么 |
 | --- | --- | --- |
-| 核对当前游戏模型 | `npm run model:check` | GLB 格式、预算、角色实机逻辑测试 |
+| 核对当前游戏模型 | `npm run model:check && npm run cast:check` | GLB 格式、预算、角色实机逻辑测试 |
+| 复现七名敌人 | `npm run cast:build -- --compare` | [正式阵容](http://127.0.0.1:5174/review/models.html?set=characters)对应的七个候选 GLB 和报告 |
+| 导出指定敌人的工程 | `npm run cast:review -- --only bride` | 同一网格的正交四视图、标尺、斜视图、骨架和动作 |
 | 复现旅人 | `npm run model:build -- --compare` | 独立候选、两份 Blender 工程、报告，与正式文件逐字节比较 |
 | 改了造型或动作 | `npm run model:build` | 允许与正式版不同的精细候选 |
 | 准备低配对照 | `npm run model:build -- --lite` | 同骨架、同动作的轻量候选 |
@@ -167,7 +169,7 @@ npm run build
 
 **实机验收顺序**
 
-1. 打开[精细候选](http://127.0.0.1:5174/review/models.html?set=characters&focus=0&candidate=hd)或[轻量候选](http://127.0.0.1:5174/review/models.html?set=characters&focus=0&candidate=lite)。下拉切换正式版与两档候选，会沿用所选动作与装备。确认左下角有 20 段动作、一个材质和对应的顶点数。显示程序模型或错误时先查文件和加载记录。
+1. 打开[精细候选](http://127.0.0.1:5174/review/models.html?set=characters&focus=0&candidate=hd)或[轻量候选](http://127.0.0.1:5174/review/models.html?set=characters&focus=0&candidate=lite)。下拉切换正式版与两档候选，会沿用所选动作与装备。确认左下角有 20 段动作和对应的顶点数，构建报告中材质数为 1。显示程序模型或错误时先查文件和加载记录。
 2. 拖动看正、侧、背与轻俯视。逐段看原生动作，再用「实机」检查整装、行进、潜行、横移、闪避、攻击、换弹与使用道具。换遍六件装备，暂停查看握持、手腕、衣摆、包带与足底，注意前后切换时的跳动。
 3. 在[主神空间](http://127.0.0.1:5174/review/index.html?state=hub&candidate=hd)点「近览旅人」，旋转并双击看面部。再进[槐阴囍宅](http://127.0.0.1:5174/review/index.html?state=pause&dungeon=huaiyin_manor&candidate=hd)按 Esc 试玩。核对深渊蜂巢冷光、囍宅红烛暗场与列车暖光中轮廓、腕灯和护盾是否都能读出。
 4. 在[同屏性能场景](http://127.0.0.1:5174/review/index.html?state=art&candidate=hd&theme=zero_express&pose=walk&weapon=peachwood_sword&effect=shield&count=16)用相同分辨率、同一设备与选项切换候选。等 `models skeletal`、`errors none` 和 240 个样本，记录平均帧间隔、P95、绘制次数、三角面和资源数。改变条件后重新预热。多次重置看资源有无持续增长。
@@ -188,7 +190,7 @@ npm run model:build -- --compare
 
 ### 其他角色、道具和建筑
 
-新角色按 `visualKey` 对接[清单](../public/assets/models/manifest.json)和 [ImportedActor](../src/render/models/ImportedActor.ts)，先保留程序回退，逐个验证动作名、朝向和资源销毁再启用。复用现有敌人时核对[来源和打包脚本](../public/assets/models/CREDITS.md)。切勿覆盖孤狼 K 的 `survivor.glb` 或让所有骨架都走旅人专用分支。
+新角色按 `visualKey` 对接[清单](../public/assets/models/manifest.json)和 [ImportedActor](../src/render/models/ImportedActor.ts)，先保留程序回退，逐个验证动作名、朝向和资源销毁再启用。敌人使用独立的 [InkCast](../src/render/models/InkCast.ts) 分支。[七名异界角色的完整实例](../art/cast/README.md)覆盖从分副本定稿到单角色发布、性能对照与回退的全过程。孤狼 K 现用 `enemy_rival.glb`，旧资源在 `art/legacy/`，保留[来源和授权记录](../public/assets/models/CREDITS.md)。
 
 道具省去人物关节步骤，明确支点、交互位置、材质数和碰撞范围。建筑优先实例化重复构件，按材质合并静态面，保留可动画节点。通过[机关与道具](http://127.0.0.1:5174/review/models.html?set=props)、[装备](http://127.0.0.1:5174/review/models.html?set=weapons)和[建筑](http://127.0.0.1:5174/review/models.html?set=architecture)分别检查，再回副本验证尺度。
 

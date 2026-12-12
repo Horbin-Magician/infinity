@@ -15,7 +15,7 @@ import {
   attachPlayerGameplayAttachments,
   buildProceduralPlayerParts,
 } from './models/player';
-import { addContactShadow, addPlayerEffects, updatePlayerEffects } from './models/characterEffects';
+import { ContactShadows, addPlayerEffects, updatePlayerEffects } from './models/characterEffects';
 import { ImportedActor, type ActorTemplate } from './models/ImportedActor';
 import { disposeModel } from './models/materials';
 import { setActiveWeaponModel } from './models/weapons';
@@ -40,6 +40,7 @@ interface ModelManifest {
  */
 export class MeshRegistry {
   private readonly loader = new GLTFLoader();
+  private contactShadows?: ContactShadows;
   private manifestPromise: Promise<void> | null = null;
   private loadedTemplates = new Map<string, ActorTemplate>();
   private pending = new Map<THREE.Group, string>();
@@ -58,10 +59,25 @@ export class MeshRegistry {
         // Review the staged model through the real game loader, without editing
         // the public manifest. No user-provided URL is passed to GLTFLoader.
         if (import.meta.env.MODE === 'review' && window.location.pathname.startsWith('/review/')) {
-          const candidate = new URLSearchParams(window.location.search).get('candidate');
+          const query = new URLSearchParams(window.location.search);
+          const candidate = query.get('candidate');
           const player = manifest.models.player;
           if (player && candidate === 'hd') player.url = '/.model-build/traveller/traveller.glb';
           if (player && candidate === 'lite') player.url = '/.model-build/traveller-lite/traveller.glb';
+          const cast = query.get('cast');
+          const only = query.get('only');
+          const old: Record<string, string> = {
+            enemy_zombie: 'infected', enemy_tyrant: 'brute', enemy_rival: 'survivor',
+          };
+          for (const [key, entry] of Object.entries(manifest.models)) {
+            if (!key.startsWith('enemy_')) continue;
+            if (cast === 'stage' && (!only || key === `enemy_${only}`)) {
+              entry.url = `/.model-build/cast/${key}.glb`;
+            } else if (cast === 'legacy') {
+              entry.enabled = !!old[key];
+              if (entry.enabled) entry.url = `/art/legacy/${old[key]}.glb`;
+            }
+          }
         }
         await Promise.all(Object.entries(manifest.models).filter(([, e]) => e.enabled).map(async ([key, entry]) => {
           try {
@@ -87,7 +103,9 @@ export class MeshRegistry {
     // Prepare fully before replacing a working fallback.
     const actor = new ImportedActor(template, key);
     const hp = group.getObjectByName('hp_bg');
+    const tell = group.getObjectByName('windup');
     if (hp) group.remove(hp);
+    if (tell) group.remove(tell);
     // The registration cleanup is only called when the whole actor is released.
     delete group.userData.releaseModel;
     disposeModel(group);
@@ -97,8 +115,10 @@ export class MeshRegistry {
     group.userData.importedActor = actor;
     group.userData.releaseModel = () => { this.pending.delete(group); actor.dispose(); };
     group.add(actor.root);
-    addContactShadow(group, key === 'enemy_tyrant' ? 0.85 : 0.48);
+    this.contactShadows ??= new ContactShadows();
+    this.contactShadows.add(group, key === 'enemy_tyrant' ? 0.85 : key === 'enemy_bride' ? .78 : .48);
     if (hp) group.add(hp);
+    if (tell) group.add(tell);
     if (key === 'player') {
       attachPlayerGameplayAttachments(group);
       addPlayerEffects(group);
@@ -153,7 +173,7 @@ export class MeshRegistry {
 
     // Floating mini health bar background (shown only when damaged)
     const hpPivot = new THREE.Group();
-    hpPivot.position.set(0, visualKey === 'enemy_tyrant' || visualKey === 'enemy_bride' ? 2.65 : 1.95, 0);
+    hpPivot.position.set(0, visualKey === 'enemy_tyrant' || visualKey === 'enemy_bride' ? 2.65 : visualKey === 'enemy_stalker' ? 1.03 : 1.95, 0);
     hpPivot.name = 'hp_bg';
     hpPivot.visible = false;
 
@@ -187,6 +207,8 @@ export class MeshRegistry {
   dispose(): void {
     this.disposed = true;
     this.pending.clear();
+    this.contactShadows?.dispose();
+    this.contactShadows = undefined;
     const geometries = new Set<THREE.BufferGeometry>();
     const materials = new Set<THREE.Material>();
     const textures = new Set<THREE.Texture>();

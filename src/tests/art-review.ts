@@ -1,7 +1,7 @@
 // Real gameplay renderer with deterministic actors and controls; no simulation or saves.
 import { GameWorld } from '@/core/GameWorld';
 import { ThreeViewport } from '@/render/ThreeViewport';
-import { addCandidatePicker } from './review-candidate';
+import { addCandidatePicker, addCastPicker } from './review-candidate';
 import {
   VALIDATED_DUNGEONS,
   VALIDATED_ENEMIES,
@@ -55,6 +55,7 @@ export function mountArtReview(): void {
     ['0', '无敌人'],
   ]);
   addCandidatePicker(panel, { theme, pose, weapon, effect, count });
+  addCastPicker(panel, { theme, pose, weapon, effect, count });
   const stats = document.createElement('output');
   stats.setAttribute('aria-label', '渲染统计');
   stats.style.width = '100%';
@@ -155,15 +156,19 @@ export function mountArtReview(): void {
     if (world.rules)
       world.rules.redCandle.phase =
         effect.value === 'candle' ? 'active' : 'calm';
-    for (const e of world.enemies) {
+    for (const [i, e] of world.enemies.entries()) {
       e.vx = p.vx;
+      const span = VALIDATED_ENEMIES[i % VALIDATED_ENEMIES.length]!.tier === 'boss' ? .42 : .28;
+      const phase = now / 1000 % (span + .6);
+      e.windupTimer = Math.max(0, span - phase);
       e.state =
-        pose.value === 'attack'
+        pose.value === 'attack' && phase < span
           ? 'windup'
           : pose.value === 'hit'
             ? 'stunned'
             : 'idle';
       e.stunTimer = pose.value === 'hit' ? 0.2 : 0;
+      e.hitFlashTimer = pose.value === 'hit' && phase < .12 ? .08 : 0;
     }
     viewport.render(world, dt);
     if (warmup > 0) warmup--;

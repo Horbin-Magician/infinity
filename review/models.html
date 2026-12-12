@@ -1,51 +1,30 @@
 <!doctype html>
 <html lang="zh-CN">
-  <meta charset="UTF-8" /><link rel="icon" href="/eclipse.svg"/><title>无限 · 模型检视</title
-  ><style>
-    body {
-      margin: 0;
-      background: #111820;
-      color: #d7e2e7;
-      font: 14px system-ui;
-    }
-    header {
-      position: absolute;
-      z-index: 1;
-      top: 22px;
-      left: 28px;
-    }
-    h1 {
-      font-size: 20px;
-      font-weight: 500;
-      margin: 0 0 12px;
-    }
-    a {
-      color: #9fc2cf;
-      margin-right: 20px;
-    }
-    #labels {
-      position: absolute;
-      inset: 0;
-      pointer-events: none;
-    }
-    .label {
-      position: absolute;
-      transform: translateX(-50%);
-      font-size: 12px;
-      letter-spacing: 2px;
-      color: #adc0cc;
-    }
-    canvas {
-      display: block;
-    }
-  </style>
-  <header>
-    <h1>无限 / 造型研究室</h1>
-    <nav>
-      <a href="?set=characters">角色</a><a href="?set=props">机关与道具</a
-      ><a href="?set=weapons">武器</a><a href="?set=architecture">位面建筑</a>
-    </nav>
-  </header>
-  <div id="labels"></div>
-  <script type="module" src="/src/tests/model-review.ts"></script>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="/eclipse.svg" />
+    <title>无限 · 模型检视</title>
+    <link rel="stylesheet" href="/src/ui/base.css" />
+    <link rel="stylesheet" href="/src/tests/model-review.css" />
+  </head>
+  <body>
+    <header>
+      <h1><img src="/eclipse.svg" width="29" height="29" alt="" />无限 <span>造型研究室</span></h1>
+      <nav>
+        <a href="?set=characters">角色</a>
+        <a href="?set=props">机关与道具</a>
+        <a href="?set=weapons">武器</a>
+        <a href="?set=architecture">位面建筑</a>
+      </nav>
+    </header>
+    <main>
+      <div id="labels"></div>
+    </main>
+    <footer>
+      <output id="stats"></output>
+      <div id="toolbar"></div>
+    </footer>
+    <script type="module" src="/src/tests/model-review.ts"></script>
+  </body>
 </html>

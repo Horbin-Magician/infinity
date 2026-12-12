@@ -1,4 +1,4 @@
-"""Apply short-range occlusion to a fresh, tightly packed local traveller study."""
+"""Bake short-range occlusion for local, tightly packed character meshes."""
 
 import json
 import math
@@ -15,8 +15,9 @@ def shade(model):
     buf = bytearray(model.read_bytes())
     jslen = struct.unpack_from("<I", buf, 12)[0]
     js = json.loads(buf[20 : 20 + jslen])
-    if js["asset"]["generator"] != "Infinity | 手绘旅人 · local sculpt study":
-        raise ValueError("Expected a raw GLB from traveller/study.mjs")
+    cast = js["asset"]["generator"] == "Infinity | Painted cast"
+    if not cast and js["asset"]["generator"] != "Infinity | 手绘旅人 · local sculpt study":
+        raise ValueError("Expected a local character export")
     start = 28 + jslen
     # The raw base colour table remains a source asset; repeated baking is a no-op.
     if js["asset"].get("extras", {}).get("bakedAO"):
@@ -45,6 +46,7 @@ def shade(model):
         xyz, _ = data(att["POSITION"], "<fff")
         normals, _ = data(att["NORMAL"], "<fff")
         rgba, dst = data(att["COLOR_0"], "<HHHH")
+        effects = data(att["_INK"], "<BBBB")[0] if cast else None
         bufidx = pr["indices"]
         idx, _ = data(bufidx, "<H" if js["accessors"][bufidx]["componentType"] == 5123 else "<I")
         ids = [p[0] for p in idx]
@@ -66,6 +68,8 @@ def shade(model):
                         total += 0.28 + 0.72 * (1 - dist / reach)
                 memo[key] = min(0.49, (total / ns) * 0.76)
             occ = memo[key]
+            if effects:
+                occ *= 1.0 - effects[j][0] / 255
             new = [round(c * (1 - occ * k)) for c, k in zip(color[:3], (1.03, 0.98, 0.89))]
             struct.pack_into("<HHHH", buf, dst + 8 * j, *new, color[3])
         print(model.name, m["name"], len(memo), "hemi samples")
@@ -83,5 +87,5 @@ def shade(model):
 
 if not bpy.app.background or "--" not in sys.argv:
     raise RuntimeError("Run through npm run model:build in a separate background process")
-(study,) = sys.argv[sys.argv.index("--") + 1 :]
-shade(Path(study).resolve())
+for study in sys.argv[sys.argv.index("--") + 1 :]:
+    shade(Path(study).resolve())

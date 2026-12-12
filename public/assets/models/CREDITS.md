@@ -16,7 +16,23 @@ under `.model-build/traveller/` and compare with this file. After review,
 `npm run model:publish` backs up and replaces a changed local HD asset.
 Preserve triangle order when using the embedded `shadowIndexCount` ranges.
 
-## Rival and infected
+## Seven realm characters
+
+The seven `enemy_*.glb` files are original Project Infinity models. Their
+concept sheets were produced with ImageGen. The meshes, pigments, rigging,
+animation and vertex occlusion were built locally from the project's art
+sources. No cloud 3D generation service was used.
+
+See `art/cast/README.md` for the designs, budgets and validation steps.
+Run `npm run cast:check` to verify the shipped files,
+`npm run cast:build -- --compare` to reproduce them and `npm run cast:review` to generate the
+Blender projects and calibrated turnarounds. Preserve both `shadowIndexCount`
+and `fieldIndexCount` ranges and the `_INK` vertex attribute.
+
+## Archived rival and infected
+
+These three files are retained in `art/legacy/` for local comparison and
+compatibility tests. They are excluded from the production build.
 
 Author: Quaternius — https://quaternius.com/
 Pack: Zombie Apocalypse Kit (March 2024)

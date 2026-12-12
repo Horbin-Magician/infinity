@@ -21,8 +21,9 @@ export class ActorDeath {
     this.position = this.body.position.clone();
     this.rotation = this.body.rotation.clone();
     this.scale = this.body.scale.clone();
-    this.ghost = rig?.kind === 'enemy_wraith' || rig?.kind === 'enemy_bride';
-    this.stalker = rig?.kind === 'enemy_stalker';
+    const kind = this.actor?.visualKey ?? rig?.kind;
+    this.ghost = kind === 'enemy_wraith' || kind === 'enemy_bride';
+    this.stalker = kind === 'enemy_stalker';
     // Unregister unloaded fallbacks so they cannot turn into living GLBs mid-death.
     if (!this.actor) {
       mesh.userData.releaseModel?.();

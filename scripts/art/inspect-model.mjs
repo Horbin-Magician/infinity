@@ -39,7 +39,12 @@ export async function inspectModel(bytes) {
         attributes: Object.keys(p.attributes),
       };
     });
-    return { name: mesh.name ?? `mesh_${index}`, primitives, shadowIndexCount: mesh.extras?.shadowIndexCount };
+    return {
+      name: mesh.name ?? `mesh_${index}`,
+      primitives,
+      shadowIndexCount: mesh.extras?.shadowIndexCount,
+      fieldIndexCount: mesh.extras?.fieldIndexCount,
+    };
   });
   return {
     sha256: sha256(bytes),

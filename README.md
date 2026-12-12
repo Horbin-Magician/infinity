@@ -100,20 +100,25 @@ npm run dev:review
 
 ## 模型与美术检视
 
-从[完整模型生产流程](docs/09-MODEL-PIPELINE.md)开始，查看[旅人原画、配色与性能实测](art/traveller/README.md)，或复制[新角色制作单](art/template/README.md)。[图生 3D 试模预设](art/presets/README.md)可选，现有旅人可从本地源码重建。
+从[完整模型生产流程](docs/09-MODEL-PIPELINE.md)开始，查看[旅人原画与配色](art/traveller/README.md)、[七名异界角色的定稿、动作与性能实测](art/cast/README.md)，或复制[新角色制作单](art/template/README.md)。[图生 3D 试模预设](art/presets/README.md)可选，八个角色都能从本地源码重建。
+
+![正式模型在游戏渲染器中的近景](docs/ink-preview/ink-cast.jpg)
 
 ```sh
 npm run model:check                     # 校验正式 GLB、角色动作和装备
 npm run model:prepare -- --images-only  # 四视图输入包，完全本地
 npm run model:build -- --compare        # 需 Node 22.18+ 和 Blender，重建并对比正式版
 npm run model:build -- --lite           # 只生成轻量候选
+npm run cast:check                     # 校验七个正式敌人、动作与游戏接入
+npm run cast:build -- --compare         # 重建七名敌人，逐字节比对
+npm run cast:review -- --only bride     # 输出新娘四视图、标尺与可编辑的 Blender 工程
 ```
 
-构建结果、Blender 工程与报告在 `.model-build/`。运行 `npm run dev:review -- --host 127.0.0.1 --strictPort` 后打开[旅人候选检视](http://127.0.0.1:5174/review/models.html?set=characters&focus=0&candidate=hd)，可切换游戏正式版、精细候选和轻量候选。只有 `npm run model:publish` 会将已验收的精细候选替换进本地游戏。
+构建结果、Blender 工程与报告在 `.model-build/`。运行 `npm run dev:review -- --host 127.0.0.1 --strictPort` 后打开[动态阵容](http://127.0.0.1:5174/review/models.html?set=characters)、[原版对照](http://127.0.0.1:5174/review/models.html?set=characters&cast=legacy)或[近看新娘](http://127.0.0.1:5174/review/models.html?set=characters&focus=5)。旅人和敌人的版本可以独立切换。验收后用 `npm run model:publish` 发布精细旅人，或用 `npm run cast:publish -- --only bride` 单独替换新娘。
 
-主神空间和三个副本共用原创精细版旅人 `traveller.glb`。37 个关节驱动 20 段动画，运行时再按移动方向、装备和受击状态修正姿势。感染者、暴君和敌对轮回者使用 Quaternius 的 CC0 Zombie Apocalypse Kit 资源。详见[模型来源与授权](public/assets/models/CREDITS.md)。模型异步加载失败时使用程序模型，加载成功后替换已存在的角色。
+主神空间和三个副本共用原创精细版旅人 `traveller.glb`。37 个关节驱动 20 段动画，运行时再按移动方向、装备和受击状态修正姿势。七名敌人各有独立的原创骨骼模型，合计 47 段动画。远景和投影按需省略细小装饰。模型异步加载时先用程序替身，加载成功后原地切换。旧版 CC0 模型只用于开发对照，详见[模型来源与授权](public/assets/models/CREDITS.md)。
 
-轮回者与孤狼 K 使用骨骼驱动的新造型，另外四类敌人由程序生成。主神空间延续封面的日食、水面与朱红围巾。三关的建筑、灯影与撤离地标对应选关插画。查看[最新角色、实机对比与操作说明](docs/08-INK-AND-MOTION.md)或[早期美术升级记录](docs/05-ART-UPGRADE.md)。
+主神空间延续封面的日食、水面与朱红围巾。三关的建筑、灯影与撤离地标对应选关插画。查看[最新角色、实机对比与操作说明](docs/08-INK-AND-MOTION.md)或[早期美术升级记录](docs/05-ART-UPGRADE.md)。
 
 运行 `npm run dev:review` 后打开 `http://localhost:5174/review/models.html`，切换角色、道具、武器和建筑；拖动旋转、滚轮缩放，点击名称查看单体。右上方可切换角色动作并暂停，左下方显示动作数与绘制统计。道具可添加 `&theme=huaiyin_manor` 或 `&theme=zero_express` 查看主题变体。实战检视使用 `review/index.html?state=pause&dungeon=huaiyin_manor`，副本参数也支持 `abyss_hive`、`zero_express`。固定美术验收入口为 `review/index.html?state=art`，可切换副本、敌人数、动作、武器和技能效果，查看帧间隔与资源计数。这些页面不写入玩家存档，也不进入生产构建。
 

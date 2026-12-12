@@ -9,7 +9,8 @@ import { GameWorld } from '@/core/GameWorld';
 
 // Real shipped geometry, skinning and clips. Texture decoding is a browser visual QA gate.
 async function readActor(file: string): Promise<ActorTemplate> {
-  const bytes = readFileSync(new URL(`../../public/assets/models/${file}`, import.meta.url));
+  const base = ['survivor.glb','infected.glb','brute.glb'].includes(file) ? 'art/legacy' : 'public/assets/models';
+  const bytes = readFileSync(new URL(`../../${base}/${file}`, import.meta.url));
   expect(bytes.readUInt32LE(0)).toBe(0x46546c67);
   const jsonLength = bytes.readUInt32LE(12);
   const data = JSON.parse(bytes.subarray(20, 20 + jsonLength).toString());

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { fitSkinShadow } from './skinShadow';
 
 // Read the palette in bind space. These masks stay attached to the paint
 // while the skin moves, including when the scarf swings in front of the face.
@@ -123,19 +124,7 @@ export function fitTravellerSkin(model: THREE.Object3D, body: THREE.SkinnedMesh)
     mesh.castShadow = mesh.receiveShadow = true;
     mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, .86, 0), 1.6);
 
-    // The GLB puts the silhouette before embroidery and small fasteners.
-    // Three r177 invokes both callbacks around each individual shadow draw.
-    const count = mesh.userData.shadowIndexCount;
-    if (!Number.isInteger(count) || count < 3 || count % 3 || count > (mesh.geometry.index?.count ?? 0)) return;
-    let start = 0, length = Infinity;
-    mesh.onBeforeShadow = (_renderer, _object, _camera, _light, geometry) => {
-      start = geometry.drawRange.start;
-      length = geometry.drawRange.count;
-      geometry.setDrawRange(start, Math.max(0, Math.min(count - start, length)));
-    };
-    mesh.onAfterShadow = (_renderer, _object, _camera, _light, geometry) => {
-      geometry.setDrawRange(start, length);
-    };
+    fitSkinShadow(mesh);
   });
   return material;
 }

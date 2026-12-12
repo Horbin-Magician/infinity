@@ -1,6 +1,6 @@
 {
-  "version": 1,
-  "description": "Local licensed skeletal character assets with asynchronous fallback replacement; see CREDITS.md.",
+  "version": 2,
+  "description": "Original local Ink Traveller and the seven characters of the three realms. See CREDITS.md.",
   "models": {
     "player": {
       "url": "/assets/models/traveller.glb",
@@ -9,43 +9,43 @@
       "enabled": true
     },
     "enemy_zombie": {
-      "url": "/assets/models/infected.glb",
+      "url": "/assets/models/enemy_zombie.glb",
       "height": 1.76,
       "rotationY": 1.5707963267948966,
       "enabled": true
     },
     "enemy_stalker": {
       "url": "/assets/models/enemy_stalker.glb",
-      "scale": 1.0,
-      "rotationY": 0,
-      "enabled": false
+      "height": 1,
+      "rotationY": 1.5707963267948966,
+      "enabled": true
     },
     "enemy_tyrant": {
-      "url": "/assets/models/brute.glb",
+      "url": "/assets/models/enemy_tyrant.glb",
       "height": 2.5,
       "rotationY": 1.5707963267948966,
       "enabled": true
     },
     "enemy_wraith": {
       "url": "/assets/models/enemy_wraith.glb",
-      "scale": 1.0,
-      "rotationY": 0,
-      "enabled": false
+      "height": 1.68,
+      "rotationY": 1.5707963267948966,
+      "enabled": true
     },
     "enemy_bride": {
       "url": "/assets/models/enemy_bride.glb",
-      "scale": 1.15,
-      "rotationY": 0,
-      "enabled": false
+      "height": 2.27,
+      "rotationY": 1.5707963267948966,
+      "enabled": true
     },
     "enemy_automaton": {
       "url": "/assets/models/enemy_automaton.glb",
-      "scale": 1.05,
-      "rotationY": 0,
-      "enabled": false
+      "height": 1.86,
+      "rotationY": 1.5707963267948966,
+      "enabled": true
     },
     "enemy_rival": {
-      "url": "/assets/models/survivor.glb",
+      "url": "/assets/models/enemy_rival.glb",
       "height": 1.78,
       "rotationY": 1.5707963267948966,
       "enabled": true

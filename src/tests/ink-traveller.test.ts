@@ -57,7 +57,7 @@ afterEach(() => {
 it('loads the selected traveller for the player, with one independent palette per instance', () => {
   expect(manifest.models.player.url).toBe('/assets/models/traveller.glb');
   expect(manifest.models.player).toMatchObject({ enabled: true, height: 1.78, rotationY: Math.PI / 2 });
-  expect(manifest.models.enemy_rival.url).toBe('/assets/models/survivor.glb');
+  expect(manifest.models.enemy_rival.url).toBe('/assets/models/enemy_rival.glb');
   const { actor, body, part } = fixture();
   const other = new ImportedActor(template, 'player');
   expect(actor.ink).toBeDefined();
@@ -134,7 +134,7 @@ it('shades the standard skin in one pass and restores fine embroidery after ever
 
 it('ships the full 20-action library with finite, distinct native motion including the death hold', () => {
   const { actor, body, marker } = fixture();
-  const old = readFileSync(new URL('../../public/assets/models/survivor.glb', import.meta.url));
+  const old = readFileSync(new URL('../../art/legacy/survivor.glb', import.meta.url));
   const original = JSON.parse(old.subarray(20, 20 + old.readUInt32LE(12)).toString());
   const names: string[] = original.animations.map((clip: { name: string }) => clip.name);
   expect([...actor.actions.keys()].sort()).toEqual(names.sort());

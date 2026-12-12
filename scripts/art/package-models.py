@@ -3,7 +3,7 @@ Usage: python3 scripts/art/package-models.py /path/to/downloaded/quaternius
 Sources and license: public/assets/models/CREDITS.md
 """
 import base64, json, pathlib, struct, sys, hashlib
-src=pathlib.Path(sys.argv[1]); out=pathlib.Path('public/assets/models'); out.mkdir(parents=True,exist_ok=True)
+src=pathlib.Path(sys.argv[1]); out=pathlib.Path('art/legacy'); out.mkdir(parents=True,exist_ok=True)
 for original,target in [('Characters_Matt.gltf','survivor.glb'),('Zombie_Basic.gltf','infected.glb'),('Zombie_Chubby.gltf','brute.glb')]:
     raw=(src/original).read_bytes(); doc=json.loads(raw)
     assert len(doc['buffers'])==1 and doc['buffers'][0]['uri'].startswith('data:')

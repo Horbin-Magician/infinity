@@ -11,8 +11,8 @@ let template: ActorTemplate;
 
 beforeAll(async () => {
   vi.stubGlobal('ProgressEvent', class {});
-  // Use the production armature. Texture decoding is unnecessary for the joint and mesh checks.
-  const bytes = readFileSync(new URL('../../public/assets/models/survivor.glb', import.meta.url));
+  // Keep the previous armature as a regression fixture. Texture decoding is unnecessary for the joint and mesh checks.
+  const bytes = readFileSync(new URL('../../art/legacy/survivor.glb', import.meta.url));
   const end = 20 + bytes.readUInt32LE(12);
   const data = JSON.parse(bytes.subarray(20, end).toString());
   data.buffers[0].uri = 'data:application/octet-stream;base64,' + bytes.subarray(end + 8).toString('base64');

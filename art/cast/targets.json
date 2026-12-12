@@ -1,0 +1,9 @@
+{
+  "zombie": { "realm": "hive", "height": 1.76, "maxTriangles": 11500, "maxFieldTriangles": 8100, "maxBytes": 530000 },
+  "stalker": { "realm": "hive", "height": 1, "maxTriangles": 8300, "maxFieldTriangles": 5500, "maxBytes": 450000 },
+  "tyrant": { "realm": "hive", "height": 2.5, "maxTriangles": 19000, "maxFieldTriangles": 14500, "maxBytes": 850000 },
+  "wraith": { "realm": "manor", "height": 1.68, "maxTriangles": 10800, "maxFieldTriangles": 8700, "maxBytes": 500000 },
+  "bride": { "realm": "manor", "height": 2.27, "maxTriangles": 22000, "maxFieldTriangles": 14500, "maxBytes": 1000000 },
+  "automaton": { "realm": "train", "height": 1.86, "maxTriangles": 12400, "maxFieldTriangles": 10500, "maxBytes": 590000 },
+  "rival": { "realm": "train", "height": 1.78, "maxTriangles": 16300, "maxFieldTriangles": 8700, "maxBytes": 780000 }
+}
