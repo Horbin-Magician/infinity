@@ -1,0 +1,10 @@
+{
+  "asset": "replace-with-asset-id",
+  "heightM": 1.78,
+  "views": {
+    "front": { "file": "front.png", "centerX": 512, "topY": 48, "soleY": 1488 },
+    "left":  { "file": "left.png",  "centerX": 512, "topY": 48, "soleY": 1488 },
+    "back":  { "file": "back.png",  "centerX": 512, "topY": 48, "soleY": 1488 },
+    "right": { "file": "right.png", "centerX": 512, "topY": 48, "soleY": 1488 }
+  }
+}

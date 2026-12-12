@@ -1,0 +1,23 @@
+{
+  "image_urls": [
+    "https://example.invalid/01-front.png",
+    "https://example.invalid/02-left.png",
+    "https://example.invalid/03-back.png",
+    "https://example.invalid/04-right.png"
+  ],
+  "ai_model": "meshy-7.5",
+  "geometry_resolution": "2k",
+  "image_enhancement": false,
+  "should_texture": true,
+  "texture_model": "meshy-7",
+  "texture_resolution": "4k",
+  "enable_pbr": false,
+  "should_remesh": true,
+  "target_formats": [
+    "glb",
+    "fbx"
+  ],
+  "topology": "quad",
+  "target_polycount": 9000,
+  "save_pre_remeshed_model": true
+}

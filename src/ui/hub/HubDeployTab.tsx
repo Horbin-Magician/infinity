@@ -23,6 +23,7 @@ export function HubDeployTab({ save, selected, select }: {
     const navigate = (e: KeyboardEvent) => {
       if (e.repeat || e.defaultPrevented || e.ctrlKey || e.metaKey ||
         e.altKey || document.querySelector('dialog[open]')) return;
+      if (document.querySelector('.hub-model') && window.matchMedia('(max-width: 850px)').matches) return;
       if (e.key === 'Enter' && (!(document.activeElement instanceof HTMLButtonElement) || document.activeElement.id === 'realm-' + selected)) {
         e.preventDefault();
         launch(selected);

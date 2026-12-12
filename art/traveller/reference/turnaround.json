@@ -1,0 +1,10 @@
+{
+  "asset": "traveller",
+  "heightM": 1.78,
+  "views": {
+    "front": { "file": "01-front.png", "centerX": 540, "topY": 7, "soleY": 1426 },
+    "left":  { "file": "03-left-watch.png", "centerX": 552, "topY": 9, "soleY": 1426 },
+    "back":  { "file": "02-back.png", "centerX": 542, "topY": 7, "soleY": 1425 },
+    "right": { "file": "04-right.png", "centerX": 526, "topY": 8, "soleY": 1425 }
+  }
+}

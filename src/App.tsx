@@ -7,14 +7,14 @@ import { useGameStore } from '@/ui/store';
 import { useGameRuntime } from '@/ui/useGameRuntime';
 
 export function App() {
-  const { container, phase, failed, retry } = useGameRuntime();
+  const { container, phase, travellerView, failed, retry } = useGameRuntime();
   const active = useGameStore(({ snapshot: s }) =>
     s.phase === 'dungeon' && !s.watchOpen && !s.activeNoteModal && !s.paused);
   return (
     <div className={`game-shell game-shell--${phase} ${active ? 'cursor-none' : ''}`}>
       <div ref={container} className={phase === 'hub' ? 'hub-viewport' : 'fixed inset-0 z-0'} />
       {phase === 'title' && <TitleScreen />}
-      {phase === 'hub' && <GodSpaceHub />}
+      {phase === 'hub' && <GodSpaceHub travellerView={travellerView} />}
       {phase === 'dungeon' && <><DungeonHUD /><TacticalCrosshair active={active} /></>}
       {phase === 'result' && <RunResultScreen />}
       {failed && <div className="scene-error" role="alert">

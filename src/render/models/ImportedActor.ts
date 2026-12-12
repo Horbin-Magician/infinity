@@ -4,6 +4,7 @@ import { bevelBox } from './craft';
 import { dressHiveActor } from './hiveActors';
 import { addTailoredWear } from './tailoredWear';
 import { createTraveller, travellerMotion } from './traveller';
+import { InkTraveller } from './InkTraveller';
 import { addRivalEquipment, createRivalRailgun } from './rivalEquipment';
 import { finishObject } from './surfaceFinish';
 import { createWeaponMount } from './weapons';
@@ -24,6 +25,7 @@ export class ImportedActor {
   readonly mixer: THREE.AnimationMixer;
   readonly actions = new Map<string, THREE.AnimationAction>();
   readonly materials: THREE.MeshStandardMaterial[] = [];
+  readonly ink?: InkTraveller;
   private current = '';
   private weapon = 'pistol_9mm';
   private lastHp: number | undefined;
@@ -46,6 +48,15 @@ export class ImportedActor {
       && this.model.getObjectByName('Matt') instanceof THREE.SkinnedMesh;
     this.root.add(this.model);
     this.model.rotation.y = template.rotationY ?? 0;
+    const inkBody = this.model.getObjectByName('InkTraveller');
+    if (visualKey === 'player' && inkBody instanceof THREE.SkinnedMesh) {
+      // Native scale and pivot are already calibrated to the sole in metres.
+      this.model.scale.multiplyScalar(template.height ? template.height / 1.78 : template.scale ?? 1);
+      this.mixer = new THREE.AnimationMixer(this.model);
+      for (const clip of template.animations) this.actions.set(clip.name, this.mixer.clipAction(clip));
+      this.ink = new InkTraveller(this, inkBody);
+      return;
+    }
     this.head = this.model.getObjectByName('Head');
     if (this.head) { this.baseHeadScale.copy(this.head.scale); this.head.scale.multiplyScalar(0.72); }
     this.model.updateMatrixWorld(true);
@@ -178,6 +189,7 @@ export class ImportedActor {
   }
 
   setWeapon(id: string): void {
+    if (this.ink) { this.ink.gear.equip(id); return; }
     this.weapon = id;
     for (const weapon of this.weapons) weapon.visible = false;
     if (this.weaponMount) for (const child of this.weaponMount.children) {
@@ -195,13 +207,19 @@ export class ImportedActor {
       next.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat, once ? 1 : Infinity);
       next.clampWhenFinished = once;
       next.play();
-      if (previous) next.crossFadeFrom(previous, blend, false);
+      if (previous && blend > 0) next.crossFadeFrom(previous, blend, false);
+      else previous?.stop();
       this.current = name;
       this.root.userData.animation = name;
     } else next.setEffectiveTimeScale(speed);
   }
 
   updatePlayer(player: PlayerState | null, dt: number): void {
+    if (this.ink) {
+      if (this.dead) this.updateDeath(dt);
+      else this.ink.update(player, dt);
+      return;
+    }
     this.clearWeaponPose();
     if (this.weaponMount) this.weaponMount.visible = !!player;
     if (this.dead) { this.updateDeath(dt); return; }
@@ -291,6 +309,7 @@ export class ImportedActor {
   }
 
   updateDeath(dt: number): void {
+    if (this.ink) { this.ink.preview(dt, this.current); return; }
     this.clearWeaponPose();
     this.mixer.update(dt);
     this.applyProportions();

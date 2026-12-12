@@ -44,6 +44,42 @@
 .hub-profile span i { width: 4px; height: 4px; background: var(--ember); transform: rotate(45deg); }
 .hub-profile small { color: #c2ceca; font-size: 12px; }
 .hub-profile:hover { color: var(--glass); }
+.hub-inspect, .hub-model button {
+  display: inline-flex; align-items: center; gap: 7px; color: #e4e1cf;
+  font: 500 13px var(--font-body); min-height: 34px; padding: 0 10px;
+}
+.hub-inspect { margin-left: 8px; border: 1px solid #e6b98952; background: #0b1519a3; }
+.hub-inspect b { font-weight: inherit; }
+.hub-inspect svg, .hub-model button svg { color: var(--gold); }
+.hub-inspect:hover, .hub-inspect[aria-pressed=true], .hub-model button:hover,
+.hub-model button[aria-pressed=true] { background: #4b372aa1; color: #fff6e0; }
+.hub-model {
+  position: relative; grid-area: 2 / 1; display: flex; flex-direction: column;
+  min-height: 0; padding-bottom: clamp(10px, 2.9vh, 32px);
+}
+.hub-turntable { flex: 1; cursor: grab; touch-action: none; outline-offset: -3px; }
+.hub-turntable:active { cursor: grabbing; }
+.hub-turntable:focus-visible { outline: 1px solid #e6b98966; }
+.hub-model footer { align-self: center; text-align: center; }
+.hub-model footer small { color: #e1ded0; letter-spacing: .22em; text-shadow: 0 1px 4px #000; font-size: 12px; }
+.hub-model footer div {
+  display: flex; align-items: center; margin-top: 7px; border: 1px solid #e6b98952; background: #081518e6;
+}
+.hub-model button + button { border-left: 1px solid #eadfbe36; }
+.hub-model button:nth-child(2) { min-width: 164px; justify-content: center; }
+.game-shell--hub:has(.hub-model) .hub-viewport { mask-image: linear-gradient(90deg,#000 82%,transparent); }
+.game-shell--hub:has(.hub-model) .hub-viewport::after {
+  background: linear-gradient(0deg,#071013fa,transparent 16%,transparent 77%,#081012d4);
+}
+@media (max-width: 960px) {
+  .hub-inspect { margin-left: 1px; padding: 0 7px; }
+  .hub-inspect b { display: none; }
+}
+@media (max-width: 850px) {
+  .game-shell--hub:has(.hub-model) .hub-viewport { opacity: 1; mask-image: none; }
+  .game-shell--hub:has(.hub-model) .hub-terminal { display: none; }
+  .hub-model { grid-column: 1 / -1; }
+}
 .hub-terminal {
   grid-area: 2 / 2; z-index: 1; display: flex; flex-direction: column;
   min-height: 0; min-width: 0; margin: 0 var(--edge) clamp(24px,5vh,65px) 0;

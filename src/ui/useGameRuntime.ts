@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { createEmptyInput } from '@/core/InputState';
-import type { ThreeViewport } from '@/render/ThreeViewport';
+import type { ThreeViewport, TravellerView } from '@/render/ThreeViewport';
 import { ENEMY_MAP } from '@/data';
 import { bindControls } from './gameControls';
 import { audioManager, gameWorld as world, useGameStore } from './store';
@@ -22,6 +22,7 @@ function syncMusic() {
 export function useGameRuntime() {
   const container = useRef<HTMLDivElement>(null);
   const viewport = useRef<ThreeViewport | null>(null);
+  const travellerView = useRef<TravellerView | null>(null);
   const input = useRef(createEmptyInput());
   const phase = useGameStore(s => s.snapshot.phase);
   const [failed, setFailed] = useState(false);
@@ -70,7 +71,7 @@ export function useGameRuntime() {
         const { snapshot, syncSnapshot } = useGameStore.getState();
         const ticking = moving || (world.phase === 'hub' && snapshot.toasts.length > 0);
         if (ticking) world.tick(dt, controls);
-        scene.render(world, dt);
+        scene.render(world, dt, travellerView.current);
         elapsed += dt;
         if (elapsed >= 0.05 || world.phase !== snapshot.phase || !!world.activeNoteModal !== !!snapshot.activeNoteModal) {
           elapsed = 0;
@@ -91,5 +92,5 @@ export function useGameRuntime() {
       cancelAnimationFrame(raf);
     };
   }, [live, attempt]);
-  return { container, phase, failed: live && failed, retry: () => retry(n => n + 1) };
+  return { container, phase, travellerView, failed: live && failed, retry: () => retry(n => n + 1) };
 }

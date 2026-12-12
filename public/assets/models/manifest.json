@@ -3,7 +3,7 @@
   "description": "Local licensed skeletal character assets with asynchronous fallback replacement; see CREDITS.md.",
   "models": {
     "player": {
-      "url": "/assets/models/survivor.glb",
+      "url": "/assets/models/traveller.glb",
       "height": 1.78,
       "rotationY": 1.5707963267948966,
       "enabled": true

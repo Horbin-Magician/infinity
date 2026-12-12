@@ -55,6 +55,14 @@ export class MeshRegistry {
         if (!res.ok) throw new Error(`Model manifest: ${res.status}`);
         const manifest = await res.json() as ModelManifest;
         if (this.disposed) return;
+        // Review the staged model through the real game loader, without editing
+        // the public manifest. No user-provided URL is passed to GLTFLoader.
+        if (import.meta.env.MODE === 'review' && window.location.pathname.startsWith('/review/')) {
+          const candidate = new URLSearchParams(window.location.search).get('candidate');
+          const player = manifest.models.player;
+          if (player && candidate === 'hd') player.url = '/.model-build/traveller/traveller.glb';
+          if (player && candidate === 'lite') player.url = '/.model-build/traveller-lite/traveller.glb';
+        }
         await Promise.all(Object.entries(manifest.models).filter(([, e]) => e.enabled).map(async ([key, entry]) => {
           try {
             const gltf = await this.loader.loadAsync(entry.url);
@@ -95,6 +103,8 @@ export class MeshRegistry {
       attachPlayerGameplayAttachments(group);
       addPlayerEffects(group);
       actor.setWeapon(group.userData.weaponId ?? 'pistol_9mm');
+      // Both the hub and field have a placeholder scarf for the loading rig.
+      group.userData.hasSkinnedScarf = !!actor.ink;
     }
     this.pending.delete(group);
     return true;
@@ -123,6 +133,11 @@ export class MeshRegistry {
     const actor = playerGroup.userData.importedActor as ImportedActor | undefined;
     if (actor) actor.setWeapon(weaponId);
     else setActiveWeaponModel(playerGroup, weaponId);
+  }
+
+  syncHubPassives(hero: THREE.Group, ids: readonly (string | null)[]): void {
+    const actor = hero.userData.importedActor as ImportedActor | undefined;
+    actor?.ink?.gear.passives(ids);
   }
 
   animatePlayer(playerGroup: THREE.Group, player: PlayerState | null, elapsed: number, dt = 1 / 60): void {

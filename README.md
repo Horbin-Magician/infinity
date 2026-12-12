@@ -6,6 +6,8 @@ PC 键鼠操作的 3D 俯视角单机搜打撤游戏。当前版本 **0.3.0 · �
 
 ## 启动
 
+在这台 Mac 上可从访达双击 [启动无限.command](启动无限.command)。它会打开 http://127.0.0.1:5173/ ，服务已运行时会直接复用。游玩期间保留启动服务的终端窗口。若要继续之前的存档，请使用原来的浏览器和地址。
+
 ```sh
 npm install
 npm run dev
@@ -22,6 +24,8 @@ npm run preview  # 本地运行生产构建
 `dist/` 可部署至静态服务器根目录。游戏不需要账号或后端服务。插画和模型随包提供，正文使用本机字体。标题页可直接阅读指南，进入主神空间后再加载 3D 引擎。
 
 ## 如何游玩
+
+在主神空间点击「近览旅人」，拖动角色或按左右方向键旋转，双击切换全身和面部特写。底部装备名可切换两个已装备的槽位，只影响展示。按 Esc 退出近览。
 
 1. 开始轮回，在主神空间用左右方向键选图，按 Enter 出征。首次建议选「深渊蜂巢」，可以直接使用初始装备。
 2. 阅读简报后按 Esc 继续远征。沿右上角雷达路线寻找主线目标，在附近按 F 交互。按 Tab 打开腕表可指定目标。
@@ -85,6 +89,7 @@ npm run dev:review
 
 ## 设计与技术文档
 
+- [模型生产流程与候选验收](docs/09-MODEL-PIPELINE.md)
 - [角色与场景前后对比、操作手感及渲染统计](docs/08-INK-AND-MOTION.md)
 - [0.3.0 回声追迹与实机截图](docs/06-ECHO-RELEASE.md)
 - [插画来源与生成提示词](docs/07-ART-SOURCES.md)
@@ -95,7 +100,18 @@ npm run dev:review
 
 ## 模型与美术检视
 
-主角、感染者、暴君和敌对轮回者已接入本地 GLB 骨骼角色，支持独立动画混合、受击和敌人死亡。角色基础资源来自 Quaternius 的 CC0 Zombie Apocalypse Kit，经过比例、配色、武器挂点与暴君束缚装甲适配；来源和许可见 [模型资源说明](public/assets/models/CREDITS.md)。六种原有武器、腕表、技能特效和血条保留。模型异步加载失败时使用程序模型，加载成功后替换已存在的角色。
+从[完整模型生产流程](docs/09-MODEL-PIPELINE.md)开始，查看[旅人原画、配色与性能实测](art/traveller/README.md)，或复制[新角色制作单](art/template/README.md)。[图生 3D 试模预设](art/presets/README.md)可选，现有旅人可从本地源码重建。
+
+```sh
+npm run model:check                     # 校验正式 GLB、角色动作和装备
+npm run model:prepare -- --images-only  # 四视图输入包，完全本地
+npm run model:build -- --compare        # 需 Node 22.18+ 和 Blender，重建并对比正式版
+npm run model:build -- --lite           # 只生成轻量候选
+```
+
+构建结果、Blender 工程与报告在 `.model-build/`。运行 `npm run dev:review -- --host 127.0.0.1 --strictPort` 后打开[旅人候选检视](http://127.0.0.1:5174/review/models.html?set=characters&focus=0&candidate=hd)，可切换游戏正式版、精细候选和轻量候选。只有 `npm run model:publish` 会将已验收的精细候选替换进本地游戏。
+
+主神空间和三个副本共用原创精细版旅人 `traveller.glb`。37 个关节驱动 20 段动画，运行时再按移动方向、装备和受击状态修正姿势。感染者、暴君和敌对轮回者使用 Quaternius 的 CC0 Zombie Apocalypse Kit 资源。详见[模型来源与授权](public/assets/models/CREDITS.md)。模型异步加载失败时使用程序模型，加载成功后替换已存在的角色。
 
 轮回者与孤狼 K 使用骨骼驱动的新造型，另外四类敌人由程序生成。主神空间延续封面的日食、水面与朱红围巾。三关的建筑、灯影与撤离地标对应选关插画。查看[最新角色、实机对比与操作说明](docs/08-INK-AND-MOTION.md)或[早期美术升级记录](docs/05-ART-UPGRADE.md)。
 

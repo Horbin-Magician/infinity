@@ -1,0 +1,14 @@
+{
+  "hd": {
+    "triangles": 18523,
+    "shadowTriangles": 7730,
+    "maxVertices": 19000,
+    "maxBytes": 1600000
+  },
+  "lite": {
+    "triangles": 11225,
+    "shadowTriangles": 5522,
+    "maxVertices": 12500,
+    "maxBytes": 1250000
+  }
+}

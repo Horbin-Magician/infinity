@@ -1,0 +1,27 @@
+{
+  "model": "v3.5-20261108",
+  "inputs": [
+    {
+      "front": "https://example.invalid/01-front.png"
+    },
+    {
+      "left": "https://example.invalid/02-left.png"
+    },
+    {
+      "back": "https://example.invalid/03-back.png"
+    },
+    {
+      "right": "https://example.invalid/04-right.png"
+    }
+  ],
+  "geometry_quality": "detailed",
+  "face_limit": 1000000,
+  "model_seed": 173152,
+  "texture": true,
+  "pbr": false,
+  "texture_alignment": "original_image",
+  "texture_version": "v3.5-20260815",
+  "texture_quality": "detailed",
+  "texture_seed": 193719,
+  "delight": false
+}

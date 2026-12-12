@@ -1,5 +1,23 @@
 # Character assets
 
+## Player
+
+`traveller.glb` is the original HD Ink Traveller for Project Infinity. The
+mesh, vertex colours, rig and motions were authored locally from the project's
+character studies. The three original movement loops and 17 game animations
+share a 37-joint skeleton. The turnaround was produced with ImageGen for
+this project. The game mesh was built locally without a cloud 3D service.
+
+In the source repository see `art/traveller/README.md` and
+`docs/09-MODEL-PIPELINE.md`. Use `npm run model:check` to verify the shipped
+asset. Run `npm run model:build -- --compare` with Node 22.18+ and Blender
+to rebuild the mesh, vertex occlusion, animation library and softened surfaces
+under `.model-build/traveller/` and compare with this file. After review,
+`npm run model:publish` backs up and replaces a changed local HD asset.
+Preserve triangle order when using the embedded `shadowIndexCount` ranges.
+
+## Rival and infected
+
 Author: Quaternius — https://quaternius.com/
 Pack: Zombie Apocalypse Kit (March 2024)
 Source and license statement: https://quaternius.com/packs/zombieapocalypsekit.html

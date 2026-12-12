@@ -8,7 +8,7 @@ import { hasPassiveItemEffect } from './PassiveItemEffects';
 
 const BASE_MOVE_SPEED = 4.6;
 const SNEAK_SPEED_MULT = 0.55;
-const DASH_DURATION = 0.24;
+export const DASH_DURATION = 0.24;
 export const DASH_COOLDOWN = 0.75;
 const DASH_BUFFER = 0.1;
 export const DASH_STAMINA_COST = 28;

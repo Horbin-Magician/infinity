@@ -1,0 +1,27 @@
+{
+  "model": "hy-3d-3.6",
+  "image_url": "https://example.invalid/01-front.png",
+  "multi_view_images": [
+    {
+      "view_type": "left",
+      "view_image_url": "https://example.invalid/02-left.png"
+    },
+    {
+      "view_type": "back",
+      "view_image_url": "https://example.invalid/03-back.png"
+    },
+    {
+      "view_type": "right",
+      "view_image_url": "https://example.invalid/04-right.png"
+    }
+  ],
+  "generate_type": "Normal",
+  "face_count": 1000000,
+  "face_strict_mode": false,
+  "tex_res": "4k",
+  "tex_fmt": "png",
+  "enable_pbr": false,
+  "bake_lighting": false,
+  "seam_less": false,
+  "ao_strength": 0
+}

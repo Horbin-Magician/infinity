@@ -394,6 +394,7 @@ export function buildGodSpaceDiorama(playerMesh: THREE.Group): THREE.Group {
   rim.shadow.normalBias = 0.022;
   Object.assign(rim.shadow.camera, { left: -3, right: 3, top: 3, bottom: -3, near: 0.5, far: 13 });
   const fill = new THREE.PointLight(0x96ccca, 8.6, 9, 1.6);
+  fill.name = 'god_fill';
   fill.position.set(-2.2, 3.6, 5.9);
   const sun = new THREE.PointLight(0xff6131, 17, 9, 1.45);
   sun.position.set(0, 2.2, 2.2);
@@ -413,5 +414,7 @@ export function animateGodSpaceDiorama(scene: THREE.Group, elapsed: number, dt: 
     }
     points.needsUpdate = true;
   }
-  animateScarf(scene.getObjectByName('scarf') as THREE.Group, elapsed);
+  const scarf = scene.getObjectByName('scarf') as THREE.Group;
+  scarf.visible = !scene.getObjectByName('hub_player')?.userData.hasSkinnedScarf;
+  if (scarf.visible) animateScarf(scarf, elapsed);
 }

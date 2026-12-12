@@ -1,6 +1,7 @@
 // Real gameplay renderer with deterministic actors and controls; no simulation or saves.
 import { GameWorld } from '@/core/GameWorld';
 import { ThreeViewport } from '@/render/ThreeViewport';
+import { addCandidatePicker } from './review-candidate';
 import {
   VALIDATED_DUNGEONS,
   VALIDATED_ENEMIES,
@@ -53,6 +54,7 @@ export function mountArtReview(): void {
     ['16', '16 名敌人'],
     ['0', '无敌人'],
   ]);
+  addCandidatePicker(panel, { theme, pose, weapon, effect, count });
   const stats = document.createElement('output');
   stats.setAttribute('aria-label', '渲染统计');
   stats.style.width = '100%';
@@ -124,6 +126,10 @@ export function mountArtReview(): void {
     samples.length = 0;
   }
   theme.onchange = count.onchange = resetScene;
+  pose.onchange = weapon.onchange = effect.onchange = () => {
+    warmup = 60;
+    samples.length = 0;
+  };
   reset.onclick = resetScene;
   die.onclick = () => {
     world.enemies = [];
@@ -141,7 +147,8 @@ export function mountArtReview(): void {
     p.isMoving = p.vx !== 0;
     p.reloadTimer = pose.value === 'reload' ? 2 - ((now / 1000) % 2) : 0;
     p.reloadDuration = 2;
-    p.fireCooldown = pose.value === 'attack' ? 0.75 - ((now / 1000) % 0.75) : 0;
+    const attackPeriod = 1 / VALIDATED_WEAPONS[weapon.selectedIndex]!.fireRate;
+    p.fireCooldown = pose.value === 'attack' ? attackPeriod - ((now / 1000) % attackPeriod) : 0;
     p.hp = pose.value === 'hit' ? 100 - (Math.floor(now / 500) % 20) : 100;
     p.shield = effect.value === 'shield' ? 100 : 0;
     p.geneActiveTimer = effect.value === 'gene' ? 10 : 0;

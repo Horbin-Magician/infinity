@@ -8,8 +8,11 @@ import { createWeaponMount } from '@/render/models/weapons';
 import { InteractableKindSchema } from '@/data/schemas';
 import { buildArchitecture } from '@/render/models/architecture';
 import { GameWorld } from '@/core/GameWorld';
+import { VALIDATED_WEAPONS } from '@/data';
+import type { ImportedActor } from '@/render/models/ImportedActor';
 import { ActorDeath } from '@/render/models/ActorDeath';
 import { GridNav } from '@/core/nav/GridNav';
+import { addCandidatePicker } from './review-candidate';
 if (import.meta.env.MODE !== 'review') throw new Error('Use npm run dev:review');
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -106,7 +109,7 @@ if (cast) {
   controls.update();
 }
 const traveller = items.find(([name]) => name === '轮回者')?.[1];
-const scarf = traveller?.getObjectByName('scarf_anchor') ? createScarf() : null;
+const scarf = traveller?.getObjectByName('scarf_anchor') && !traveller.userData.hasSkinnedScarf ? createScarf() : null;
 if (scarf) {
   scarf.rotation.y = Math.PI + 0.08;
   scarf.scale.set(0.94, 1, 1);
@@ -114,12 +117,31 @@ if (scarf) {
   scene.add(scarf);
 }
 const toolbar = document.createElement('div');
-toolbar.style.cssText = 'position:absolute;right:24px;top:24px;z-index:2;display:flex;gap:10px;align-items:center';
+toolbar.style.cssText = 'position:absolute;right:24px;top:24px;z-index:2;display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:flex-end;max-width:54vw';
 const animationSelect = document.createElement('select');
-for (const clip of ['Idle_Gun','Idle','Walk_Gun','Run_Gun','Walk','Run_Arms','Slash','Punch','HitReact','Death']) {
+animationSelect.setAttribute('aria-label', '预览动作');
+const playerActor = traveller?.userData.importedActor as ImportedActor | undefined;
+const inspect = items.length === 1 && !!playerActor?.ink;
+const props = document.createElement('select');
+props.setAttribute('aria-label', '手持装备');
+if (inspect) {
+  camera.position.set(2.21, 1.54, 3.34);
+  controls.target.set(0, 1.05, 0);
+  controls.update();
+  for (const w of VALIDATED_WEAPONS) props.add(new Option(w.name, w.id));
+  toolbar.append(props);
+  for (const pose of ['整装', '待机', '瞄准 / 格挡', '行进', '潜行', '横移', '闪避', '攻击', '换弹', '使用道具']) {
+    animationSelect.add(new Option('实机 · ' + pose, 'live-' + pose));
+  }
+}
+const library = new Set(['Idle_Gun','Idle','Walk_Gun','Run_Gun','Walk','Run_Arms','Slash','Punch','HitReact','Death']);
+if (playerActor) for (const name of playerActor.actions.keys()) library.add(name);
+if (inspect) library.delete('Run_Arms');
+for (const clip of library) {
   const option = document.createElement('option'); option.value = option.textContent = clip; animationSelect.add(option);
 }
 toolbar.append(animationSelect);
+if (items.length === 1 && traveller) addCandidatePicker(toolbar, { pose: animationSelect, weapon: props });
 const toggle = document.createElement('button'); toggle.textContent = '暂停动作'; toolbar.append(toggle);
 let frozen = false;
 toggle.onclick = () => { frozen = !frozen; toggle.textContent = frozen ? '播放动作' : '暂停动作'; };
@@ -127,6 +149,10 @@ document.body.append(toolbar);
 const stats = document.createElement('pre');
 stats.style.cssText = 'position:absolute;left:24px;bottom:20px;color:#abc1c8;font:12px monospace;pointer-events:none';
 document.body.append(stats);
+const travellerVertices = ['InkTraveller', 'JadePack', 'CinnabarStream'].reduce((total, name) => {
+  const part = traveller?.getObjectByName(name) as THREE.SkinnedMesh | undefined;
+  return total + (part?.geometry.getAttribute('position').count ?? 0);
+}, 0);
 const labels: Array<{ el: HTMLElement; position: THREE.Vector3 }> = [];
 items.forEach(([name, model], i) => {
   const cols = items.length === 1 ? 1 : set === 'weapons' || set === 'architecture' ? 3 : 4;
@@ -179,10 +205,35 @@ window.addEventListener('resize', () => {
 });
 const previewWorld = new GameWorld({ storage: null, seed: 42 });
 previewWorld.startDungeon('abyss_hive');
+const player = previewWorld.player!;
+let cycle = -1;
+function reviewTraveller(dt: number, time: number) {
+  const pose = animationSelect.value.slice(5);
+  const hero = traveller as THREE.Group;
+  registry.syncPlayerWeaponVisual(hero, props.value);
+  const melee = playerActor!.ink!.gear.melee;
+  const t = time % 1;
+  player.vx = pose === '行进' ? 4.6 : pose === '潜行' ? 2.1 : 0;
+  player.vz = pose === '横移' ? 4 : 0;
+  player.isSneaking = pose === '潜行';
+  player.isAiming = pose === '瞄准 / 格挡' && !melee;
+  player.isBlocking = pose === '瞄准 / 格挡' && melee;
+  player.dashDirX = 1;
+  player.dashTimer = pose === '闪避' && t < .24 ? .24 - t : 0;
+  player.useItemTimer = pose === '使用道具' ? 1 : 0;
+  player.reloadDuration = 2;
+  player.reloadTimer = pose === '换弹' && !melee ? 2 - time % 2 : 0;
+  if (pose === '攻击' && cycle !== Math.floor(time)) {
+    cycle = Math.floor(time);
+    playerActor!.ink!.attack();
+  }
+  registry.animatePlayer(hero, pose === '整装' ? null : player, time, dt);
+}
 const previewEnemy = { ...previewWorld.enemies[0]! };
 const deathPreviews = new Map<THREE.Object3D, ActorDeath>();
 const restorePose: Array<() => void> = [];
 animationSelect.onchange = () => {
+  cycle = -1;
   restorePose.splice(0).forEach((restore) => restore());
   deathPreviews.clear();
   if (animationSelect.value !== 'Death') return;
@@ -213,6 +264,13 @@ renderer.setAnimationLoop(() => {
     if (death) { death.update(step); continue; }
     if (model.userData.enemyAnim) registry.animateEnemy(model as THREE.Group,previewEnemy,previewElapsed,step);
     const actor = model.userData.importedActor;
+    if (inspect && model === traveller) {
+      if (animationSelect.value.startsWith('live-')) {
+        reviewTraveller(step, previewElapsed);
+        continue;
+      }
+      registry.syncPlayerWeaponVisual(model as THREE.Group, props.value);
+    }
     if (actor) { actor.play(animationSelect.value, 0.15, animationSelect.value === 'Death'); actor.updateDeath(frozen ? 0 : dt); }
   }
   if (scarf && traveller) {
@@ -224,7 +282,8 @@ renderer.setAnimationLoop(() => {
   stats.textContent = `${renderer.info.render.triangles.toLocaleString()} triangles · ${renderer.info.render.calls} draw calls\n` + (items.length > 1 ? [] : items).map(([name, m]) => {
     const a = m.userData.importedActor;
     return `${name}: ${a ? `${a.actions.size} clips / ${a.materials.length} materials / ${a.root.userData.animation}` : '程序模型'}`;
-  }).join('\n') + (registry.errors.length ? `\n${registry.errors.join('\n')}` : '');
+  }).join('\n') + (inspect ? `\n旅人 · ${travellerVertices.toLocaleString()} 蒙皮顶点` : '') +
+    (registry.errors.length ? `\n${registry.errors.join('\n')}` : '');
   for (const { el, position } of labels) {
     const p = position.clone().project(camera);
     el.style.left = `${((p.x + 1) * innerWidth) / 2}px`;

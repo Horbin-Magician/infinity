@@ -3,6 +3,7 @@ import { StaticInstanceCulling } from './StaticInstanceCulling';
 import { DashTrail } from './DashTrail';
 import { FieldCamera } from './FieldCamera';
 import { ActorDeath } from './models/ActorDeath';
+import type { ImportedActor } from './models/ImportedActor';
 import { buildExtractionLandmark } from './models/extractionLandmark';
 import { buildRoomDressing } from './models/roomDressing';
 import { buildArchitecture } from './models/architecture';
@@ -17,6 +18,12 @@ import { MeshRegistry } from './MeshRegistry';
 import { createDungeonTextures, createProceduralEnvTarget, disposeModel } from './models/materials';
 import { animateScarf, createScarf } from './models/scarf';
 import { VFXManager } from './VFXManager';
+
+export interface TravellerView {
+  angle: number;
+  close: boolean;
+  slot: 0 | 1;
+}
 
 export class ThreeViewport {
   private readonly container: HTMLElement;
@@ -66,12 +73,16 @@ export class ThreeViewport {
   }> = [];
 
   private hubElapsed = 0;
+  private readonly coolFill = new THREE.Color(0x96ccca);
+  private readonly warmFill = new THREE.Color(0xdfd6ca);
+  private inspection = 0;
+  private portrait = 0;
   private readonly reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   private gameplayElapsed = 0;
   private keyLight: THREE.DirectionalLight | null = null;
   private corpses: Array<{ mesh: THREE.Group; age: number; death: ActorDeath }> = [];
   private resizeObserver: ResizeObserver;
-  private pillarUnsub: (() => void) | null = null;
+  private readonly actorEvents: Array<() => void> = [];
 
   constructor(container: HTMLElement) {
     this.container = container;
@@ -119,14 +130,24 @@ export class ThreeViewport {
   bindWorld(world: GameWorld): void {
     this.world = world;
     this.vfx.bindEvents(world.events);
-    this.pillarUnsub?.();
-    this.pillarUnsub = world.events.on('god_pillar', (e) => {
+    this.actorEvents.splice(0).forEach(unsubscribe => unsubscribe());
+    const ink = () => (this.playerMesh?.userData.importedActor as ImportedActor | undefined)?.ink;
+    this.actorEvents.push(
+      world.events.on('fire', () => ink()?.attack()),
+      world.events.on('melee_swing', () => ink()?.attack()),
+      world.events.on('parry', () => ink()?.gear.cue('parry')),
+      world.events.on('flare_deployed', () => ink()?.gear.cue('cast')),
+      world.events.on('seal_cast', () => ink()?.gear.cue('cast')),
+      world.events.on('sonar_pulse', () => ink()?.gear.cue('watch')),
+      world.events.on('interact', () => ink()?.gear.cue('reach')),
+    );
+    this.actorEvents.push(world.events.on('god_pillar', (e) => {
       if (e.kind === 'repair') {
         this.hubVfx.spawnGodLightPillar(0, 4.15, 0x85ddd6, 1.8);
       } else if (world.player) {
         this.vfx.spawnGodLightPillar(world.player.x, world.player.z, 0xfef08a, 1.5);
       }
-    });
+    }));
   }
 
   setPointerScreenPosition(clientX: number, clientY: number): void {
@@ -154,7 +175,7 @@ export class ThreeViewport {
     return this.fieldCamera.project(this.camera, player);
   }
 
-  render(world: GameWorld, rawDt: number): void {
+  render(world: GameWorld, rawDt: number, view?: TravellerView | null): void {
     const dt = Math.min(rawDt, 0.05);
 
     if (world.phase === 'dungeon' && world.dungeon && world.nav && world.player) {
@@ -184,23 +205,25 @@ export class ThreeViewport {
 
     if (this.dungeonRoot) this.clearDungeonScene();
     if (world.phase === 'hub') {
-      this.renderHubScene(world, dt);
+      this.renderHubScene(world, dt, view);
       this.renderer.render(this.hubScene, this.camera);
     }
   }
 
-  private renderHubScene(world: GameWorld, dt: number): void {
+  private renderHubScene(world: GameWorld, dt: number, view?: TravellerView | null): void {
     const motionDt = this.reducedMotion.matches ? 0 : dt;
     this.hubElapsed += motionDt;
     this.hubVfx.update(dt);
     this.registry.animateGodSpace(this.hubDiorama, this.hubElapsed, motionDt);
 
     const hero = this.hubDiorama.getObjectByName('hub_player') as THREE.Group;
-    this.registry.syncPlayerWeaponVisual(hero, world.save.equippedWeaponIds[0] ?? 'pistol_9mm');
+    const loadout = world.save.equippedWeaponIds;
+    this.registry.syncPlayerWeaponVisual(hero, loadout[view?.slot ?? 0] ?? loadout[0]);
+    this.registry.syncHubPassives(hero, world.save.equippedPassiveItemIds);
     this.registry.animatePlayer(hero, null, this.hubElapsed, motionDt);
     const anchor = hero.getObjectByName('scarf_anchor');
     const scarf = this.hubDiorama.getObjectByName('scarf')!;
-    if (anchor) anchor.getWorldPosition(scarf.position);
+    if (anchor && scarf.visible) anchor.getWorldPosition(scarf.position);
     const collar = scarf.getObjectByName('collar');
     if (collar) collar.visible = !anchor;
     // The imported actor can replace its placeholder asynchronously.
@@ -209,9 +232,34 @@ export class ThreeViewport {
       if (node) node.visible = false;
     }
 
-    const distance = Math.max(14.6, 6.5 / this.camera.aspect);
-    this.camera.position.set(Math.sin(this.hubElapsed * 0.14) * 0.6, 3.48, distance);
-    this.camera.lookAt(0, 2.95, 0);
+    // Use the actual hub actor and lighting. No second GL context or model copy.
+    const { damp, lerp } = THREE.MathUtils;
+    const blend = this.reducedMotion.matches ? 1 : 1 - Math.exp(-10 * dt);
+    const near = this.inspection = lerp(this.inspection, view ? 1 : 0, blend);
+    const zoom = this.portrait = lerp(this.portrait, view?.close ? 1 : 0, blend);
+    const fill = this.hubDiorama.getObjectByName('god_fill') as THREE.PointLight;
+    fill.intensity = lerp(8.6, 13.5, near);
+    fill.color.lerpColors(this.coolFill, this.warmFill, near);
+    const target = view ? -Math.PI / 2 - .24 + view.angle : Math.PI / 2 + .25;
+    const arc = target - hero.rotation.y;
+    const change = Math.atan2(Math.sin(arc), Math.cos(arc));
+    hero.rotation.y += this.reducedMotion.matches ? change : damp(0, change, near > .94 ? 31 : 10, dt);
+    const aspect = this.camera.aspect;
+    const distance = Math.max(14.6, 6.5 / aspect);
+    const closeDistance = Math.max(3.66, 2.47 / aspect);
+    const portraitDistance = Math.max(1.34, 1.06 / aspect);
+    const heroDistance = lerp(closeDistance, portraitDistance, zoom);
+    // Carry the water's mist forward behind the close-up, keeping the
+    // character, the moving scarf and the near edge of the dais clear.
+    const haze = this.hubScene.fog as THREE.Fog;
+    haze.near = lerp(10, heroDistance + .82, near);
+    haze.far = lerp(38, heroDistance + 22, near);
+    this.camera.position.set(
+      Math.sin(this.hubElapsed * .14) * .6 * (1 - near),
+      lerp(3.48, lerp(1.69, 2.08, zoom), near),
+      lerp(distance, hero.position.z + heroDistance, near)
+    );
+    this.camera.lookAt(0, lerp(2.95, lerp(1.3, 1.94, zoom), near), near * hero.position.z);
   }
 
   private buildDungeonScene(def: DungeonDef, world: GameWorld): void {
@@ -563,7 +611,8 @@ export class ThreeViewport {
       }
     }
 
-    if (this.scarf && this.playerMesh) {
+    if (this.scarf && this.playerMesh) this.scarf.visible = !this.playerMesh.userData.hasSkinnedScarf;
+    if (this.scarf?.visible && this.playerMesh) {
       // Use the live skeleton when available so the scarf follows crouching and dodges.
       const anchor = this.playerMesh.getObjectByName('scarf_anchor');
       const collar = this.scarf.getObjectByName('collar');
@@ -803,6 +852,7 @@ export class ThreeViewport {
         mesh = this.registry.createGrenadeMesh();
         this.dungeonRoot.add(mesh);
         this.grenadeMeshes.set(g.id, mesh);
+        (this.playerMesh?.userData.importedActor as ImportedActor | undefined)?.ink?.gear.cue('cast');
       }
       if (mesh) {
         const arc = Math.sin(Math.min(1, 1 - g.fuseTimer / g.maxFuse) * Math.PI) * 1.4;
@@ -903,7 +953,7 @@ export class ThreeViewport {
   }
 
   dispose(): void {
-    this.pillarUnsub?.();
+    this.actorEvents.splice(0).forEach(unsubscribe => unsubscribe());
     this.resizeObserver.disconnect();
     this.clearDungeonScene();
     disposeModel(this.hubDiorama);

@@ -1,0 +1,7 @@
+{
+  "model": "hy-3d-polygen-mesh-3.0",
+  "glb_url": "https://example.invalid/approved-high.glb",
+  "polygon_type": "quadrilateral",
+  "num_of_faces": 9000,
+  "disable_normalization": true
+}
