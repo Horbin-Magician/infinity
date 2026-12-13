@@ -3,6 +3,7 @@ import type { EventBus } from '../EventBus';
 import type { InputState } from '../InputState';
 import { normalize } from '../math/vec2';
 import type { GridNav } from '../nav/GridNav';
+import { dashStride, FIRST_STRIDE, MIN_STRIDE_SPEED, strideFrequency } from '../stride';
 import type { PlayerState } from '../types';
 import { hasPassiveItemEffect } from './PassiveItemEffects';
 
@@ -184,12 +185,20 @@ export function updatePlayerMovement(
   const dashTime = Math.min(player.dashTimer, playerDt);
   const walkTime = playerDt - dashTime;
   if (dashTime > 0) {
+    player.stridePhase = dashStride(player.stridePhase ?? FIRST_STRIDE, player.dashTimer, dashTime);
     const from = dashProgress(player.dashTimer);
     player.dashTimer -= dashTime;
     const distance = (dashProgress(player.dashTimer) - from) * dashDistance(player.dashKind);
     const end = nav.moveCircle(startX, startZ, player.radius, player.dashDirX * distance, player.dashDirZ * distance);
     player.x = end.x;
     player.z = end.z;
+    if (player.dashTimer <= 0) {
+      // Use the resolved landing, before any walking left in this frame.
+      events.emit('landing', {
+        x: player.x, z: player.z, angle: Math.atan2(player.dashDirZ, player.dashDirX),
+        kind: player.dashKind,
+      });
+    }
   }
 
   player.isSneaking = (input.sneak || !!tap?.sneak) && player.dashTimer <= 0;
@@ -216,6 +225,7 @@ export function updatePlayerMovement(
     moveSpeed *= sneakMult;
   }
 
+  const walkX = player.x, walkZ = player.z;
   if (walkTime > 0) {
     const distance = moveSpeed * walkTime;
     const end = nav.moveCircle(player.x, player.z, player.radius, dir.x * distance, dir.z * distance);
@@ -226,7 +236,22 @@ export function updatePlayerMovement(
   player.vx = playerDt > 0 ? (player.x - startX) / playerDt : 0;
   player.vz = playerDt > 0 ? (player.z - startZ) / playerDt : 0;
   const speedSq = player.vx * player.vx + player.vz * player.vz;
-  player.isMoving = speedSq > 0.04;
+  player.isMoving = speedSq > MIN_STRIDE_SPEED ** 2;
+
+  // Sample only resolved travel. A landing can leave a fraction of a
+  // frame for walking. Never include the roll distance in that step.
+  const speed = walkTime > 0 ? Math.hypot(player.x - walkX, player.z - walkZ) / walkTime : 0;
+  if (speed > MIN_STRIDE_SPEED) {
+    const phase = player.stridePhase ?? FIRST_STRIDE;
+    const end = phase + walkTime * strideFrequency(speed, player.isSneaking);
+    player.stridePhase = end % 1;
+    if (Math.floor(2 * end) !== Math.floor(2 * phase)) {
+      events.emit('footfall', {
+        foot: end >= 1 ? 'L' : 'R', speed, sneak: player.isSneaking,
+        muffled: hasPassiveItemEffect(player, 'noise_reduce_45'),
+      });
+    }
+  }
 
   // Footstep sound ripples + actual enemy hearing alert!
   if (player.isMoving && player.dashTimer <= 0) {
@@ -241,6 +266,7 @@ export function updatePlayerMovement(
         radius: noiseRadius,
         source: 'player',
         intensity: player.isSneaking ? 0.22 : 0.6,
+        step: player.isSneaking ? 'sneak' : 'run',
       });
       // Running footsteps alert nearby monsters; sneaking keeps noise tiny
       if (!player.isSneaking && alertEnemiesAt) {

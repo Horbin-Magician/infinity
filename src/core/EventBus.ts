@@ -45,12 +45,19 @@ export interface GameEventMap {
     rewardPoints: number;
     isBoss: boolean;
   };
+  footfall: {
+    foot: 'L' | 'R';
+    sneak: boolean;
+    muffled: boolean;
+    speed: number;
+  };
   sound_ripple: {
     x: number;
     z: number;
     radius: number;
     source: 'player' | 'enemy' | 'environment' | 'hallucination';
     intensity: number;
+    step?: 'run' | 'sneak';
   };
   explosion: {
     x: number;
@@ -74,6 +81,7 @@ export interface GameEventMap {
     toZ: number;
     kind: 'roll' | 'blood_mist' | 'spirit_step';
   };
+  landing: { x: number; z: number; angle: number; kind: 'roll' | 'blood_mist' | 'spirit_step' };
   reload: {
     weaponId: string;
     state: 'start' | 'perfect' | 'complete';

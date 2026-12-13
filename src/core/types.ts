@@ -84,6 +84,9 @@ export interface PlayerState {
   geneBacklashTimer: number;
   geneTier2SaveUsed: boolean;
 
+  /** Normalized left-to-left gait cycle once locomotion has started. */
+  stridePhase?: number;
+  /** In-world hearing pulses have their own cadence, independent of the boots. */
   footstepTimer: number;
   bloodlineId: string;
   passiveItemIds: string[];

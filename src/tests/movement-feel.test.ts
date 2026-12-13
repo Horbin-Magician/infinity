@@ -62,6 +62,8 @@ it('keeps fast dashes outside walls and allows a reversal during the landing fra
   p.bloodlineId = 'vampire_fledgling';
   p.geneActiveTimer = 1;
   p.geneLockTier = 2;
+  const contacts: number[] = [];
+  world.events.on('landing', e => contacts.push(e.x));
   world.tick(0.05, { ...createEmptyInput(), moveX: 1, dashPressed: true });
   expect(p.x).toBeCloseTo(wall);
   const retreat = { ...createEmptyInput(), moveX: -1, sneak: true };
@@ -69,7 +71,30 @@ it('keeps fast dashes outside walls and allows a reversal during the landing fra
   expect(p.x).toBeCloseTo(wall);
   world.tick(0.05, retreat);
   expect(p.x).toBeLessThan(wall);
+  expect(contacts).toHaveLength(1);
+  expect(contacts[0]).toBeCloseTo(wall);
   expect(p.isSneaking).toBe(true);
+});
+
+it.each([20, 60, 144])('lands once on the resolved floor at %i Hz without inventing a footstep', fps => {
+  const { world, p } = scenario();
+  const contacts: number[] = [];
+  const steps: string[] = [];
+  const boots: string[] = [];
+  world.events.on('landing', e => contacts.push(e.z));
+  world.events.on('footfall', e => boots.push(e.foot));
+  world.events.on('sound_ripple', e => { if (e.step) steps.push(e.step); });
+  world.tick(1 / fps, { ...createEmptyInput(), dashPressed: true, moveZ: 1 });
+  for (let i = 0; i < fps / 2; i++) world.tick(1 / fps, createEmptyInput());
+  expect(contacts).toEqual([p.z]);
+  expect(steps).toEqual([]);
+  expect(boots).toEqual([]);
+  expect([0, .5]).toContain(p.stridePhase);
+  for (const sneak of [true, false]) {
+    world.tick(1 / fps, createEmptyInput());
+    for (let i = 0; i < fps / 5; i++) world.tick(1 / fps, { ...createEmptyInput(), sneak, moveX: 1 });
+  }
+  expect(steps).toEqual(['sneak', 'run']);
 });
 
 it('does not animate or emit footsteps when pressing directly into a wall', () => {
@@ -78,6 +103,7 @@ it('does not animate or emit footsteps when pressing directly into a wall', () =
   p.z = 2.5 * world.nav!.tileSize;
   let footsteps = 0;
   world.events.on('sound_ripple', e => { if (e.source === 'player') footsteps++; });
+  world.events.on('footfall', () => footsteps++);
   for (let i = 0; i < 12; i++) world.tick(0.05, { ...createEmptyInput(), moveX: 1 });
   expect(p.isMoving).toBe(false);
   expect(p.vx).toBeCloseTo(0);
