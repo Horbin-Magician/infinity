@@ -64,13 +64,29 @@
 .menu-keys span { display: flex; align-items: center; gap: 6px; font-size: 13px; }
 .menu-keys kbd { padding: 4px; min-width: 51px; text-align: center; font: 12px var(--font-code); border: 1px solid var(--line); color: var(--glass); }
 .menu-sound { font-size: 14px; }
-.menu-sound input { accent-color: var(--ember); flex: 1; min-width: 60px; cursor: pointer; }
-.menu-sound output { min-width: 4ch; text-align: right; font: 14px var(--font-code); }
+.menu-sound label { white-space: nowrap; }
+.menu-sound input { accent-color: var(--ember); flex: 1; min-width: 60px; width: 0; cursor: pointer; }
+.menu-sound output, .menu-motion-row output { min-width: 4ch; text-align: right; font: 14px var(--font-code); }
+.menu-motion { padding-block: 14px 5px; border-block: 1px solid var(--line); font-size: 14px; }
+.menu-motion-head, .menu-motion-head button, .menu-motion-toggle { display: flex; align-items: center; gap: 8px; }
+.menu-motion-head { justify-content: space-between; margin-bottom: 5px; }
+.menu-dialog .menu-motion-head h3 { margin: 0; }
+.menu-motion-head button { font-size: 12px; color: var(--glass); padding: 5px 0 5px 8px; }
+.menu-motion-head button:hover { color: white; }
+.menu-motion-head button:disabled { color: var(--mist); opacity: .7; }
+.menu-motion-row { display: grid; align-items: center; grid-template-columns: 6.2em 1fr 4ch; gap: 16px; min-height: 34px; }
+.menu-motion-row input { width: 100%; min-width: 0; accent-color: var(--glass); cursor: pointer; }
+.menu-motion-row:has(:disabled) { opacity: .6; }
+.menu-motion-row input:disabled { cursor: default; }
+.menu-motion-toggle { width: fit-content; padding-block: 6px; cursor: pointer; }
+.menu-motion-toggle input { accent-color: var(--glass); width: 16px; height: 16px; }
+.menu-motion-toggle small, .menu-frozen { color: var(--glass); font-size: 13px; }
+.menu-motion p { margin-top: 0; font-size: 13px; }
 .menu-options { margin-top: 26px; }
-@media (prefers-reduced-motion: reduce) {
-  .game-shell *, .game-shell *::before, .game-shell *::after {
-    animation: none !important; transition: none !important; scroll-behavior: auto !important;
-  }
+.game-shell[data-reduced-motion=true] *,
+.game-shell[data-reduced-motion=true] *::before,
+.game-shell[data-reduced-motion=true] *::after {
+  animation: none !important; transition: none !important; scroll-behavior: auto !important;
 }
 @media (max-height: 760px) and (min-width: 640px) {
   .menu-dialog section { padding: 20px 26px; }

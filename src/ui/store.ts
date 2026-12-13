@@ -3,6 +3,7 @@ import { GameWorld } from '@/core/GameWorld';
 import type { WorldSnapshot } from '@/core/types';
 import type { TraumaId } from '@/data/schemas';
 import { AudioManager } from '@/render/AudioManager';
+import { DEFAULT_MOTION, readMotionPreferences, type MotionPreferences } from '@/render/motionPreferences';
 
 const review = import.meta.env.MODE === 'review';
 export const gameWorld = new GameWorld(review ? { storage: null, seed: 42 } : undefined);
@@ -11,6 +12,15 @@ audioManager.bindEvents(gameWorld.events);
 
 interface Sound { muted: boolean; volume: number }
 const soundKey = 'project_infinity_sound';
+const motionKey = 'project_infinity_motion';
+function getMotion(): MotionPreferences {
+  if (!review) {
+    try { return readMotionPreferences(JSON.parse(localStorage.getItem(motionKey) ?? 'null')); }
+    catch { /* Use defaults if storage is unavailable. */ }
+  }
+  return DEFAULT_MOTION;
+}
+
 function getSound(): Sound {
   if (!review) {
     try {
@@ -23,6 +33,8 @@ function getSound(): Sound {
 }
 
 interface GameUIStore extends Sound {
+  motion: MotionPreferences;
+  setMotion: (changes: Partial<MotionPreferences>) => void;
   snapshot: WorldSnapshot;
   syncSnapshot: () => void;
   toggleMute: () => void;
@@ -72,6 +84,15 @@ export const useGameStore = create<GameUIStore>((set, get) => {
   };
   return {
     ...sound,
+    motion: getMotion(),
+    setMotion: changes => {
+      const motion = readMotionPreferences({ ...get().motion, ...changes });
+      set({ motion });
+      if (!review) {
+        try { localStorage.setItem(motionKey, JSON.stringify(motion)); }
+        catch { /* In-memory preferences remain usable. */ }
+      }
+    },
     snapshot: gameWorld.getSnapshot(),
     syncSnapshot,
     toggleMute: () => changeSound(!get().muted, get().volume),

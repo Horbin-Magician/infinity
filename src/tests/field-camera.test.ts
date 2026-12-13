@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { FieldCamera } from '@/render/FieldCamera';
+import { DEFAULT_MOTION, readMotionPreferences } from '@/render/motionPreferences';
 
 function setup() {
   const camera = new THREE.PerspectiveCamera(46, 16 / 9, 0.5, 140);
@@ -11,6 +12,45 @@ function setup() {
 }
 
 describe('field camera', () => {
+  it('keeps a saved zero, validates each channel and ignores unrelated settings', () => {
+    expect(readMotionPreferences(null)).toEqual(DEFAULT_MOTION);
+    expect(readMotionPreferences({ follow: null, shake: NaN, reduced: 'false' })).toEqual(DEFAULT_MOTION);
+    expect(readMotionPreferences({ follow: 0, shake: .45, reduced: true, extra: 8 }))
+      .toEqual({ follow: 0, shake: .45, reduced: true });
+    expect(readMotionPreferences({ follow: 5, shake: -1 })).toEqual({ follow: 1, shake: 0, reduced: false });
+  });
+
+  it('scales look-ahead and impulse independently, and drops old impulses at zero strength', () => {
+    const run = (follow: number, shake: number) => {
+      const { rig, camera, subject } = setup();
+      const prefs = { follow, shake, reduced: false };
+      const origin = camera.position.clone();
+      rig.point(.8, -.3);
+      subject.isAiming = true;
+      rig.update(camera, subject, 5, false, prefs);
+      const settled = camera.position.clone();
+      const before = rig.project(camera, subject)!;
+      rig.impulse(.47);
+      rig.update(camera, subject, .016, false, prefs);
+      const delta = camera.position.distanceTo(settled);
+      const after = rig.project(camera, subject)!;
+      expect(after.x).toBeCloseTo(before.x, 6);
+      expect(after.z).toBeCloseTo(before.z, 6);
+      if (!shake) {
+        rig.update(camera, subject, .016, false, DEFAULT_MOTION);
+        expect(camera.position.distanceTo(settled)).toBeCloseTo(0);
+      }
+      return { offset: settled.distanceTo(origin), delta };
+    };
+    const a = run(1, 0), b = run(0, 1), c = run(.35, .6);
+    expect(a.delta).toBeCloseTo(0);
+    expect(a.offset).toBeGreaterThan(2);
+    expect(b.offset).toBeCloseTo(0);
+    expect(b.delta).toBeGreaterThan(.01);
+    expect(c.offset).toBeCloseTo(a.offset * .35, 6);
+    expect(c.delta).toBeCloseTo(b.delta * .6, 6);
+  });
+
   it('preserves facing under the pointer and keeps screen axes fixed during turns', () => {
     const { rig, camera, subject } = setup();
     const rotation = camera.quaternion.clone();

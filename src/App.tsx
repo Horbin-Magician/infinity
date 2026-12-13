@@ -5,13 +5,15 @@ import { RunResultScreen } from '@/ui/screens/RunResultScreen';
 import { TitleScreen } from '@/ui/screens/TitleScreen';
 import { useGameStore } from '@/ui/store';
 import { useGameRuntime } from '@/ui/useGameRuntime';
+import { useReducedMotion } from '@/ui/useReducedMotion';
 
 export function App() {
   const { container, phase, travellerView, failed, retry } = useGameRuntime();
+  const { reduced } = useReducedMotion();
   const active = useGameStore(({ snapshot: s }) =>
     s.phase === 'dungeon' && !s.watchOpen && !s.activeNoteModal && !s.paused);
   return (
-    <div className={`game-shell game-shell--${phase} ${active ? 'cursor-none' : ''}`}>
+    <div className={`game-shell game-shell--${phase} ${active ? 'cursor-none' : ''}`} data-reduced-motion={reduced}>
       <div ref={container} className={phase === 'hub' ? 'hub-viewport' : 'fixed inset-0 z-0'} />
       {phase === 'title' && <TitleScreen />}
       {phase === 'hub' && <GodSpaceHub travellerView={travellerView} />}
