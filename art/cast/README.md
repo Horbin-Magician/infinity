@@ -34,7 +34,7 @@ npm run dev:review -- --host 127.0.0.1 --strictPort
 1. **标尺与轮廓**　在 [targets.json](targets.json) 定义角色编号、设计板高度、近远景三角面上限和字节上限。在 [forms.mjs](../../scripts/art/cast/forms.mjs) 以设计板高 1,000 单位构造横截面、管线和曲面，导出时按 `height / 1000` 转为米。先在正面、侧面和背面确认轮廓与重心，再加附属件。
 2. **衣饰与明暗**　用 [tailor.mjs](../../scripts/art/cast/tailor.mjs)、[drape.mjs](../../scripts/art/cast/drape.mjs) 和 [ornament.mjs](../../scripts/art/cast/ornament.mjs) 将镶边、绣纹和垂饰贴合曲面。衣褶使用连续法线与顶点色，压边和金属刻线保留材料分界。局部发光与金属度分别写入 `_INK` 的 R、G 通道。
 3. **绑定与落脚**　每顶点的四个权重槽最多启用两个。用 [pose.mjs](../../scripts/art/cast/pose.mjs) 离线求解关节角度，按变形后的顶点调整高度。[motion.mjs](../../scripts/art/cast/motion.mjs) 分别处理双足、六足与悬浮步态，按动作时长和步速计算步幅。输出原地动作，位移、碰撞和伤害仍由游戏逻辑控制。
-4. **动作库**　每人都有 `Idle`、`Walk`、`Run`、`Punch`、`HitReact` 和 `Death`。孤狼 K 另有 `Idle_Gun`、`Walk_Gun`、`Run_Gun`、`Dash` 和 `Fire`。运行时 [InkCast](../../src/render/models/InkCast.ts) 根据步速保留走跑转换的步相，按剩余蓄力时间同步动作。K 的游戏道具挂在 `HandR`，使用独立的预览显隐规则。
+4. **动作库**　每人都有 `Idle`、`Walk`、`Run`、`Punch`、`HitReact` 和 `Death`。暴君·零号、新娘、孤狼 K 分别有 `Charge`、`Veil`、`Focus_Gun`，由特殊技倒计时控制。孤狼 K 另有 `Idle_Gun`、`Walk_Gun`、`Run_Gun`、`Dash` 和 `Fire`。运行时 [InkCast](../../src/render/models/InkCast.ts) 根据步速保留走跑转换的步相，按剩余蓄力时间同步动作。K 的游戏道具挂在 `HandR`，使用独立的预览显隐规则。
 5. **导出与遮蔽**　[pack.mjs](../../scripts/art/cast/pack.mjs) 和[共用 GLB 写入器](../../scripts/art/glb.mjs) 将一套骨架、单个蒙皮网格、一个材质和全部动作打包。用 [Blender 脚本](../../scripts/art/blender/vertex-ao.py) 对每个采样点发射 28 条短射线，按发光权重减弱遮蔽。遮蔽写进顶点色，游戏无需单独读取 AO 贴图。
 6. **游戏着色**　[castFinish.ts](../../src/render/models/castFinish.ts) 在游戏光照上叠加三档柔和明暗，按像素导数放宽过渡，控制金属高光和暗场边缘亮度。保留雾、阴影、受击、蓄力与基因锁提示，无额外描边网格或整屏滤镜。
 
@@ -48,12 +48,12 @@ npm run dev:review -- --host 127.0.0.1 --strictPort
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | [感染研究员](http://127.0.0.1:5174/review/models.html?set=characters&focus=1) `zombie` | 1.765 | 6,075 | 9,238 | 7,274 | 5,336 | 23 | 6 | 412,264 |
 | [暗影爬行者](http://127.0.0.1:5174/review/models.html?set=characters&focus=2) `stalker` | 0.714 | 4,041 | 6,161 | 4,941 | 3,929 | 30 | 6 | 334,424 |
-| [暴君·零号](http://127.0.0.1:5174/review/models.html?set=characters&focus=3) `tyrant` | 2.528 | 9,530 | 15,686 | 13,218 | 9,572 | 22 | 6 | 598,536 |
+| [暴君·零号](http://127.0.0.1:5174/review/models.html?set=characters&focus=3) `tyrant` | 2.528 | 9,530 | 15,686 | 13,218 | 9,572 | 22 | 7 | 610,332 |
 | [纸人阴侍](http://127.0.0.1:5174/review/models.html?set=characters&focus=4) `wraith` | 1.659 | 7,457 | 9,962 | 7,922 | 5,200 | 25 | 6 | 473,080 |
-| [冥婚新娘](http://127.0.0.1:5174/review/models.html?set=characters&focus=5) `bride` | 2.227 | 14,347 | 20,284 | 13,372 | 9,460 | 25 | 6 | 838,216 |
+| [冥婚新娘](http://127.0.0.1:5174/review/models.html?set=characters&focus=5) `bride` | 2.227 | 14,347 | 20,284 | 13,372 | 9,460 | 25 | 7 | 852,144 |
 | [发条警卫](http://127.0.0.1:5174/review/models.html?set=characters&focus=6) `automaton` | 1.854 | 7,227 | 11,715 | 9,704 | 6,508 | 24 | 6 | 481,748 |
-| [孤狼 K](http://127.0.0.1:5174/review/models.html?set=characters&focus=7&pose=Run_Gun) `rival` | 1.768 | 6,411 | 9,544 | 7,709 | 6,151 | 26 | 11 | 521,172 |
-| 七个本体各一份 | — | 55,088 | 82,590 | 64,140 | 46,156 | 175 | 47 | 3,659,440 |
+| [孤狼 K](http://127.0.0.1:5174/review/models.html?set=characters&focus=7&pose=Run_Gun) `rival` | 1.768 | 6,411 | 9,544 | 7,709 | 6,151 | 26 | 12 | 535,188 |
+| 七个本体各一份 | — | 55,088 | 82,590 | 64,140 | 46,156 | 175 | 50 | 3,699,180 |
 
 静态高由 Blender 在绑定静止姿态测量最高、最低顶点。`targets.json` 和清单的高度是设计板标尺，爬行者使用 1 米标尺，低伏状态的网格实际高 0.714 米。直接把网格拉到标尺高度会改变比例。
 
@@ -91,7 +91,9 @@ npm run cast:build -- --compare
 
 回退时复制发布命令输出的 `npm run cast:publish -- --only bride --restore <完整旧 SHA-256>`。备份位于 `.model-build/backups/cast/`。回退同样检查文件摘要、角色、预算和测试。跨接口版本恢复时，从版本控制取回匹配的源码、清单、原画与 GLB。`--compare` 会重建候选并在有差异时返回失败，建议在发布后或未修改源码时使用。
 
-## 同机实测
+## 同机实测（2026-12-12）
+
+以下保留首版数据。当时七个模型合计 3,659,440 字节。新增三个片段后，取景和特效也已变化，见[新版实测](../../docs/12-MOTION-AND-FEEL.md)。
 
 2026-12-12 在[零号列车固定场景](http://127.0.0.1:5174/review/index.html?state=art&theme=zero_express&pose=walk&weapon=peachwood_sword&effect=shield&count=16)使用正式旅人、16 名敌人、移动、桃木剑和护盾。切换[旧版对照](http://127.0.0.1:5174/review/index.html?state=art&theme=zero_express&pose=walk&weapon=peachwood_sword&effect=shield&count=16&cast=legacy)，确认画布为 1920 × 1080。两版都重置两次，读取第 2、3 次进入的统计。每轮预热 60 帧，再读满 240 帧。均为 `models skeletal` 和 `errors none`。
 

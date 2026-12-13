@@ -113,6 +113,13 @@ export interface EnemyEntity {
   repathTimer: number;
   stepTimer: number;
   specialCooldown: number;
+  tell?: {
+    kind: 'rush' | 'blink' | 'shot';
+    x: number;
+    z: number;
+    remaining: number;
+    duration: number;
+  };
   rangedCooldown: number;
   dashCooldown: number;
   geneActiveTimer: number;

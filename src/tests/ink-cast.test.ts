@@ -89,6 +89,18 @@ describe.each(chosen)('painted %s', (id) => {
     expect(shader.vertexShader).toContain('#include <skinning_vertex>');
     expect(shader.fragmentShader).toContain('fwidth(light)');
     expect(shader.fragmentShader).toContain('#include <fog_fragment>');
+    // A standalone model stays solid. The live cast follows a single view
+    // point by reference, including when camera distance or DPR changes.
+    expect(shader.uniforms.travellerFocus!.value.z).toBe(0);
+    const point = new THREE.Vector3(1, 2, -15);
+    a.cast!.followTraveller(point, true);
+    expect(shader.uniforms.travellerFocus!.value).toBe(point);
+    expect(mat.alphaToCoverage).toBe(true);
+    const version = mat.version;
+    a.cast!.followTraveller(point, true);
+    expect(mat.version).toBe(version);
+    a.cast!.dissolve(.4, false);
+    expect(mat.alphaToCoverage).toBe(false);
     const scene = new THREE.Scene(),
       camera = new THREE.PerspectiveCamera(46, 16 / 9, 0.1, 60);
     a.root.updateMatrixWorld(true);
@@ -126,7 +138,9 @@ describe.each(chosen)('painted %s', (id) => {
     expect(b.userData.windup).toBe(def.tier === 'boss' ? 0.42 : 0.28);
     expect(b.userData.gait[1]).toBe(def.moveSpeed);
     const names = ['Idle', 'Walk', 'Run', 'HitReact', 'Punch', 'Death'];
-    if (id === 'rival') names.push('Idle_Gun', 'Walk_Gun', 'Run_Gun', 'Dash', 'Fire');
+    if (id === 'rival') names.push('Idle_Gun', 'Walk_Gun', 'Run_Gun', 'Dash', 'Fire', 'Focus_Gun');
+    if (id === 'tyrant') names.push('Charge');
+    if (id === 'bride') names.push('Veil');
     expect([...a.actions.keys()].sort()).toEqual(names.sort());
     for (const clip of t.animations) {
       expect(clip.validate(), clip.name).toBe(true);
@@ -192,6 +206,13 @@ describe.each(chosen)('painted %s', (id) => {
     const a = new ImportedActor(await template(id), 'enemy_' + id);
     const enemy = state(),
       span = body(a).userData.windup;
+    const shader = { ...THREE.ShaderLib.standard, uniforms: {} } as THREE.WebGLProgramParametersWithUniforms;
+    a.materials[0]!.onBeforeCompile(shader, {} as THREE.WebGLRenderer);
+    const status = shader.uniforms.uStatus!.value as THREE.Vector3;
+    a.updateEnemy({ ...enemy, slowTimer: 2 }, .016);
+    expect(status.toArray()).toEqual([1, 0, 0]);
+    a.updateEnemy(enemy, 0);
+    expect(status.x).toBe(1);
     a.updateEnemy({ ...enemy, state: 'windup', windupTimer: span * 0.4 }, 0.016);
     expect(a.root.userData.animation).toBe('Punch');
     expect(a.actions.get('Punch')!.time).toBeCloseTo(span * 0.6, 4);
@@ -200,6 +221,7 @@ describe.each(chosen)('painted %s', (id) => {
     expect(a.root.userData.animation).toBe('Punch');
     a.updateEnemy({ ...enemy, stunTimer: 0.18 }, 0.016);
     expect(a.root.userData.animation).toBe('HitReact');
+    expect(status.toArray()).toEqual([0, 1, 0]);
     const group = new THREE.Group();
     group.userData.importedActor = a;
     group.add(a.root);
@@ -208,8 +230,13 @@ describe.each(chosen)('painted %s', (id) => {
     expect(a.root.userData.animation).toBe('Death');
     const spectral = id === 'bride' || id === 'wraith';
     expect(a.materials[0]!.transparent).toBe(spectral);
+    expect(status.x + status.y).toBe(0);
+    expect(status.z).toBeCloseTo(spectral ? -.32 : 0);
+    death.update(0);
+    expect(status.z).toBeCloseTo(spectral ? -.32 : 0);
     death.update(4);
     expect(a.materials[0]!.opacity).toBe(0);
+    expect(status.z).toBe(spectral ? -1 : 1);
     expect(body(a).castShadow).toBe(false);
     a.dispose();
     disposeModel(group);
@@ -240,6 +267,51 @@ describe.each(chosen)('painted %s', (id) => {
     disposeModel(a.root);
   });
 });
+
+for (const [id, kind, clip, duration] of [
+  ['bride', 'blink', 'Veil', .85],
+  ['tyrant', 'rush', 'Charge', .7],
+  ['rival', 'shot', 'Focus_Gun', .58],
+  ['rival', 'shot', 'Focus_Gun', .38],
+] as const) if (chosen.includes(id)) {
+  it(`matches ${clip} to a ${duration}s warning through late loading, damage, pause and interruption`, async () => {
+    const actor = new ImportedActor(await template(id), 'enemy_' + id);
+    const tell = { kind, duration, x: 4, z: 5, remaining: duration * .47 };
+    const e = { ...state(), tell };
+    actor.updateEnemy(e, 0);
+    const action = actor.actions.get(clip)!;
+    expect(actor.root.userData.animation).toBe(clip);
+    expect(action.time / action.getClip().duration).toBeCloseTo(.53);
+    e.hp -= 1;
+    tell.remaining *= .5;
+    actor.updateEnemy(e, 1 / 30);
+    expect(actor.root.userData.animation).toBe(clip);
+    expect(action.time / action.getClip().duration).toBeCloseTo(.765);
+    const pose = body(actor).skeleton.bones.map(b => b.quaternion.toArray());
+    actor.updateEnemy(e, 0);
+    expect(body(actor).skeleton.bones.map(b => b.quaternion.toArray())).toEqual(pose);
+    actor.updateEnemy({ ...e, stunTimer: .3 }, .01);
+    expect(actor.root.userData.animation).toBe('HitReact');
+    actor.dispose();
+    disposeModel(actor.root);
+  });
+}
+
+if (chosen.includes('zombie'))
+  it('staggers a crowd while keeping simultaneous melee warnings synchronized', async () => {
+    const t = await template('zombie');
+    const times = ['group-1', 'group-2', 'group-3'].map(id => {
+      const actor = new ImportedActor(t, 'enemy_zombie');
+      actor.updateEnemy({ ...state(), id }, .02);
+      const idle = actor.actions.get('Idle')!.time;
+      actor.updateEnemy({ ...state(), id, state: 'windup', windupTimer: .11 }, .02);
+      expect(actor.actions.get('Punch')!.time).toBeCloseTo(.17, 4);
+      actor.dispose();
+      disposeModel(actor.root);
+      return idle;
+    });
+    expect(new Set(times).size).toBe(3);
+  });
 
 if (chosen.includes('rival'))
   it('fits the K prop to the animated wrist and responds to his own cooldowns', async () => {

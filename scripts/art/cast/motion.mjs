@@ -28,7 +28,12 @@ function cue(model, name, t, duration) {
   const hit = name === 'HitReact' ? arc(t, 0, 0.25, 1) : 0;
   const fall = name === 'Death' ? ramp(0.06, 0.93, t) : 0;
   const evade = name === 'Dash' ? arc(t, 0, 0.41, 1) : 0;
-  return { id, name, t, run, walk, moving, phase, beat, sway, lift, wind, strike, recoil, hit, fall, evade };
+  const charge = name === 'Charge' ? ramp(0, .74, t) : 0;
+  const launch = name === 'Charge' ? ramp(.78, 1, t) : 0;
+  const focus = name === 'Focus_Gun' ? ramp(0, .60, t) : 0;
+  const veil = name === 'Veil' ? ramp(0, .81, t) : 0;
+  return { id, name, t, run, walk, moving, phase, beat, sway, lift, wind, strike, recoil, hit, fall, evade,
+    charge, launch, focus, veil };
 }
 
 // The feet travel backwards at the true ground speed throughout the planted
@@ -42,6 +47,7 @@ function stepPath(phase, stride, stance, clearance) {
 
 function walking(p, c) {
   const { id, run, moving, beat, sway, lift, wind, strike, hit, fall, evade, recoil, phase, name } = c;
+  const { charge, launch, focus } = c;
   const heavy = id === 'tyrant',
     k = id === 'rival',
     rigid = id === 'automaton',
@@ -60,18 +66,20 @@ function walking(p, c) {
   p.shift(
     'Hips',
     moving ? -8 * beat : sway * 2,
-    -drop - wind * 42 - hit * 25 - evade * 91,
-    wind * -28 + strike * 46 + hit * -32 + evade * 24
+    -drop - wind * 42 - hit * 25 - evade * 91 - charge * 69 + launch * 28 - focus * 31,
+    wind * -28 + strike * 46 + hit * -32 + evade * 24 - charge * 56 + launch * 113 - focus * 14
   );
   p.turn('Hips', -slump, twist * 0.29 - 9 * strike, heft * beat * (moving ? 2.7 : 1) + fall * 7 + evade * 26);
   p.turn(
     'Torso',
-    lean + heft * sway * 1.6 - wind * 13 + strike * 19 - hit * 22 + fall * 7 + evade * 24 - recoil * 7,
-    chest + wind * 24 - strike * 29 + hit * 14 - evade * 32,
-    heft * (sick ? 4 + beat * 3 : -beat * 2) + wind * 6 - hit * 6 - evade * 53
+    lean + heft * sway * 1.6 - wind * 13 + strike * 19 - hit * 22 + fall * 7 + evade * 24 - recoil * 7 +
+      charge * 14 + launch * 12 + focus * 11,
+    chest + wind * 24 - strike * 29 + hit * 14 - evade * 32 + charge * 16 - launch * 25 - focus * 16,
+    heft * (sick ? 4 + beat * 3 : -beat * 2) + wind * 6 - hit * 6 - evade * 53 + charge * 5 - focus * 6
   );
   const counter = moving ? -(chest + twist * 0.29) : -0.83 * twist;
-  p.turn('Neck', -lean * 0.28 + 1.3 * beat - 10 * hit + fall * 13, counter * 0.42, sick ? -4 : 0);
+  p.turn('Neck', -lean * 0.28 + 1.3 * beat - 10 * hit + fall * 13 - charge * 13 - focus * 9,
+    counter * 0.42 - charge * 12 + launch * 19 + focus * 14, (sick ? -4 : 0) + focus * 15);
   p.turn(
     'Head',
     -lean * 0.38 + sway * 2 + 5 * wind - 13 * hit + 6 * fall + evade * 9,
@@ -118,13 +126,14 @@ function walking(p, c) {
     const swing = (moving ? -(run ? 33 : 21) * cos(phase + (run ? 0.24 : -0.08)) : 5 * beat) * s * heft;
     p.turn(
       'UpperArm' + a,
-      (sick ? -19 : 2) + swing + lead * (62 * wind - 88 * strike) - hit * 36 + fall * (s < 0 ? 23 : -15),
+      (sick ? -19 : 2) + swing + lead * (62 * wind - 88 * strike) - hit * 36 + fall * (s < 0 ? 23 : -15) +
+        charge * (s * 32 - 9) - launch * s * 56,
       s * (sick ? 12 : 5) + wind * 11 - strike * 24,
-      s * (4 + heft * 2 * sway + wind * 38 + strike * 13 + hit * 22 + fall * 51)
+      s * (4 + heft * 2 * sway + wind * 38 + strike * 13 + hit * 22 + fall * 51 + charge * 23)
     );
     p.turn(
       'LowerArm' + a,
-      -7 - (run ? 28 : 0) - (sick ? 9 : 0) - wind * 62 * lead + strike * 6 + hit * 5 - 12 * fall,
+      -7 - (run ? 28 : 0) - (sick ? 9 : 0) - wind * 62 * lead + strike * 6 + hit * 5 - 12 * fall - charge * 48,
       s * 4 + strike * 21,
       -s * (sick ? 2 : 5)
     );
@@ -134,7 +143,7 @@ function walking(p, c) {
     p.turn('Vials', 4 + beat * 6 + wind * 8 - strike * 24, 3 * beat, sway * 7);
     p.turn('Bandage', -13 * sway + 22 * strike, -13 * beat, -5 + sway * 8);
   }
-  if (heavy) p.scale('weakspot', 1 + beat * 0.014 + wind * 0.112 + hit * 0.09);
+  if (heavy) p.scale('weakspot', 1 + beat * 0.014 + wind * 0.112 + hit * 0.09 + charge * .17);
   if (rigid) {
     const angle = 360 * c.t;
     p.turn('WindingKey', 0, 0, angle);
@@ -168,12 +177,12 @@ function kGrip(p, c) {
   const torso = p.world('Torso').p;
   const bob = (run ? 11 : 3) * sway;
   const base = [
-    -62 + evade * 47,
-    torso.y + 73 + bob - evade * 37 + strike * 32 + 14 * recoil,
-    torso.z + 163 + 10 * beat - recoil * 17 + strike * 66 - wind * 40,
+    -62 + evade * 47 + 22 * c.focus,
+    torso.y + 73 + bob * (1 - c.focus) - evade * 37 + strike * 32 + 14 * recoil + 68 * c.focus,
+    torso.z + 163 + 10 * beat * (1 - c.focus) - recoil * 17 + strike * 66 - wind * 40 + c.focus * 34,
   ];
-  const angle = run ? 13 * sway + 12 : -1 + 3 * beat - evade * 36 - 12 * recoil;
-  const yaw = run ? 12 : 3 + wind * 24 - strike * 9;
+  const angle = run ? 13 * sway + 12 : (-1 + 3 * beat) * (1 - c.focus) - evade * 36 - 12 * recoil;
+  const yaw = run ? 12 : 3 * (1 - c.focus) + wind * 24 - strike * 9;
   p.reach(['UpperArmR', 'LowerArmR', 'HandR'], base, [-1, -2, -0.36], [angle, yaw, 0]);
   const reach = 119,
     a = (angle * PI) / 180,
@@ -188,18 +197,21 @@ function kGrip(p, c) {
 
 function floating(p, c) {
   const { id, run, moving, beat, sway, wind, strike, hit, fall, phase } = c;
+  const { veil } = c;
+  const close = c.name === 'Veil' ? ramp(.71, 1, c.t) : 0;
   const bride = id === 'bride',
     force = run ? 1 : moving ? 0.6 : 0;
   const bow = force * (bride ? 5 : 13) + hit * -17 + strike * 16 - wind * 9;
   p.shift('Hips', beat * 12, 0, -25 * wind + 71 * strike - 22 * hit);
   p.turn('Hips', 1.5 * sway, 4 * beat - 12 * strike + fall * 63, 1.6 * beat);
-  p.turn('Torso', bow - 2 * sway + fall * 22, wind * 11 - strike * 18 + beat * 3, hit * 11);
+  p.turn('Torso', bow - 2 * sway + fall * 22 - 8 * veil + 19 * close,
+    wind * 11 - strike * 18 + beat * 3 + 24 * veil - 38 * close, hit * 11);
   p.turn('Neck', -bow * 0.27 + beat * 2, -3 * sway, 2 * beat);
   p.turn(
     'Head',
     (bride ? -2 : 6) - bow * 0.38 + hit * -23 + 8 * wind + fall * 29,
-    beat * 6 + wind * 10,
-    (bride ? 3 : 8) * sway + hit * 9 + 19 * fall
+    beat * 6 + wind * 10 - 20 * veil + 29 * close,
+    (bride ? 3 : 8) * sway + hit * 9 + 19 * fall + 18 * veil
   );
   for (const s of sides) {
     const a = side(s),
@@ -213,31 +225,34 @@ function floating(p, c) {
     );
     p.turn(
       'Train' + a,
-      4 * wave + force * 21 + 12 * strike - 4 * wind,
+      4 * wave + force * 21 + 12 * strike - 4 * wind + 19 * veil,
       5 * wave,
       s * (3 + 5 * sway + fall * 17)
     );
     p.turn('TrainEnd' + a, 5 * sway + force * 14 + 18 * hit, 6 * beat, s * (9 * wave + 11 * wind));
     p.turn('Knot' + a, 3 * wave - 9 * strike, 4 * sway, 4 * wave);
-    p.turn('Pendulum' + a, 4 * beat + force * 11 + 13 * hit, 6 * sway, 5 * wave - 14 * hit);
+    p.turn('Pendulum' + a, 4 * beat + force * 11 + 13 * hit + 15 * close,
+      6 * sway, 5 * wave - 14 * hit - 17 * veil + 19 * close);
     const reach = bride ? 0.83 - s * 0.16 : 1;
     p.turn(
       'UpperArm' + a,
-      -7 + wave * 7 - force * (bride ? 22 : 42) - wind * 12 - strike * 65 * reach + hit * 12 + fall * 39,
+      -7 + wave * 7 - force * (bride ? 22 : 42) - wind * 12 - strike * 65 * reach + hit * 12 + fall * 39 -
+        (27 + 14 * s) * veil - 42 * close,
       s * (force * 10 + wind * 19 + strike * 28),
-      s * (6 + 3 * beat + force * 9 + wind * 46 - strike * 4 + hit * 13 + fall * 41)
+      s * (6 + 3 * beat + force * 9 + wind * 46 - strike * 4 + hit * 13 + fall * 41 + 64 * veil - 57 * close)
     );
     p.turn(
       'LowerArm' + a,
-      -4 + wave * 6 - wind * 40 + strike * 7 - 13 * hit,
+      -4 + wave * 6 - wind * 40 + strike * 7 - 13 * hit - 26 * veil - 13 * close,
       5 * s * beat,
       -s * (3 + wind * 6)
     );
-    p.turn('Sleeve' + a, 6 * wave + 12 * force + 22 * strike, 5 * beat, s * 6 * sway);
+    p.turn('Sleeve' + a, 6 * wave + 12 * force + 22 * strike + 42 * veil + 23 * close,
+      5 * beat, s * (6 * sway - 43 * veil + 36 * close));
     p.turn('Hand' + a, 6 * beat + strike * 31 - wind * 38, -11 * s * wave, -14 * s * sway);
   }
   if (fall) p.scale('Hips', 1 + 0.09 * fall, 1 - 0.82 * fall, 1 + 0.09 * fall);
-  p.ground((1 - fall) * (bride ? 12 + 9 * sway : 39 + 24 * sway) + 29 * wind);
+  p.ground((1 - fall) * (bride ? 12 + 9 * sway : 39 + 24 * sway) + 29 * wind + 49 * veil);
 }
 
 function scuttle(p, c) {
@@ -301,7 +316,10 @@ export function motion(model) {
     Death: id === 'bride' || id === 'wraith' ? 1.54 : 0.83,
   };
   if (id === 'rival')
-    Object.assign(lengths, { Idle_Gun: 2.66, Walk_Gun: walkTime, Run_Gun: runTime, Dash: 0.39, Fire: 0.25 });
+    Object.assign(lengths, { Idle_Gun: 2.66, Walk_Gun: walkTime, Run_Gun: runTime, Dash: 0.39,
+      Fire: 0.25, Focus_Gun: 0.58 });
+  if (id === 'tyrant') lengths.Charge = .7;
+  if (id === 'bride') lengths.Veil = .85;
   return Object.entries(lengths).map(([name, duration]) => {
     const planted = !['bride', 'wraith'].includes(id) && /^(Run|Walk)/.test(name);
     const count = planted ? 40 : name === 'HitReact' || name === 'Fire' ? 10 : name === 'Dash' ? 12 : 20;

@@ -67,6 +67,7 @@ export class ActorDeath {
     const fade = this.ghost
       ? Math.max(0, 1 - this.age / 2.5)
       : Math.min(1, Math.max(0, 4 - this.age));
+    this.actor?.cast?.dissolve(1 - fade, this.ghost);
     if (fade < 0.5 && !this.shadowsHidden) {
       this.mesh.traverse((o) => {
         if (o instanceof THREE.Mesh) o.castShadow = false;
