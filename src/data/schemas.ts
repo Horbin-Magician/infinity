@@ -246,6 +246,7 @@ export type EnemySpawn = z.infer<typeof EnemySpawnSchema>;
 
 export const RoomLabelSchema = z.object({
   name: z.string(),
+  mapLabel: z.string().optional(),
   x: z.number(),
   z: z.number(),
   w: z.number(),

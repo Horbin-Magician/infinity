@@ -26,6 +26,13 @@ export class FogOfWarPass {
   private readonly worldHeight: number;
   private readonly scaleX: number;
   private readonly scaleZ: number;
+  private lastGrid?: GridNav;
+  private lastDoors = -1;
+  private lastDark = false;
+  private lastX = NaN;
+  private lastZ = NaN;
+  private lastAngle = NaN;
+  private readonly lights: number[] = [];
 
   constructor(nav: GridNav, private readonly theme = 'abyss_hive') {
     this.worldWidth = nav.width * nav.tileSize;
@@ -68,6 +75,36 @@ export class FogOfWarPass {
   }
 
   update(nav: GridNav, player: PlayerState, flares: readonly FlareEntity[], redCandleDark: boolean): void {
+    // Only the spatial state affects the mask. Flare life ticks and tiny
+    // residual camera damping should not send an identical texture to the GPU.
+    let changed = false;
+    for (let i = 0; i < nav.explored.length; i++) {
+      const value = nav.explored[i] ? 255 : 0;
+      if (this.tiles.data[4 * i + 3] === value) continue;
+      this.tiles.data[4 * i + 3] = value;
+      changed = true;
+    }
+    let lightsChanged = this.lights.length !== flares.length * 3;
+    this.lights.length = flares.length * 3;
+    for (let i = 0; i < flares.length; i++) {
+      const { x, z, radius } = flares[i]!;
+      const j = 3 * i;
+      if (this.lights[j] === x && this.lights[j + 1] === z && this.lights[j + 2] === radius) continue;
+      this.lights[j] = x;
+      this.lights[j + 1] = z;
+      this.lights[j + 2] = radius;
+      lightsChanged = true;
+    }
+    if (!changed && !lightsChanged && nav === this.lastGrid && nav.doorRevision === this.lastDoors &&
+        redCandleDark === this.lastDark && player.x === this.lastX && player.z === this.lastZ &&
+        Math.abs(player.facingAngle - this.lastAngle) < .00001) return;
+    this.lastGrid = nav;
+    this.lastDoors = nav.doorRevision;
+    this.lastDark = redCandleDark;
+    this.lastX = player.x;
+    this.lastZ = player.z;
+    this.lastAngle = player.facingAngle;
+
     const ctx = this.ctx;
     const w = this.canvas.width;
     const h = this.canvas.height;
@@ -82,13 +119,6 @@ export class FogOfWarPass {
 
     // A bilinearly sampled cell mask gives a soft boundary without brighter
     // seams at overlapping edges. Upload the tiny source only on exploration.
-    let changed = false;
-    for (let i = 0; i < nav.explored.length; i++) {
-      const value = nav.explored[i] ? 255 : 0;
-      if (this.tiles.data[4 * i + 3] === value) continue;
-      this.tiles.data[4 * i + 3] = value;
-      changed = true;
-    }
     if (changed) this.explored.getContext('2d')!.putImageData(this.tiles, 0, 0);
     ctx.globalCompositeOperation = 'destination-out';
     ctx.globalAlpha = redCandleDark ? 0.22 : 0.67;

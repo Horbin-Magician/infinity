@@ -46,6 +46,11 @@ describe('Data Schemas & Content Integrity', () => {
     expect(getDamageMultiplier('fire', wraith.resistances)).toBeCloseTo(1.2);
   });
 
+  it('finds paths past the old 512-cell search limit without cutting corners', () => {
+    const grid = new GridNav(['.'.repeat(300), '#'.repeat(299) + '.', '.'.repeat(300)], 1);
+    expect(grid.findPath(0.5, 0.5, 0.5, 2.5)).toHaveLength(600);
+  });
+
   it('ensures every dungeon has valid walkable spawns, interactables, and connected A* navigation', () => {
     for (const dungeon of VALIDATED_DUNGEONS) {
       const width = dungeon.layout[0]!.length;

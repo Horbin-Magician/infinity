@@ -14,6 +14,11 @@ export class GridNav {
   readonly tiles: TileType[];
   readonly explored: Uint8Array;
   private readonly closedDoors = new Set<number>();
+  private doorChanges = 0;
+
+  get doorRevision(): number {
+    return this.doorChanges;
+  }
 
   constructor(layout: string[], tileSize: number) {
     this.height = layout.length;
@@ -65,9 +70,19 @@ export class GridNav {
     return true;
   }
 
+  // Wall removal invalidates the same visibility and path caches as a door.
+  removeWall(gx: number, gz: number): void {
+    if (gx <= 0 || gz <= 0 || gx >= this.width - 1 || gz >= this.height - 1) return;
+    if (this.getTile(gx, gz) !== 'wall') return;
+    this.tiles[gz * this.width + gx] = 'floor';
+    this.doorChanges++;
+  }
+
   setDoorClosed(gx: number, gz: number, closed: boolean): void {
     if (!this.inBounds(gx, gz)) return;
     const idx = gz * this.width + gx;
+    if (this.closedDoors.has(idx) === closed) return;
+    this.doorChanges++;
     if (closed) this.closedDoors.add(idx);
     else this.closedDoors.delete(idx);
   }
@@ -263,9 +278,9 @@ export class GridNav {
       [-1, -1, Math.SQRT2],
     ];
 
-    let iterations = 0;
-    while (open.length > 0 && iterations < 512) {
-      iterations++;
+    // Each grid cell is closed at most once. Long detours on the expanded
+    // decks can visit more than 512 cells before reaching an open door.
+    while (open.length > 0) {
       // Find lowest fScore in open list
       let bestPos = 0;
       let current = open[0]!;
