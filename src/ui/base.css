@@ -19,6 +19,10 @@
   color: var(--paper); background: var(--ink);
   font-variant-numeric: tabular-nums;
 }
+.item-emblem {
+  display: block; width: var(--emblem-size, 36px); height: auto; aspect-ratio: 1;
+  object-fit: contain; flex: none; pointer-events: none; user-select: none;
+}
 .game-shell button { cursor: pointer; }
 .game-shell button:disabled { cursor: not-allowed; }
 .game-shell :focus-visible { outline: 2px solid var(--paper); outline-offset: -3px; }

@@ -1,6 +1,6 @@
 import { ChevronRight, HeartPulse, Plus } from 'lucide-react';
 import {
-  CONSUMABLE_MAP, getBloodline, PASSIVE_ITEM_MAP, TRAUMA_MAP, WEAPON_MAP, type SaveDataV1,
+  CONTRACTS, TECHNIQUE_MAP, CONSUMABLE_MAP, getBloodline, PASSIVE_ITEM_MAP, TRAUMA_MAP, WEAPON_MAP, type SaveDataV1,
 } from '@/data';
 import { ItemEmblem } from '../components/GamePrimitives';
 import type { Category, HubTab } from './hubNavigation';
@@ -8,18 +8,26 @@ import type { Category, HubTab } from './hubNavigation';
 export function HubOverviewTab({ save, onNavigate, exchange }: {
   save: SaveDataV1; onNavigate: (tab: HubTab) => void; exchange: (category: Category) => void;
 }) {
+  const technique = TECHNIQUE_MAP.get(save.equippedTechniqueId ?? '');
   const lineage = getBloodline(save.equippedBloodlineId);
   return (
     <div className="hub-scroll">
       <div className="station-heading">
-        <h2>{lineage.name}</h2>
+        <h2 className="loadout-lineage"><ItemEmblem id={lineage.id} />{lineage.name}</h2>
         <button className="quiet" onClick={() => exchange('bloodlines')}>更换血统</button>
       </div>
       <p className="station-copy">{lineage.description}</p>
+      <button className="technique-slot" onClick={() => exchange('techniques')}>
+        <ItemEmblem id={technique?.id ?? 'techniques'} />
+        <span><strong>C　{technique?.name ?? '选择奇术'}</strong>
+          {technique ? technique.description : '可与任意血统搭配，出征前可随时更换。'}</span>
+        <ChevronRight size={16} />
+      </button>
       <div className="station-heading">
         <h3>随身装备</h3>
         <button className="station-link" onClick={() => exchange('support')}>
-          {save.geneLockTier} 阶基因锁 · {save.advisorHired ? '智者在线' : '未签约智者'} <ChevronRight size={15} />
+          {save.geneLockTier} 阶基因锁 · {save.advisorHired ? '智者在线' : '未签约智者'}
+          {CONTRACTS.filter(c => save.contracts.includes(c.id)).map(c => ' · ' + c.name)} <ChevronRight size={15} />
         </button>
       </div>
       <div className="loadout">
@@ -54,7 +62,7 @@ export function HubOverviewTab({ save, onNavigate, exchange }: {
             ? '修复创伤 · ' + save.activeTraumas.map(t => TRAUMA_MAP.get(t)?.name).join('、')
             : '无战后创伤'} <ChevronRight size={16} />
         </button>
-        <button className="action" onClick={() => onNavigate('deploy')}>选择位面<ChevronRight size={16} /></button>
+        <button className="action" onClick={() => onNavigate('deploy')}>出征简报<ChevronRight size={16} /></button>
       </div>
     </div>
   );

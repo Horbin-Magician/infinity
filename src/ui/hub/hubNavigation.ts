@@ -13,6 +13,7 @@ export const EXCHANGE_CATEGORIES = {
   weapons: '武器',
   implants: '常驻道具',
   bloodlines: '血统',
+  techniques: '奇术',
   support: '支援',
 } as const;
 export type Category = keyof typeof EXCHANGE_CATEGORIES;

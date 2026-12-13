@@ -178,7 +178,8 @@ export function GodSpaceHub({ travellerView }: { travellerView: RefObject<Travel
         <section id="hub-content" key={tab} aria-label={HUB_FUNCTIONS.find(f => f.id === tab)?.label}>
           {tab === 'deploy' && <HubDeployTab save={save} />}
           {tab === 'overview' && <HubOverviewTab save={save} onNavigate={navigate} exchange={id => { setCategory(id); navigate('exchange'); }} />}
-          {tab === 'exchange' && <HubExchangeTab save={save} initial={category} />}
+          {tab === 'exchange' && <HubExchangeTab save={save} initial={category} previewId={view?.previewId}
+            preview={id => view?.previewId === id ? leaveView() : enterView(id)} />}
           {tab === 'repair' && <HubRepairTab save={save} />}
         </section>
       </main>

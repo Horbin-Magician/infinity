@@ -105,7 +105,7 @@ export function HubRepairTab({ save }: { save: SaveDataV1 }) {
           const item = entry?.startsWith('item:') && CONSUMABLE_MAP.get(entry.slice(5));
           return entry ? (
             <button key={i} onClick={() => withdrawOrSellSafeBox(i)}>
-              {item ? <ItemEmblem id={item.id} /> : <PackageOpen size={19} />}
+              <ItemEmblem id={item ? item.id : 'trophy'} />
               {item ? item.name : entry}
               <strong>{item ? '取出' : '典当 +' + trophyPrice(entry)}</strong>
             </button>
