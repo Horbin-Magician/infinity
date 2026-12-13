@@ -1,13 +1,14 @@
 import * as THREE from 'three';
 import { finishObject } from './surfaceFinish';
 import { batchDetails, bevelBox, detail, tube } from './craft';
+import { addBrake, addLiftConsole, addProcessionGong } from './routeProps';
 import { manorRoof } from './manorRoof';
 import { enrichProp } from './propDetails';
 import type { InteractableKind } from '@/data/schemas';
 import { createScreenTexture, enableShadows, getSoftGlowTexture } from './materials';
 
 /**
- * Detailed procedural 3D builders for all 12 dungeon interactables (with dungeon-theme
+ * Detailed procedural 3D builders for dungeon interactables (with dungeon-theme
  * variants for extraction consoles & doors) plus combat projectiles, grenades, and flares.
  */
 
@@ -15,6 +16,27 @@ export function buildInteractableMesh(kind: InteractableKind, dungeonId?: string
   const group = new THREE.Group();
 
   switch (kind) {
+    case 'resonator': {
+      const graphite = new THREE.MeshStandardMaterial({ color: 0x23303a, metalness: .55, roughness: .42 });
+      const collar = new THREE.MeshStandardMaterial({ color: 0xaa8b5c, metalness: .7, roughness: .37 });
+      const amber = new THREE.MeshStandardMaterial({ color: 0xffcb71, emissive: 0xff8a25, emissiveIntensity: 1.45 });
+      detail(group, new THREE.CylinderGeometry(.48, .67, .3, 8), graphite, 0, .15, 0);
+      for (const y of [.32, 1.65]) {
+        detail(group, new THREE.CylinderGeometry(.46, .46, .14, 12), collar, 0, y, 0);
+      }
+      for (let n = 0; n < 6; n++) {
+        const a = n * Math.PI / 3;
+        detail(group, bevelBox(.085, 1.28, .085), graphite, Math.cos(a)*.39, 1, Math.sin(a)*.39);
+      }
+      for (const y of [.56, .98, 1.4]) {
+        detail(group, new THREE.CylinderGeometry(.36, .36, .06, 16), collar, 0, y, 0);
+      }
+      batchDetails(group);
+      detail(group, new THREE.CylinderGeometry(.27, .27, 1.35, 16), amber, 0, 1, 0).name = 'status_beacon';
+      const crown = detail(group, new THREE.OctahedronGeometry(.26), amber, 0, 1.98, 0);
+      crown.name = 'spin_target';
+      break;
+    }
     case 'generator': {
       const yellowMat = new THREE.MeshStandardMaterial({ color: 0xca8a04, roughness: 0.45, metalness: 0.55 });
       const darkMetal = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.45, metalness: 0.8 });
@@ -317,45 +339,52 @@ export function buildInteractableMesh(kind: InteractableKind, dungeonId?: string
         beacon.name = 'status_beacon';
         group.add(beacon);
       } else {
-        // Sci-Fi Elevator Extraction Console (深渊蜂巢撤离控制台)
-        const darkBody = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.4, metalness: 0.72 });
-        const trimMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.32, metalness: 0.85 });
-
-        const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.42, 0.92, 8), darkBody);
-        pedestal.position.y = 0.46;
-        group.add(pedestal);
-
-        const desk = new THREE.Mesh(bevelBox(0.76, 0.16, 0.52), trimMat);
-        desk.position.set(0, 0.96, 0.04);
-        desk.rotation.x = 0.28;
-        group.add(desk);
-
-        // 4 subtle corner emitter pylons on the pad
-        for (let i = 0; i < 4; i++) {
-          const ang = (i / 4) * Math.PI * 2 + Math.PI / 4;
-          const pylon = new THREE.Mesh(bevelBox(0.1, 0.36, 0.1), trimMat);
-          pylon.position.set(Math.cos(ang) * 0.98, 0.18, Math.sin(ang) * 0.98);
-          group.add(pylon);
-        }
-
-        // Floating angled holographic console display (status_beacon)
-        const screenTex = createScreenTexture('#38bdf8', '#7dd3fc');
-        const beacon = new THREE.Mesh(
-          bevelBox(0.62, 0.36, 0.06),
-          new THREE.MeshStandardMaterial({
-            map: screenTex,
-            color: 0x38bdf8,
-            emissive: 0x38bdf8,
-            emissiveIntensity: 2.4,
-            roughness: 0.2,
-          })
-        );
-        beacon.position.set(0, 1.24, -0.06);
-        beacon.rotation.x = -0.22;
-        beacon.name = 'status_beacon';
-        group.add(beacon);
+        addLiftConsole(group);
       }
 
+      batchDetails(group);
+      enableShadows(group);
+      break;
+    }
+
+    case 'challenge':
+    case 'escape':
+    case 'relay': {
+      const manor = dungeonId === 'huaiyin_manor';
+      const rail = dungeonId === 'zero_express';
+      if (manor) {
+        addProcessionGong(group);
+      } else {
+        const frame = new THREE.MeshStandardMaterial({ color: 0x2a3942, roughness: .55 });
+        const trim = new THREE.MeshStandardMaterial({ color: rail ? 0xffbd62 : 0xb2cbd0, metalness: .68 });
+        const color = kind === 'challenge' ? 0xff482b : kind === 'escape' ? 0xd8bbff : 0x75cfff;
+        const glow = new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 1.7 });
+        const base = (w: number, h: number, d: number, y: number) => detail(group, bevelBox(w, h, d), frame, 0, y, 0);
+        base(1.22, .12, .72, .06);
+        base(0.76, 0.86, 0.56, 0.51);
+        for (const sign of [-1, 1]) {
+          detail(group, new THREE.CylinderGeometry(0.055, 0.055, 1.12, 10), trim, sign * 0.42, 0.66, 0);
+          detail(group, bevelBox(0.1, 0.16, 0.12), glow, sign * 0.42, 1.28, 0);
+        }
+        for (let i = 0; i < 5; i++) detail(group, bevelBox(0.48, 0.025, 0.05), trim, 0, 0.3 + 0.09 * i, 0.28);
+        if (kind === 'escape') {
+          detail(group, new THREE.CylinderGeometry(0.05, 0.06, 0.55), trim, 0, 1.16, 0.1).rotation.x = 0.4;
+          detail(group, bevelBox(0.52, 0.12, 0.14), glow, 0, 1.42, 0.21).name = 'status_beacon';
+        } else {
+          base(0.76, 0.4, 0.42, 1.13);
+          detail(group, bevelBox(0.61, 0.19, 0.04), glow, 0, 1.14, 0.22).name = 'status_beacon';
+          if (kind === 'challenge') {
+            detail(group, new THREE.CylinderGeometry(0.12, 0.16, 0.25, 16), glow, 0, 1.48, 0);
+            for (let i = -1; i <= 1; i++) detail(group, bevelBox(0.06, 0.21, 0.05), frame, i * 0.18, 1.14, 0.24).rotation.z = -0.4;
+          } else if (rail) {
+            detail(group, new THREE.CylinderGeometry(0.28, 0.07, 0.48, 16), trim, 0, 1.58, 0).rotation.x = 0.85;
+            detail(group, new THREE.CylinderGeometry(0.24, 0.24, 0.02, 16), frame, 0, 1.74, 0.19).rotation.x = 0.85;
+          } else {
+            for (const y of [1.36, 1.49, 1.62])
+              detail(group, new THREE.TorusGeometry(0.24, 0.013, 6, 24), glow, 0, y, 0).rotation.x = Math.PI / 2;
+          }
+        }
+      }
       batchDetails(group);
       enableShadows(group);
       break;
@@ -389,8 +418,8 @@ export function buildInteractableMesh(kind: InteractableKind, dungeonId?: string
       const screen = new THREE.Mesh(
         bevelBox(0.64, 0.36, 0.04),
         new THREE.MeshStandardMaterial({
-          map: screenTex,
-          color: 0x22d3ee,
+          map: screenTex, emissiveMap: screenTex,
+          color: 0x91fff6,
           emissive: 0x06b6d4,
           emissiveIntensity: 2.6,
           roughness: 0.15,
@@ -612,51 +641,7 @@ export function buildInteractableMesh(kind: InteractableKind, dungeonId?: string
     }
 
     case 'brake_lock': {
-      const ironMat = new THREE.MeshStandardMaterial({ color: 0x292524, roughness: 0.48, metalness: 0.8 });
-      const brassMat = new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.3, metalness: 0.88 });
-      const wheelMat = new THREE.MeshStandardMaterial({
-        color: 0xdc2626,
-        emissive: 0x991b1b,
-        emissiveIntensity: 1.4,
-        roughness: 0.35,
-        metalness: 0.55,
-      });
-
-      const flange = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.46, 0.14, 12), ironMat);
-      flange.position.y = 0.07;
-      group.add(flange);
-
-      const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.28, 0.84, 12), brassMat);
-      pillar.position.y = 0.52;
-      group.add(pillar);
-
-      // Twin steam intake pipes
-      for (const side of [-1, 1]) {
-        const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.68, 8), ironMat);
-        pipe.position.set(side * 0.28, 0.38, 0);
-        group.add(pipe);
-      }
-
-      // Detailed spoked emergency brake handwheel (spin_target)
-      const wheelGroup = new THREE.Group();
-      wheelGroup.position.y = 1.04;
-      wheelGroup.name = 'spin_target';
-
-      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.055, 8, 22), wheelMat);
-      rim.rotation.x = Math.PI / 2;
-      wheelGroup.add(rim);
-
-      const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.12, 10), brassMat);
-      wheelGroup.add(hub);
-
-      for (let i = 0; i < 4; i++) {
-        const spoke = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.68, 6), wheelMat);
-        spoke.rotation.z = Math.PI / 2;
-        spoke.rotation.y = (i / 4) * Math.PI;
-        wheelGroup.add(spoke);
-      }
-
-      group.add(wheelGroup);
+      addBrake(group);
       enableShadows(group);
       break;
     }

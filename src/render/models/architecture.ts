@@ -87,14 +87,16 @@ function wallKit(theme: string, width: number, variant: number): THREE.Group {
     detail(g, new THREE.BoxGeometry(0.32, 0.05, 0.19), variant ? glow : structure, 0, 2.55, -0.36);
     // Recessed armor, service conduit, louvers and a restrained status strip.
     detail(g, bevelBox(width - 0.3, 1.22, 0.1), structure, 0, 1.43, -0.08);
-    detail(g, bevelBox(width - 0.48, 0.84, 0.04), recess, 0, 1.48, -0.02);
+    // Flat inlays sit inside the bevelled outer frame. Rounding the inset
+    // edges and subpixel LEDs multiplies their cost across the entire lab.
+    detail(g, new THREE.BoxGeometry(width - 0.48, 0.84, 0.04), recess, 0, 1.48, -0.02);
     if (variant === 1)
       for (let i = 0; i < 6; i++)
         detail(g, new THREE.BoxGeometry(width - 0.55, 0.055, 0.04), trim, 0, 1.17 + i * 0.12, -0.025);
     else {
-      const inset = detail(g, bevelBox(0.12, 0.62, 0.035), trim, -0.35, 1.45, -0.022);
+      const inset = detail(g, new THREE.BoxGeometry(0.12, 0.62, 0.035), trim, -0.35, 1.45, -0.022);
       inset.rotation.z = -0.35;
-      detail(g, bevelBox(0.48, 0.025, 0.03), glow, 0.08, 1.66, -0.014);
+      detail(g, new THREE.BoxGeometry(0.48, 0.025, 0.03), glow, 0.08, 1.66, -0.014);
     }
     tube(
       g,
@@ -111,7 +113,7 @@ function wallKit(theme: string, width: number, variant: number): THREE.Group {
       for (const y of [0.92, 2.03])
         detail(
           g,
-          new THREE.SphereGeometry(0.035, 6, 4),
+          new THREE.OctahedronGeometry(0.035),
           trim,
           side * (width / 2 - 0.23),
           y,

@@ -355,16 +355,16 @@ export function createDungeonTextures(
   hazardCanvas.height = 128;
   const hCtx = hazardCanvas.getContext('2d')!;
   if (dungeonId === 'zero_express') {
-    // Wind-swept caution chevron grating
+    // Follow the westward wind along the train, from engine to caboose.
     hCtx.fillStyle = 'rgba(245,158,11,0.14)';
     hCtx.fillRect(0, 0, 128, 128);
-    hCtx.strokeStyle = 'rgba(251,191,36,0.55)';
-    hCtx.lineWidth = 4;
-    for (let i = 16; i < 128; i += 32) {
+    hCtx.strokeStyle = 'rgba(255,205,96,0.62)';
+    hCtx.lineWidth = 7;
+    for (let i = 0; i < 128; i += 64) {
       hCtx.beginPath();
-      hCtx.moveTo(24, i);
-      hCtx.lineTo(64, i + 16);
-      hCtx.lineTo(104, i);
+      hCtx.moveTo(i + 46, 26);
+      hCtx.lineTo(i + 17, 64);
+      hCtx.lineTo(i + 46, 102);
       hCtx.stroke();
     }
   } else if (dungeonId === 'huaiyin_manor') {

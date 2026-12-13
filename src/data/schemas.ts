@@ -203,6 +203,8 @@ export const RuleDefSchema = z.object({
 export type RuleDef = z.infer<typeof RuleDefSchema>;
 
 export const InteractableKindSchema = z.enum([
+  'city',
+  'resonator',
   'generator',
   'terminal',
   'sample_case',
@@ -215,6 +217,9 @@ export const InteractableKindSchema = z.enum([
   'door',
   'brake_lock',
   'black_box',
+  'challenge',
+  'relay',
+  'escape',
 ]);
 export type InteractableKind = z.infer<typeof InteractableKindSchema>;
 
@@ -231,6 +236,7 @@ export const InteractablePlacementSchema = z.object({
   noteBody: z.string().optional(),
   lootPoints: z.number().int().min(0).optional(),
   lootAmmo: z.number().int().min(0).optional(),
+  lootHeal: z.number().int().positive().optional(),
 });
 export type InteractablePlacement = z.infer<typeof InteractablePlacementSchema>;
 
@@ -240,7 +246,7 @@ export const EnemySpawnSchema = z.object({
   gridX: z.number().int().min(0),
   gridZ: z.number().int().min(0),
   roomName: z.string(),
-  spawnTrigger: z.enum(['initial', 'extraction', 'side_quest']).default('initial'),
+  spawnTrigger: z.enum(['initial', 'extraction', 'challenge', 'side_quest']).default('initial'),
 });
 export type EnemySpawn = z.infer<typeof EnemySpawnSchema>;
 

@@ -212,7 +212,7 @@ function floorArtwork(
   index: number,
 ): THREE.Texture | null {
   if (typeof document === "undefined") return null;
-  if (def.id === "zero_express" && room.h <= 2) return null; // Exposed decks have no carpet.
+  if (def.id === "zero_express" && room.w > room.h * 4) return null; // Exposed decks have no carpet.
   const canvas = document.createElement("canvas");
   canvas.width = 512;
   canvas.height = 512;
@@ -274,7 +274,7 @@ function floorArtwork(
       ctx.strokeRect(26, 0, 38, 26);
       ctx.restore();
     }
-    if (index === 3 || index >= 6) {
+    if (room.w >= room.h * 0.75 && (index === 3 || index >= 6)) {
       ctx.save();
       ctx.translate(256, 0);
       ctx.scale(room.h / room.w, 1);
