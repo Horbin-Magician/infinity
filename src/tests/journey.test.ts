@@ -1,3 +1,4 @@
+import { crossCity, openHive } from './cityPilot';
 import { expect, it } from 'vitest';
 import { GameWorld } from '@/core/GameWorld';
 import { createEmptyInput } from '@/core/InputState';
@@ -9,7 +10,18 @@ import { milestones, planRoute, type Route } from '@/ui/hud/navigation';
 // A deterministic smoke run. Use the same navigation and controls as the HUD.
 // Keep enemies, anomaly rolls, resource costs and all timers running.
 function followMap(world: GameWorld, id: string) {
-  world.startDungeon(id);
+  expect(world.save.cycle.dungeonId).toBe(id);
+  world.startDungeon();
+  expect(world.dungeon?.id).toBe(id);
+  const streetSeconds = crossCity(world);
+  if (id === 'abyss_hive') {
+    expect(streetSeconds).toBeGreaterThan(1200);
+    expect(streetSeconds).toBeLessThan(1800);
+    openHive(world);
+    expect(world.quest!.cityRecord?.entrance).toBe('metro');
+    expect(new Set(world.quest!.lockdown!.contacts).size).toBe(7);
+    expect(world.quest!.discoveredNotes.filter(n => n.id.startsWith('res_') && n.body.includes('接通了'))).toHaveLength(2);
+  }
   world.toggleWatch(true);
   expect(world.startEcho()).toBe(true);
   world.toggleWatch(false);
@@ -31,7 +43,7 @@ function followMap(world: GameWorld, id: string) {
     const echo = world.echo!;
     const progress = [quest.mainObjectiveProgress, echo.status, echo.progress].join('/');
     if (!route?.path.length || previous !== progress) {
-      const targets = milestones(world.interactables, echo);
+      const targets = milestones(world.interactables, echo, quest);
       route = planRoute(nav, world.dungeon!, player, targets, quest.mainReadyToExtract, null);
       if (!route) throw new Error('Navigation lost in ' + world.getCurrentRoomName());
       previous = progress;
@@ -72,13 +84,15 @@ function followMap(world: GameWorld, id: string) {
   world.returnToHub();
 }
 
-it('can reach the epilogue across three consecutive live expeditions with earned upgrades', () => {
+it('can reach the epilogue across three consecutive live expeditions with earned upgrades', { timeout: 20000 }, () => {
   const world = new GameWorld({ storage: null, seed: 42 });
   world.enterHub();
   followMap(world, 'abyss_hive');
   expect(world.commandBuyWeapon('cinnabar_revolver')).toBe(true);
   expect(world.commandEquipWeapon('cinnabar_revolver', 0)).toBe(true);
-  world.commandBuyConsumable('med_spray');
+  // Restock after the long street run, before the next anomaly is drawn.
+  expect(world.commandBuyConsumable('med_spray')).toBe(true);
+  expect(world.commandBuyConsumable('med_spray')).toBe(true);
   followMap(world, 'huaiyin_manor');
   if (world.save.activeTraumas.length) world.commandRepairAllTraumas();
   expect(world.commandBuyPassiveItem('armor_pierce_core')).toBe(true);
@@ -87,5 +101,6 @@ it('can reach the epilogue across three consecutive live expeditions with earned
   world.commandBuyConsumable('med_spray');
   followMap(world, 'zero_express');
   expect(world.save.expeditionRecord.extractions).toBe(3);
+  expect(world.save.cycle).toEqual({ number: 2, difficulty: 1, dungeonId: 'abyss_hive' });
   expect(echoProgress(world.save).complete).toBe(true);
 });

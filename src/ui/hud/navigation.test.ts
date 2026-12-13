@@ -1,21 +1,49 @@
+import { startFixture } from '@/tests/startFixture';
 import { describe, expect, it } from 'vitest';
 import { GameWorld } from '@/core/GameWorld';
-import { clockText, measure, milestones, missionCopy, planRoute } from './navigation';
+import { clockText, measure, milestones, missionCopy, planRoute, waypointAt } from './navigation';
 
 function setup(id: string) {
   const world = new GameWorld({ seed: 42, storage: null });
-  world.startDungeon(id);
+  startFixture(world, id);
   const plan = (pin: string | null = null) => planRoute(
-    world.nav!, world.dungeon!, world.player!, milestones(world.interactables, world.echo),
+    world.nav!, world.dungeon!, world.player!, milestones(world.interactables, world.echo, world.quest!),
     world.quest!.mainReadyToExtract, pin
   );
   return { world, plan };
 }
 
 describe('远征导航', () => {
+  it('自定路标能引向甲板，不指向墙或关闭的门', () => {
+    const { world } = setup('zero_express');
+    const nav = world.nav!, dungeon = world.dungeon!;
+    const mark = (gx: number, gz: number) => {
+      const dot = nav.gridToWorldCenter(gx, gz);
+      return waypointAt(nav, dungeon, dot.x - 0.2, dot.z + 0.1);
+    };
+    expect(mark(0, 0)).toBeNull();
+    nav.setDoorClosed(9, 8, true);
+    expect(mark(9, 8)).toBeNull();
+    const point = mark(23, 16)!;
+    expect(point).toMatchObject({ ...nav.gridToWorldCenter(23, 16), roomName: '南侧强风甲板' });
+    const goals = milestones(world.interactables, world.echo, world.quest!);
+    const route = planRoute(nav, dungeon, world.player!, [...goals, point], false, point.id);
+    expect(route!.target).toBe(point);
+    expect(route!.path.at(-1)).toEqual(nav.gridToWorldCenter(23, 16));
+  });
+
+  it('锁定广播后自动导航优先回守车，手动标记仍有效', () => {
+    const { world, plan } = setup('zero_express');
+    world.startEcho();
+    const echo = plan()!.target;
+    world.quest!.committedRoute = 'alternate';
+    world.quest!.flags.broadcasting = true;
+    expect(plan()?.target.id).toBe('express_escape');
+    expect(plan(echo.id)?.target.type).toBe('echo');
+  });
   it.each(['abyss_hive', 'huaiyin_manor', 'zero_express'])('%s 同步主线、回声与撤离', id => {
     const { world, plan } = setup(id);
-    const mainTargets = milestones(world.interactables, world.echo).filter(t => t.type === 'main');
+    const mainTargets = milestones(world.interactables, world.echo, world.quest!).filter(t => t.type === 'main');
     expect(mainTargets).toHaveLength(world.quest!.mainObjectiveTarget);
     expect(plan()?.target.type).toBe('main');
     expect(world.startEcho()).toBe(true);

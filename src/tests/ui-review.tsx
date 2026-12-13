@@ -1,5 +1,6 @@
 // Isolated, deterministic UI fixtures. Only served by npm run dev:review.
 // No persistent saves or fixture commands are exposed by the production entry.
+import { startFixture } from '@/tests/startFixture';
 import { createRoot } from 'react-dom/client';
 import { createEmptyInput } from '@/core/InputState';
 import { VALIDATED_DUNGEONS } from '@/data';
@@ -10,7 +11,7 @@ import '@/index.css';
 if (import.meta.env.MODE !== 'review') throw new Error('Run npm run dev:review to open UI fixtures.');
 
 function recovered(dungeon: string) {
-  world.startDungeon(dungeon);
+  startFixture(world, dungeon);
   world.enemies = [];
   world.startEcho();
   for (const stage of world.echo!.stages) {
@@ -35,10 +36,15 @@ if (scenario === 'art') {
   } else if (scenario === 'result') {
     recovered(dungeon);
   } else if (scenario !== 'title') {
-    world.startDungeon(dungeon);
+    startFixture(world, dungeon, scenario.startsWith('city'));
     if (scenario === 'lost') world.finishRun('timeout');
     else if (scenario === 'echo') world.startEcho();
-    else if (scenario !== 'play') world.togglePause(true);
+    else if ((scenario === 'city-shop' || scenario === 'city-lost') && world.city) {
+      const point = world.city.points.find(p => scenario === 'city-shop'
+        ? p.role === 'shop' && p.building.ward === 4 : p.role === 'lost' && p.building.ward === 3)!;
+      Object.assign(world.player!, { x: point.x, z: point.z });
+      world.city.interact();
+    } else if (scenario !== 'play' && scenario !== 'city') world.togglePause(true);
   }
   useGameStore.getState().syncSnapshot();
   createRoot(document.getElementById('root')!).render(<App />);

@@ -14,6 +14,8 @@ export interface GameEventMap {
     z: number;
   };
   fire: {
+    /** Only the first ray triggers sound, pose and camera feedback. */
+    ray: 'primary' | 'extra' | 'echo';
     x: number;
     z: number;
     endX: number;
@@ -30,6 +32,8 @@ export interface GameEventMap {
     arcDeg: number;
     weaponId: string;
     damageType: DamageType;
+    contacts: number;
+    bonus?: 'interrupt' | 'refund';
   };
   hit: {
     x: number;
@@ -40,6 +44,9 @@ export interface GameEventMap {
     resisted: boolean;
     weakness: boolean;
     target: 'player' | 'enemy';
+    /** Bearing of an incoming impact. Environmental damage has no direction. */
+    fromAngle?: number;
+    guarded?: boolean;
   };
   enemy_death: {
     id: string;
@@ -113,6 +120,16 @@ export interface GameEventMap {
     x: number;
     z: number;
     reflected: boolean;
+  };
+  evade: { x: number; z: number; angle: number };
+  shield_hit: { x: number; z: number; absorbed: number; broken: boolean; fromAngle?: number };
+  gong: { x: number; z: number };
+  boss_warning: { kind: 'rush' | 'blink' | 'shot' };
+  boss_arrival: {
+    kind: 'rush' | 'blink';
+    x: number;
+    z: number;
+    origin?: { x: number; z: number };
   };
   door_toggle: {
     x: number;

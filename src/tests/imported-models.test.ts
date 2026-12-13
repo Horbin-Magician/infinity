@@ -1,3 +1,4 @@
+import { startFixture } from '@/tests/startFixture';
 import { readFileSync } from 'node:fs';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import * as THREE from 'three';
@@ -74,7 +75,7 @@ it('gives the rival bone-bound identification and its own electromagnetic weapon
 
 it('adds reload and recoil to the weapon arm without accumulating offsets while paused', async () => {
   const actor=new ImportedActor(await readActor('survivor.glb'),'player');
-  const world=new GameWorld({storage:null,seed:42});world.startDungeon('abyss_hive');
+  const world=new GameWorld({storage:null,seed:42});startFixture(world, 'abyss_hive');
   const p=world.player!;p.reloadTimer=1;p.reloadDuration=2;
   actor.updatePlayer(p,.3);
   const bone=actor.model.getObjectByName('UpperArmL')!;
@@ -89,7 +90,7 @@ it('adds reload and recoil to the weapon arm without accumulating offsets while 
 
 it('freezes mixer time when paused, switches to movement and plays death once', async () => {
   const actor = new ImportedActor(await readActor('survivor.glb'), 'player');
-  const world = new GameWorld({ storage: null, seed: 12 }); world.startDungeon('abyss_hive');
+  const world = new GameWorld({ storage: null, seed: 12 }); startFixture(world, 'abyss_hive');
   const player = world.player!; player.vx = 3;
   actor.updatePlayer(player, 0.1); expect(actor.root.userData.animation).toBe('Run_Gun');
   const time = actor.mixer.time; actor.updatePlayer(player, 0); expect(actor.mixer.time).toBe(time);

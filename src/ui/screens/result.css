@@ -46,7 +46,7 @@
 .result-echo { margin-top: 18px; border-left: 2px solid var(--glass); padding-left: 18px; }
 .result-echo h3 { font-size: 14px; font-weight: 600; color: var(--glass); margin-bottom: 6px; }
 .result-echo p { font: 600 15px/1.85 var(--font-title); color: #dbe2d8; }
-.report footer { padding-top: 4vh; }
+.report footer { padding-top: 4vh; justify-content: flex-end; }
 .report footer button { min-height: 48px; }
 @media (max-width: 940px) {
   .report { padding-inline: 4vw; }
@@ -68,3 +68,18 @@
 }
 .report .tape-link { margin-top: 12px; }
 .report .tape-link small { font: 14px var(--font-body); color: inherit; margin-top: 0; }
+.result-ending { padding-top: 2.3vh; }
+.result-ending h3 { display: flex; align-items: center; gap: 14px; color: var(--gold); font: 700 20px var(--font-title); letter-spacing: .08em; }
+.result-ending small { margin: 0; color: var(--gold); }
+.result-ending p { margin-top: 8px; font: 600 16px/1.8 var(--font-title); }
+.result-ending .result-tip { color: var(--mist); font: 14px/1.7 var(--font-body); }
+.failed .result-ending h3 { flex-wrap: wrap; gap: 6px 14px; }
+.failed .result-ending p:first-of-type { color: #ffad95; }
+@media (min-width: 741px) and (max-height: 800px) {
+  .report { padding-block: 3vh; }
+  .report header { padding-bottom: 12px; }
+  .report dl { gap: 10px; padding-block: 2vh; }
+  .report-sum { padding-block: 12px; }
+  .report footer { padding-top: 2.5vh; }
+  .result-ending { padding-top: 1.75vh; }
+}

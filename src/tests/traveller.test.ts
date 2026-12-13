@@ -1,3 +1,4 @@
+import { startFixture } from '@/tests/startFixture';
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -65,7 +66,7 @@ it('keeps the template intact and fits the new clothes and watch to the travelle
 it('plants feet and freezes the pose and coat through a paused strafe and dodge', () => {
   const actor = new ImportedActor(template, 'player');
   const world = new GameWorld({ storage: null, seed: 42 });
-  world.startDungeon('abyss_hive');
+  startFixture(world, 'abyss_hive');
   const player = world.player!;
   const body = actor.root.getObjectByName('Body')!;
   const rest = body.position.y;
@@ -109,7 +110,7 @@ it('keeps the wind strips near the knot and takes the short turn across the yaw 
 it('keeps the wolf mask and corselet distinct, with moving legs through pursuit and death', () => {
   const actor = new ImportedActor(template, 'enemy_rival');
   const world = new GameWorld({ storage: null, seed: 42 });
-  world.startDungeon('zero_express');
+  startFixture(world, 'zero_express');
   const enemy = { ...world.enemies[0]!, vx: 3, vz: 0 };
   const part = (name: string) => actor.root.getObjectByName(name)!;
   expect(part('field_pack')).toBeUndefined();

@@ -47,6 +47,7 @@
 
 /* North-up floor plan, scaled to each dungeon's native aspect ratio. */
 .field-map { display: block; width: 100%; max-height: 30dvh; }
+.field-map-name { font: 600 16px var(--font-body); fill: #b3caca; stroke: #132327; stroke-width: 3; paint-order: stroke; }
 .field-atlas {
   display: flex;
   flex-direction: column;
@@ -228,7 +229,16 @@
 .field-hud[data-effect="gene"] { box-shadow: inset 0 0 110px #ffc34875; }
 .field-hud[data-effect="sanity"] { box-shadow: inset 0 0 110px #bb80e26e; }
 .field-hud[data-effect="candle"] { box-shadow: inset 0 0 140px #c42026d9; }
-.field-impact { position: absolute; inset: 0; opacity: 0; box-shadow: inset 0 0 120px #ff4035; animation: field-hit .4s ease-out both; }
+.field-impact {
+  position: absolute; inset: 0; color: #ff4035;
+  box-shadow: inset 0 0 90px currentColor, inset 0 0 8px currentColor;
+  animation: field-hit .4s ease-out both;
+}
+.field-impact[data-tone=shield] { color: #62dfd9ab; }
+.field-impact[data-tone=guard] { color: #ffca6eac; }
+.game-shell[data-reduced-motion=true] .field-impact {
+  opacity: .62; box-shadow: inset 0 0 10px currentColor;
+}
 @keyframes field-hit { from { opacity: 1; } to { opacity: 0; } }
 .field-corner { position: absolute; width: var(--hud-width); isolation: isolate; }
 .field-corner::before {
@@ -332,7 +342,11 @@
 .field-gene.is-ready { background: var(--amber); text-shadow: none; color: var(--ink); padding: 3px 6px; }
 .field-gene.is-ready .field-gauge { display: none; }
 .field-weapon { right: var(--edge); bottom: var(--edge); }
-.field-active { font-size: 15px; }
+.field-active { font-size: 15px; --emblem-size: clamp(30px,3.3vw,46px); }
+.field-swap { --emblem-size: 27px; }
+.field-gene, .field-abilities { --emblem-size: 22px; }
+.field-weapon .item-emblem, .field-gene .item-emblem { border-radius: 4px; }
+.field-abilities span { white-space: nowrap; }
 .field-active samp { font-size: 13px; }
 .field-pips { gap: 4px; margin-top: 5px; }
 .field-pips i { flex: 1; height: 7px; background: #e9f7f32b; transform: skewX(-18deg); }
@@ -340,25 +354,20 @@
 .field-attributes { margin-block: 6px 9px; justify-content: space-between; color: #c2d2d0; font-size: 12px; }
 .field-swap, .field-abilities { justify-content: flex-end; }
 .field-abilities:not(:empty) { margin-bottom: 7px; }
-.field-belt { bottom: var(--edge); }
+.field-belt { bottom: var(--edge); --emblem-size: 40px; }
 .field-belt > div {
-  display: grid;
-  grid-template-columns: auto auto auto;
-  justify-content: center;
-  align-items: center;
-  gap: 4px;
-  font-size: 11px;
-  width: clamp(60px, 6vw, 76px);
-  height: 54px;
-  padding: 5px 3px;
-  border-bottom: 2px solid #aecac9aa;
-  background: linear-gradient(#07121565, #071215c9);
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  position: relative; gap: 3px; width: clamp(68px, 6.3vw, 88px); height: 70px;
+  border-bottom: 2px solid #aecac9aa; color: var(--bone); font-size: 11px;
+  background: linear-gradient(#07121577, #071215e3);
 }
-.field-belt kbd { font-size: 10px; min-width: 14px; padding: 0 3px; }
-.field-belt samp { color: var(--amber); }
-.field-belt span { text-align: center; grid-column: 1/-1; }
+.field-belt .item-emblem { mix-blend-mode: lighten; }
+.field-belt kbd, .field-belt samp { position: absolute; background: #071215da; }
+.field-belt kbd { top: 3px; left: 2px; font-size: 10px; min-width: 14px; padding: 0 3px; }
+.field-belt samp { top: 32px; right: 3px; color: var(--amber); padding-inline: 2px; }
+.field-belt span { white-space: nowrap; }
 .field-belt .is-empty { opacity: .55; }
-.field-context { bottom: calc(var(--edge) + 72px); }
+.field-context { bottom: calc(var(--edge) + 84px); }
 .field-callout { color: var(--amber); font-size: 14px; }
 .field-prompt, .field-reload {
   display: flex;
@@ -387,8 +396,10 @@
   .field-pause-body, .field-watch-body { gap: 14px; }
   .field-pause footer > span, .field-watch footer > span:last-child { display: none; }
   .field-hud { --hud-width: 212px; --edge: 11px; }
-  .field-belt { gap: 3px; }
-  .field-belt > div { width: 55px; }
+  .field-belt { gap: 3px; --emblem-size: 32px; }
+  .field-belt > div { width: 62px; height: 60px; font-size: 10px; }
+  .field-belt samp { top: 25px; right: 1px; }
+  .field-abilities { --emblem-size: 18px; }
   .field-corner .field-main { font-size: 12px; }
   .field-corner .field-active { font-size: 13px; }
   .field-abilities, .field-health { flex-wrap: wrap; }
@@ -420,7 +431,7 @@
   .field-context { bottom: 210px; }
   .field-alerts { top: min(25dvh, 235px); z-index: 1; }
   .field-active, .field-health { flex-wrap: wrap; }
-  .field-active > svg { display: none; }
+  .field-active { --emblem-size: 26px; }
   .field-stamina span { display: none; }
   .field-bearing { white-space: normal; }
 }
@@ -455,4 +466,100 @@
   white-space: nowrap;
   background: #0b1216b5;
   padding: 2px 6px;
+}
+
+/* The selected track uses the same ink on the wristwatch and the floor plan. */
+.field-ui .field-alternate { color: #9cccff; }
+.field-ui .field-hunt { color: #ff927d; }
+.field-ui .field-supply { color: #b7e6aa; }
+.field-ui .field-escape { color: #cfbff8; }
+.field-ui .field-waypoint { color: #ffd5a7; }
+.field-atlas .field-map { cursor: crosshair; user-select: none; }
+.field-dialog .field-story {
+  font: 600 15px/1.65 var(--font-title);
+  color: var(--bone);
+  margin: 0 0 14px;
+}
+.field-route-picker {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 12px;
+  background: #04101477;
+}
+.field-route-picker button {
+  --route-ink: var(--amber);
+  flex: 1;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+  padding: 8px 4px;
+  border-bottom: 2px solid transparent;
+  color: var(--muted);
+}
+.field-route-picker [data-route="alternate"] { --route-ink: #9cccff; }
+.field-route-picker [data-route="hunt"] { --route-ink: #ff927d; }
+.field-route-picker button[aria-pressed="true"] {
+  color: var(--route-ink);
+  border-color: currentColor;
+  background: color-mix(in srgb, var(--route-ink) 12%, transparent);
+}
+.field-route-picker :is(span, small) { display: flex; align-items: center; justify-content: center; gap: 6px; }
+.field-route-picker small { font: 12px/1.3 var(--font-code), var(--font-body); }
+.field-page .field-pins { margin-top: 8px; }
+.field-boss > strong { display: block; margin-top: 4px; }
+@media (max-height: 760px) {
+  .field-pause-body { padding-block: 12px; }
+  .field-pause-body .field-title { margin-bottom: 6px; }
+  .field-pause-body p, .field-pause-body p.field-echo { margin-block: 5px; }
+  .field-pause-body .field-route-picker { margin-bottom: 6px; }
+  .field-guide { padding-block: 9px; }
+}
+
+/* Street map, paper tickets and counter stock share the watch's field palette. */
+.field-atlas .city-map { max-height: min(44dvh, 430px); cursor: crosshair; }
+.city-gate { align-items: center; margin-block: 5px; color: var(--muted); }
+.city-hit {
+  width: 225px;
+  padding: 6px 12px 9px;
+  color: var(--bone);
+  background: #0a161ed9;
+}
+.city-hit > div { height: 4px; background: #415258; margin-top: 4px; }
+.city-hit i { display: block; height: 100%; background: var(--gold); }
+.city-care > div:nth-child(2) {
+  position: relative;
+  margin: 9px 0 6px;
+  background: #465964;
+  height: 6px;
+}
+.city-care b { position: absolute; inset: 0 0 0 auto; background: #54bc9b; }
+.city-care i { position: absolute; width: 3px; inset-block: -4px; background: white; }
+.city-stock { border-block: 1px dashed var(--line); padding: 5px 0; }
+.city-stock button {
+  width: 100%;
+  text-align: left;
+  padding: 13px 9px;
+  gap: 18px;
+  font-size: 16px;
+  white-space: normal;
+}
+.city-stock button + button { border-top: 1px solid var(--line); }
+.city-stock span { margin-right: auto; }
+.city-stock small { display: block; color: var(--muted); font-size: 12px; font-weight: 400; }
+.city-stock button > small { flex: none; }
+.city-stock b {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: var(--ink);
+  background: var(--gold);
+  min-width: 64px;
+  line-height: 32px;
+  mask: radial-gradient(circle at left, transparent 4px, #000 4.5px) left / 51% 100% no-repeat,
+        radial-gradient(circle at right, transparent 4px, #000 4.5px) right / 51% 100% no-repeat;
+}
+.city-stock button:disabled, .field-dialog button.field-action:disabled { opacity: .52; cursor: not-allowed; }
+@media (max-width: 620px) {
+  .city-stock button { gap: 7px; font-size: 14px; padding-inline: 2px; }
 }

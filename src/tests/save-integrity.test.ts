@@ -51,7 +51,7 @@ describe('Import integrity', () => {
     storage[method] = () => { throw new Error('Storage unavailable'); };
     const world = new GameWorld({ storage, seed: 11 });
     world.enterHub();
-    world.startDungeon('abyss_hive');
+    world.startDungeon();
     world.finishRun('extracted');
     expect(world.canPersistSave()).toBe(false);
     expect(world.hasExistingSave()).toBe(false);
@@ -64,7 +64,7 @@ describe('Session boundaries', () => {
   it.each(['import', 'reset', 'title'] as const)('clears the previous receipt on %s', operation => {
     const world = new GameWorld({ storage: null, seed: 2 });
     world.enterHub();
-    world.startDungeon('abyss_hive');
+    world.startDungeon();
     expect(world.returnToTitle()).toBe(false);
     world.finishRun('extracted');
     world.returnToHub();

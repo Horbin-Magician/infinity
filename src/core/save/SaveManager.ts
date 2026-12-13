@@ -1,11 +1,13 @@
 import {
   BLOODLINE_MAP, TECHNIQUE_MAP,
   CONSUMABLE_MAP,
+  DUNGEON_MAP,
   PASSIVE_ITEM_MAP,
   SaveDataV1Schema,
   WEAPON_MAP,
   type SaveDataV1,
 } from '@/data';
+import { MAX_DIFFICULTY } from '../systems/CycleSystem';
 
 export const SAVE_STORAGE_KEY = 'project_infinity_save_v1';
 
@@ -21,10 +23,10 @@ export function createDefaultSave(reincarnatorName = '轮回者-07'): SaveDataV1
     updatedAt: new Date().toISOString(),
     reincarnatorName,
     runCount: 0,
+    cycle: { number: 1, difficulty: 1, dungeonId: null },
     expeditionRecord: { extractions: 0 },
     dungeonRecords: {},
     points: 500,
-    debtStrikes: 0,
     sideQuests: { D: 0, C: 0, B: 0, A: 0, S: 0 },
     equippedTechniqueId: null,
     ownedTechniqueIds: [],
@@ -45,7 +47,6 @@ export function createDefaultSave(reincarnatorName = '轮回者-07'): SaveDataV1
     ],
     safeBoxItemIds: [],
     activeTraumas: [],
-    unlockedDungeonIds: ['abyss_hive', 'huaiyin_manor', 'zero_express'],
     completedSideQuestIds: [],
   };
 }
@@ -76,6 +77,11 @@ export function parseSaveJson(raw: string): SaveParseResult {
     return { ok: false, error: '存档格式或版本不兼容，请选择《无限》的 v1 存档。' };
   }
   const save = validated.data;
+  const { difficulty, dungeonId } = save.cycle;
+  if (difficulty > MAX_DIFFICULTY ||
+    (dungeonId !== null && DUNGEON_MAP.get(dungeonId)?.difficulty !== difficulty)) {
+    return { ok: false, error: '轮回难度或当前位面与游戏内容不符。' };
+  }
   if (
     !validLoadout(TECHNIQUE_MAP, save.ownedTechniqueIds, [save.equippedTechniqueId]) ||
     !validLoadout(BLOODLINE_MAP, save.unlockedBloodlineIds, [save.equippedBloodlineId]) ||

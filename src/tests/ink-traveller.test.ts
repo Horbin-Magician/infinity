@@ -1,3 +1,4 @@
+import { startFixture } from '@/tests/startFixture';
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -30,7 +31,7 @@ beforeAll(async () => {
 function fixture() {
   const actor = new ImportedActor(template, 'player');
   const world = new GameWorld({ storage: null, seed: 42 });
-  world.startDungeon('abyss_hive');
+  startFixture(world, 'abyss_hive');
   const p = world.player!;
   p.facingAngle = 0;
   const part = (name: string) => actor.root.getObjectByName(name)!;
@@ -358,7 +359,7 @@ it('keeps different gear, wrist effects and passives on live hub and field actor
   await registry.preloadManifest();
   expect(registry.errors).toEqual([]);
   const world = new GameWorld({ storage: null, seed: 42 });
-  world.startDungeon('abyss_hive');
+  startFixture(world, 'abyss_hive');
   const p = world.player!;
   p.shield = 10;
   p.geneActiveTimer = 1;

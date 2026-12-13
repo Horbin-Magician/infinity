@@ -17,7 +17,9 @@ function useFeedback() {
       kickTimeout = window.setTimeout(() => setKick(0), 110);
     };
     const off = [
-      gameWorld.events.on('fire', e => recoil(e.weaponId === 'shotgun_pump' ? 9 : 5)),
+      gameWorld.events.on('fire', e => {
+        if (e.ray === 'primary') recoil(e.weaponId === 'shotgun_pump' ? 9 : 5);
+      }),
       gameWorld.events.on('melee_swing', () => recoil(7)),
       gameWorld.events.on('hit', e => {
         if (e.target !== 'enemy') return;
@@ -64,10 +66,13 @@ export function TacticalCrosshair({ active }: { active: boolean }) {
   const reloading = player.reloadProgress > 0;
   const perfect = player.inPerfectReloadWindow;
   const empty = def.magazineSize > 0 && !weapon.ammoInMag && !reloading;
-  const color = empty ? '#ff8066' : player.geneActiveSec || perfect ? '#efc071'
+  const drained = !!def.spiritCost && player.spirit < def.spiritCost;
+  const parry = player.parryWindowLeft;
+  const color = parry > 0 ? '#ffe097' : empty || drained ? '#ff8066' : player.geneActiveSec || perfect ? '#efc071'
     : player.isAiming || player.isBlocking ? '#85ddd6' : '#f3efdf';
   const spread = (wide ? 11 : 7) + kick - (player.isAiming || player.isSneaking ? 3 : 0);
   const hint = perfect ? 'R 完美换弹'
+    : drained ? (def.slotType === 'talisman' ? '停手回灵' : '灵力不足')
     : empty ? weapon.reserveAmmo > 0 ? 'R 换弹' : player.weapons[1] ? 'X 切换武器' : '弹药耗尽'
     : '';
 
@@ -86,7 +91,12 @@ export function TacticalCrosshair({ active }: { active: boolean }) {
           </g>
         ) : (
           <>
-            {wide && <circle r={spread + 4} opacity=".5" />}
+            {parry > 0 ? (
+              <g transform="rotate(-90)" strokeWidth="2.2">
+                <circle r="19" stroke="#092024" />
+                <circle r="19" pathLength="100" strokeDasharray={parry * 100 + ' 100'} />
+              </g>
+            ) : wide && <circle r={spread + 4} opacity=".5" />}
             {[0, 90, 180, 270].map(angle => (
               <g key={angle} transform={`rotate(${angle})`}>
                 <path d="M0 0h6" style={{ transform: `translateX(${spread}px)` }} strokeWidth="2" />

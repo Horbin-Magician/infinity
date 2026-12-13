@@ -1,3 +1,4 @@
+import { startFixture } from '@/tests/startFixture';
 import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { buildProceduralEnemyMesh, animateEnemyMesh } from '@/render/models/enemies';
@@ -72,7 +73,7 @@ describe('Crafted model integration', () => {
   });
   it('preserves all enemy animation pivots and bounded, finite geometry', () => {
     const world = new GameWorld({ storage: null, seed: 42 });
-    world.startDungeon('abyss_hive');
+    startFixture(world, 'abyss_hive');
     for (const def of VALIDATED_ENEMIES) {
       const enemy = { ...world.enemies[0]!, defId: def.id };
       const mesh = new THREE.Group();
@@ -104,7 +105,7 @@ describe('Crafted model integration', () => {
     buildProceduralPlayerParts(hero);
     attachPlayerGameplayAttachments(hero);
     const world = new GameWorld({ storage: null, seed: 42 });
-    world.startDungeon('abyss_hive');
+    startFixture(world, 'abyss_hive');
     animatePlayerMesh(hero, world.player, 3.2);
     const mount = hero.getObjectByName('player_weapon')!;
     for (const weapon of mount.children) {

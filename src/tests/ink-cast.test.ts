@@ -1,3 +1,4 @@
+import { startFixture } from '@/tests/startFixture';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -39,7 +40,7 @@ function body(actor: ImportedActor) {
 }
 
 const world = new GameWorld({ storage: null, seed: 42 });
-world.startDungeon('abyss_hive');
+startFixture(world, 'abyss_hive');
 const state = () => ({
   ...world.enemies[0]!,
   vx: 0,

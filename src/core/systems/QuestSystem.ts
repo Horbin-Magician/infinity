@@ -10,6 +10,10 @@ import type {
   QuestRuntimeState,
 } from '../types';
 import { addSideQuests } from './EconomySystem';
+import {
+  canExorcise, isSealed, localEffect, refreshExtraction, RITUAL_SECONDS,
+  SCAN_RADIUS, SCAN_SECONDS, SIGNAL_SECONDS, trackedRoute,
+} from './RouteSystem';
 
 export const INTERACT_RANGE = 2.4;
 
@@ -26,7 +30,8 @@ const verbs: Partial<Record<InteractableEntity['kind'], string>> = {
 };
 
 export interface QuestCallbacks {
-  onSpawnExtractionWave: () => void;
+  spawnWave: (trigger: 'extraction' | 'challenge' | 'side_quest') => void;
+  alertEnemiesAt: (x: number, z: number, radius: number) => void;
   onOpenNote: (note: LoreNoteEntry) => void;
   onExtractionComplete: () => void;
 }
@@ -93,6 +98,12 @@ export function findNearbyInteractable(
   let bestDist = INTERACT_RANGE;
 
   for (const item of interactables) {
+    if (item.kind === 'resonator' && (!quest.lockdown || quest.committedRoute || quest.lockdown.active === item.id)) continue;
+    if (quest.committedRoute) {
+      if (['challenge', 'generator', 'copper_coin', 'brake_lock', 'relay', 'clue_letter'].includes(item.kind)) continue;
+      if (item.kind === 'extraction' && !quest.extractionActive) continue;
+      if (item.kind === 'escape' && quest.committedRoute !== 'alternate') continue;
+    }
     if (
       item.completed &&
       item.kind !== 'extraction' &&
@@ -123,7 +134,12 @@ export function findNearbyInteractable(
   let locked = false;
   let hint = `[F] ${verbs[best.kind] ?? '使用'} ${best.label}`;
 
-  if (best.requiresFlag && !quest.flags[best.requiresFlag]) {
+  if (isSealed(quest) && ['challenge', 'relay', 'extraction', 'escape'].includes(best.kind)) {
+    locked = true;
+    hint = '蜂巢封锁中 · 先让两座共振柱过载';
+  } else if (best.kind === 'resonator') {
+    hint = '[F] 接入' + best.label + ' · 将消杀引到柱上';
+  } else if (best.requiresFlag && !quest.flags[best.requiresFlag]) {
     locked = true;
     hint = '先到保安警卫室读取门禁密码';
   } else if (best.kind === 'door') {
@@ -133,16 +149,36 @@ export function findNearbyInteractable(
     } else {
       hint = `[F] ${best.doorOpen ? '关闭' : '开启'} ${best.label}`;
     }
+  } else if (best.kind === 'altar') {
+    hint = '[F] 取朱砂 · 本局凡铁伤害的 40% 转为灵异';
+  } else if (best.kind === 'challenge') {
+    hint = trackedRoute(quest) === 'hunt'
+      ? `[F] ${best.label} · 锁定决斗，必须击败首领`
+      : '[F] 查看首领挑战';
+  } else if (best.kind === 'relay') {
+    const scan = best.id === 'hive_scan';
+    locked = !(scan ? quest.flags.has_t01_sample : quest.flags.has_black_box);
+    hint = locked
+      ? scan ? '需先从高危隔离禁区取样' : '需先从重甲货舱取黑匣子'
+      : scan ? `[F] 锁定冷链转运 · 圈内扫描 ${SCAN_SECONDS} 秒` : `[F] 广播 · ${SIGNAL_SECONDS} 秒内赶回末节守车`;
+  } else if (best.kind === 'escape') {
+    locked = !quest.flags.scanned && !quest.flags.broadcasting;
+    hint = locked ? best.id === 'hive_escape' ? '等待冷链检验站授权' : '等待信号调度车广播'
+      : `[F] ${best.label} · 立即撤离`;
   } else if (best.kind === 'extraction') {
     if (!quest.mainReadyToExtract) {
       locked = true;
-      hint = `完成主线后可撤离 · ${quest.mainObjectiveProgress}/${quest.mainObjectiveTarget}`;
+      hint = quest.mainObjectiveProgress >= quest.mainObjectiveTarget
+        ? '常规路线已就绪 · 按 Tab 切回常规路线后启动'
+        : quest.flags.manor_truth_revealed
+          ? '三封书信已集齐 · 按 Tab 切换至焚信还名'
+          : `常规路线 ${quest.mainObjectiveProgress}/${quest.mainObjectiveTarget} · Tab 查看其他出路`;
     } else if (quest.extractionActive) {
       hint = '[F] 进入光柱撤离';
-    } else if (quest.flags['manor_truth_revealed']) {
-      hint = '[F] 焚信超度 · 避开新娘，8 秒后撤离';
+    } else if (canExorcise(quest)) {
+      hint = `[F] 焚信超度 · 无需迎战，${RITUAL_SECONDS} 秒后撤离`;
     } else {
-      hint = `[F] 启动撤离 · 坚守 ${quest.extractionRemainingSec} 秒`;
+      hint = `[F] 唤醒首领 · 周旋 ${quest.extractionRemainingSec} 秒或击败它`;
     }
   }
 
@@ -176,6 +212,15 @@ export function performInteract(
   });
 
   switch (item.kind) {
+    case 'resonator': {
+      const lock = quest.lockdown!;
+      lock.active = item.id;
+      lock.delay = 1.8;
+      lock.pulse = null;
+      callbacks.alertEnemiesAt(item.x, item.z, 10);
+      events.emit('toast', { level: 'warning', text: '在柱边引导消杀，红圈锁定后撤离。圈住感染者能多破一层。' });
+      return true;
+    }
     case 'door': {
       const nextOpen = !item.doorOpen;
       item.doorOpen = nextOpen;
@@ -202,30 +247,79 @@ export function performInteract(
     case 'brake_lock': {
       item.completed = true;
       quest.mainObjectiveProgress += 1;
+      const radius = item.kind === 'copper_coin' ? 4 : 10;
+      callbacks.alertEnemiesAt(item.x, item.z, radius);
       events.emit('sound_ripple', {
         x: item.x,
         z: item.z,
-        radius: item.kind === 'copper_coin' ? 4 : 13,
+        radius,
         source: 'environment',
         intensity: 0.9,
       });
       if (quest.mainObjectiveProgress >= quest.mainObjectiveTarget) {
-        quest.mainReadyToExtract = true;
+        refreshExtraction(quest);
         const doneMsg =
-          item.kind === 'generator'
+          isSealed(quest) ? '供电恢复，仍需解除共振封锁' : item.kind === 'generator'
             ? '电力恢复，返回中央电梯大厅启动撤离'
             : item.kind === 'copper_coin'
-              ? '铜钱已集齐，返回正堂香案镇煞'
+              ? '铜钱已集齐，回正堂选择仪式'
               : '制动锁已解除，前往车头控制室接管列车';
-        events.emit('toast', { level: 'success', text: doneMsg });
+        events.emit('toast', { level: 'success', text: (trackedRoute(quest) === 'standard'
+          ? doneMsg : '常规路线就绪，按 Tab 可切换') + ' · ' + localEffect(dungeon, quest) });
       } else {
         events.emit('toast', {
           level: 'info',
-          text: `主线 ${quest.mainObjectiveProgress}/${quest.mainObjectiveTarget} · ${item.label}`,
+          text: `${item.label} · ${localEffect(dungeon, quest)}`,
         });
       }
       return true;
     }
+
+    case 'altar': {
+      item.completed = true;
+      quest.flags.cinnabar = true;
+      player.sanity = Math.min(player.maxSanity, player.sanity + 25);
+      events.emit('toast', { level: 'success', text: '朱砂附着 · 本局物理与穿甲伤害的 40% 转为灵异，恢复理智' });
+      return true;
+    }
+
+    case 'challenge': {
+      if (trackedRoute(quest) !== 'hunt') {
+        quest.trackedRoute = 'hunt';
+        refreshExtraction(quest);
+        events.emit('toast', { level: 'warning', text: dungeon.routes.hunt.description + ' 再按 F 引战。' });
+        return true;
+      }
+      item.completed = true;
+      quest.committedRoute = 'hunt';
+      if (item.id === 'manor_gong') events.emit('gong', { x: item.x, z: item.z });
+      quest.mainReadyToExtract = false;
+      callbacks.spawnWave('challenge');
+      events.emit('toast', { level: 'danger', text: '决斗开始 · 击败首领后可直接进入回归光柱' });
+      return true;
+    }
+
+    case 'relay': {
+      const scan = item.id === 'hive_scan';
+      quest.committedRoute = 'alternate';
+      quest.mainReadyToExtract = false;
+      quest.branchRemainingSec = scan ? SCAN_SECONDS : SIGNAL_SECONDS;
+      quest.flags.broadcasting = !scan;
+      // The train signal can be rebroadcast. Only the first call brings reinforcements.
+      if (!quest.flags.relayAlerted) callbacks.spawnWave('side_quest');
+      quest.flags.relayAlerted = true;
+      callbacks.alertEnemiesAt(item.x, item.z, 12);
+      events.emit('toast', { level: 'warning', text: scan
+        ? '留在检验圈内，离开会暂停扫描。留意两侧来敌。'
+        : '“团体票，七人同行。” K 让开了路。向西赶回守车，拉杆脱钩！' });
+      return true;
+    }
+
+    case 'escape':
+      quest.branchRemainingSec = 0;
+      quest.extractionRemainingSec = 0;
+      callbacks.onExtractionComplete();
+      return true;
 
     case 'terminal': {
       item.completed = true;
@@ -311,9 +405,10 @@ export function performInteract(
       }
       if (quest.lettersCollected >= 3) {
         quest.flags['manor_truth_revealed'] = true;
+        refreshExtraction(quest);
         events.emit('toast', {
           level: 'success',
-          text: '书信已集齐，带齐铜钱可在正堂焚信超度',
+          text: '三信齐全，无需铜钱。回正堂焚信，腕表可切换仪式。',
         });
       } else {
         events.emit('toast', {
@@ -340,22 +435,23 @@ export function performInteract(
 
     case 'extraction': {
       if (!quest.extractionActive) {
-        // Peaceful exorcism branch in Huaiyin Manor when all 3 clue letters are collected!
-        if (dungeon.id === 'huaiyin_manor' && quest.flags['manor_truth_revealed']) {
+        if (canExorcise(quest)) {
+          quest.committedRoute = 'alternate';
           quest.extractionActive = true;
-          quest.extractionRemainingSec = 8;
-          events.emit('extraction_start', { holdSec: 8 });
+          quest.extractionRemainingSec = RITUAL_SECONDS;
+          events.emit('extraction_start', { holdSec: RITUAL_SECONDS });
           const sq = dungeon.sideQuests.find((q) => q.id === 'manor_red_letters');
           if (sq) {
             completeSideQuest(quest, sq, events);
           }
           events.emit('toast', {
             level: 'success',
-            text: '纸灰中传来沈晚晴的叹息。8 秒后生门大开。',
+            text: `纸灰中传来沈晚晴的叹息。${RITUAL_SECONDS} 秒后生门大开。`,
           });
           return true;
         }
 
+        quest.committedRoute = 'standard';
         quest.extractionActive = true;
         quest.extractionRemainingSec = dungeon.extractionHoldSec;
         events.emit('extraction_start', { holdSec: dungeon.extractionHoldSec });
@@ -366,7 +462,7 @@ export function performInteract(
               ? '孤狼·K 登上列车，守住驾驶台'
               : '镇煞阵已启，冥婚新娘现身';
         events.emit('toast', { level: 'danger', text: waveMsg });
-        callbacks.onSpawnExtractionWave();
+        callbacks.spawnWave('extraction');
       } else if (quest.extractionRemainingSec <= 0) {
         callbacks.onExtractionComplete();
       }
@@ -382,6 +478,7 @@ export function updateQuestTimers(
   dungeon: DungeonDef,
   player: PlayerState,
   nav: GridNav,
+  interactables: InteractableEntity[],
   quest: QuestRuntimeState,
   worldDt: number,
   events: EventBus,
@@ -412,9 +509,45 @@ export function updateQuestTimers(
   }
 
   // Obliteration countdown
-  quest.timeRemainingSec = Math.max(0, quest.timeRemainingSec - worldDt);
+  const previousTime = quest.timeRemainingSec;
+  quest.timeRemainingSec = Math.max(0, previousTime - worldDt);
   if (quest.timeRemainingSec <= 0) {
     return { timedOut: true };
+  }
+  if (previousTime > 60 && quest.timeRemainingSec <= 60) {
+    events.emit('toast', { level: 'warning', text: '剩余 1 分钟 · 留意撤离所需的时间' });
+  } else if (previousTime > 15 && quest.timeRemainingSec <= 15) {
+    events.emit('toast', { level: 'danger', text: '剩余 15 秒 · 尽快撤离' });
+  }
+
+  if (quest.committedRoute === 'alternate' && quest.branchRemainingSec > 0) {
+    if (quest.flags.broadcasting) {
+      quest.branchRemainingSec = Math.max(0, quest.branchRemainingSec - worldDt);
+      if (!quest.branchRemainingSec) {
+        quest.flags.broadcasting = false;
+        quest.committedRoute = null;
+        quest.trackedRoute = 'alternate';
+        refreshExtraction(quest);
+        events.emit('toast', { level: 'warning', text: '脱钩窗口已过。可回调度车重新广播，或切换路线。' });
+      }
+    } else {
+      const scan = interactables.find(i => i.kind === 'relay')!;
+      quest.flags.inScanCircle = dist(player.x, player.z, scan.x, scan.z) <= SCAN_RADIUS;
+      if (quest.flags.inScanCircle) quest.branchRemainingSec = Math.max(0, quest.branchRemainingSec - worldDt);
+      if (!quest.branchRemainingSec) {
+        scan.completed = true;
+        quest.flags.scanned = true;
+        events.emit('toast', { level: 'success', text: '检验通过 · 前往南侧冷链装卸台乘车撤离' });
+      }
+    }
+  }
+
+  if (quest.bossesKilled.length && (!quest.extractionActive || quest.extractionRemainingSec > 0)) {
+    quest.mainReadyToExtract = true;
+    quest.extractionActive = true;
+    quest.extractionRemainingSec = 0;
+    events.emit('extraction_start', { holdSec: 0 });
+    events.emit('toast', { level: 'success', text: '首领已败 · 光柱提前开启，可直接撤离' });
   }
 
   // Extraction holdout timer

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { ArrowLeftRight, ChevronRight, CircleDollarSign, Focus, Rotate3D, RotateCcw, Settings2, ShieldAlert, X } from 'lucide-react';
 import type { TravellerView } from '@/render/ThreeViewport';
-import { getBloodline, getWeapon, SIDE_QUEST_RANKS, VALIDATED_DUNGEONS } from '@/data';
+import { getBloodline, getWeapon, SIDE_QUEST_RANKS } from '@/data';
 import { FullscreenButton, MuteButton, Settings } from '../components/Menu';
 import { audioManager, useGameStore } from '../store';
 import { HubDeployTab } from './HubDeployTab';
@@ -22,9 +22,7 @@ function Notifications() {
 
 export function GodSpaceHub({ travellerView }: { travellerView: RefObject<TravellerView | null> }) {
   const save = useGameStore(s => s.snapshot.save);
-  const last = useGameStore(s => s.snapshot.lastRunResult);
   const [tab, setTab] = useState<HubTab>('deploy');
-  const [selected, select] = useState(last?.dungeonId ?? VALIDATED_DUNGEONS[0]!.id);
   const [settings, showSettings] = useState(false);
   const [view, inspect] = useState<TravellerView | null>(null);
   const drag = useRef(0);
@@ -146,11 +144,11 @@ export function GodSpaceHub({ travellerView }: { travellerView: RefObject<Travel
         </nav>
         {save.points < 0 && (
           <div className="debt-alert"><ShieldAlert size={16} />
-            偿债中 · 撤离收益翻倍　{save.debtStrikes ? '再次失败将重置装备与货币' : '连续失败两次将重置装备与货币'}
+            旧档欠款 · 撤离收益翻倍，若无法支付复活费用则本轮结束
           </div>
         )}
         <section id="hub-content" key={tab} aria-label={HUB_FUNCTIONS.find(f => f.id === tab)?.label}>
-          {tab === 'deploy' && <HubDeployTab save={save} selected={selected} select={select} />}
+          {tab === 'deploy' && <HubDeployTab save={save} />}
           {tab === 'overview' && <HubOverviewTab save={save} onNavigate={navigate} exchange={id => { setCategory(id); navigate('exchange'); }} />}
           {tab === 'exchange' && <HubExchangeTab save={save} initial={category} />}
           {tab === 'repair' && <HubRepairTab save={save} />}

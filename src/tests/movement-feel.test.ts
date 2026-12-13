@@ -1,12 +1,14 @@
+import { startFixture } from '@/tests/startFixture';
 import { expect, it } from 'vitest';
 import { GameWorld } from '@/core/GameWorld';
 import { createEmptyInput } from '@/core/InputState';
 import { GridNav } from '@/core/nav/GridNav';
-import { DASH_STAMINA_COST } from '@/core/systems/MovementSystem';
+import type { GameEventMap } from '@/core/EventBus';
+import { DASH_STAMINA_COST, updatePlayerMovement } from '@/core/systems/MovementSystem';
 
 function scenario() {
   const world = new GameWorld({ seed: 1, storage: null });
-  world.startDungeon('abyss_hive');
+  startFixture(world, 'abyss_hive');
   world.enemies = [];
   return { world, p: world.player! };
 }
@@ -95,6 +97,34 @@ it.each([20, 60, 144])('lands once on the resolved floor at %i Hz without invent
     for (let i = 0; i < fps / 5; i++) world.tick(1 / fps, { ...createEmptyInput(), sneak, moveX: 1 });
   }
   expect(steps).toEqual(['sneak', 'run']);
+});
+
+it.each([20, 30, 60, 120, 144])('keeps boot contacts separate from AI hearing at %i Hz', fps => {
+  const { world, p } = scenario();
+  const nav = new GridNav(['#'.repeat(42), '#' + '.'.repeat(40) + '#', '#'.repeat(42)], 1);
+  p.x = 2;
+  p.z = 1.5;
+  const boots: GameEventMap['footfall'][] = [], alerts: number[] = [], points: number[] = [];
+  world.events.on('footfall', e => boots.push(e));
+  const walk = (sneak: boolean) => {
+    const input = { ...createEmptyInput(), moveX: 1, aimX: 40, aimZ: p.z, sneak };
+    for (let i = 0; i < fps * 2; i++) {
+      updatePlayerMovement(p, input, nav, 1 / fps, world.events, (x, _z, radius) => {
+        alerts.push(radius);
+        points.push(x);
+      });
+    }
+  };
+  walk(false);
+  expect(boots.map(b => b.foot).join('')).toBe('RLRLRLRLR');
+  expect(boots.every(b => !b.sneak && !b.muffled && Math.abs(b.speed - 4.6) < .001)).toBe(true);
+  expect(alerts).toEqual(Array(6).fill(6.4));
+  points.forEach((x, i) => expect(x).toBeCloseTo(2 + 4.6 * (.1 + .36 * i), 5));
+  p.passiveItemIds = ['acoustic_suppressor'];
+  walk(true);
+  expect(boots.slice(9).map(b => b.foot).join('')).toBe('LRLRLRLRL');
+  expect(boots.slice(9).every(b => b.sneak && b.muffled)).toBe(true);
+  expect(alerts).toHaveLength(6);
 });
 
 it('does not animate or emit footsteps when pressing directly into a wall', () => {

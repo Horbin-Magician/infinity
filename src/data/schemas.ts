@@ -271,13 +271,27 @@ export const SideQuestDefSchema = z.object({
 });
 export type SideQuestDef = z.infer<typeof SideQuestDefSchema>;
 
+export const ROUTES = ['standard', 'alternate', 'hunt'] as const;
+export type RouteId = typeof ROUTES[number];
+const RouteStorySchema = z.object({
+  name: z.string().min(1),
+  description: z.string().min(1),
+  ending: z.string().min(1),
+});
+
 export const DungeonDefSchema = z.object({
   id: z.string().regex(/^[a-z0-9_]+$/),
   name: z.string().min(1),
   subtitle: z.string(),
   genreTag: z.string(),
-  difficultyLabel: z.string(),
+  difficulty: z.number().int().positive(),
   briefingTeaser: z.string(),
+  continuation: z.object({
+    from: z.string(),
+    standard: z.string(),
+    alternate: z.string(),
+    hunt: z.string(),
+  }).optional(),
   wisdomHint: z.string(),
   theme: z.object({
     ambientColor: z.number().int(),
@@ -298,6 +312,11 @@ export const DungeonDefSchema = z.object({
     targetCount: z.number().int().min(1),
     objectiveKind: z.enum(['generators', 'copper_coins', 'brake_locks']),
     rewardPoints: z.number().int().min(0),
+  }),
+  routes: z.object({
+    standard: RouteStorySchema,
+    alternate: RouteStorySchema,
+    hunt: RouteStorySchema,
   }),
   sideQuests: z.array(SideQuestDefSchema),
   ruleIds: z.array(RuleIdSchema),
@@ -352,6 +371,11 @@ export const SaveDataV1Schema = z.preprocess((input) => {
   updatedAt: z.string(),
   reincarnatorName: z.string().min(1),
   runCount: z.number().int().min(0),
+  cycle: z.object({
+    number: z.number().int().positive(),
+    difficulty: z.number().int().positive(),
+    dungeonId: z.string().min(1).nullable(),
+  }).default({ number: 1, difficulty: 1, dungeonId: null }),
   expeditionRecord: z
     .object({
       extractions: z.number().int().min(0).default(0),
@@ -363,9 +387,10 @@ export const SaveDataV1Schema = z.preprocess((input) => {
     echoClears: z.number().int().nonnegative(),
     // Landmark IDs from the first recovered recording, in playback order.
     echoTape: z.array(z.string()).length(3).optional(),
+    // Distinct endings in recency order. The last one carries into the next briefing.
+    routes: z.array(z.enum(ROUTES)).max(ROUTES.length).refine(ids => new Set(ids).size === ids.length).optional(),
   })).default({}),
   points: z.number().int(),
-  debtStrikes: z.number().int().min(0),
   sideQuests: SideQuestCurrencySchema,
   equippedTechniqueId: z.string().nullable().default(null),
   ownedTechniqueIds: z.array(z.string()).default([]),
@@ -386,7 +411,6 @@ export const SaveDataV1Schema = z.preprocess((input) => {
   ]),
   safeBoxItemIds: z.array(z.string()),
   activeTraumas: z.array(TraumaIdSchema),
-  unlockedDungeonIds: z.array(z.string()).min(1),
   completedSideQuestIds: z.array(z.string()),
 }));
 export type SaveDataV1 = z.infer<typeof SaveDataV1Schema>;

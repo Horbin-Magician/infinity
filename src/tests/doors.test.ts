@@ -1,3 +1,4 @@
+import { startFixture } from '@/tests/startFixture';
 import { describe, expect, it } from 'vitest';
 import { GameWorld } from '@/core/GameWorld';
 import { createEmptyInput } from '@/core/InputState';
@@ -12,7 +13,7 @@ function interact(world: GameWorld, x: number, z: number) {
 describe('Door spans', () => {
   it.each(VALIDATED_DUNGEONS.map(d => d.id))('blocks the entire doorway and reopens from either side in %s', dungeon => {
     const world = new GameWorld({ storage: null, seed: 5 });
-    world.startDungeon(dungeon);
+    startFixture(world, dungeon);
     world.enemies = [];
     const nav = world.nav!;
     const doors = world.interactables.filter(i => i.kind === 'door');
@@ -43,7 +44,7 @@ describe('Door spans', () => {
 
   it('stops an enemy strike when the player closes a door during the windup', () => {
     const world = new GameWorld({ storage: null, seed: 5 });
-    world.startDungeon('zero_express');
+    startFixture(world, 'zero_express');
     const door = world.interactables.find(i => i.kind === 'door')!;
     const enemy = world.enemies[0]!;
     world.enemies = [enemy];

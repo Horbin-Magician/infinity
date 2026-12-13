@@ -1,3 +1,4 @@
+import { startFixture } from '@/tests/startFixture';
 import * as THREE from 'three';
 import { expect, it, vi } from 'vitest';
 import { GameWorld } from '@/core/GameWorld';
@@ -7,7 +8,7 @@ import { disposeModel } from '@/render/models/materials';
 
 function setup() {
   const world = new GameWorld({ storage: null, seed: 42 });
-  world.startDungeon('abyss_hive');
+  startFixture(world, 'abyss_hive');
   world.enemies = [];
   const player = world.player!;
   const trail = new DashTrail();

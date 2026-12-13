@@ -6,12 +6,12 @@ export const CONTROLS = [
   ['WASD', '移动'], ['鼠标', '瞄准'], ['左键', '攻击'], ['右键', '精准 / 格挡'],
   ['Shift', '潜行'], ['Space', '闪避'], ['F', '交互'], ['R', '换弹 / 精准换弹'],
   ['X', '切换武器'], ['1–4', '使用道具'], ['G', '基因锁'], ['Tab', '腕表 · 慢动作'],
-  ['Q', '血统技能'], ['E', '智者声呐'], ['M', '静音'], ['Esc', '暂停 / 继续'],
+  ['C', '奇术'], ['Q', '血统技能'], ['E', '智者声呐'], ['M', '静音'], ['Esc', '暂停 / 继续'],
 ] as const;
 
 const presses = {
   Space: 'dashPressed', KeyR: 'reloadPressed', KeyF: 'interactPressed',
-  KeyG: 'geneLockPressed', KeyX: 'switchWeaponPressed', KeyQ: 'skillPressed', KeyE: 'sonarPressed',
+  KeyG: 'geneLockPressed', KeyX: 'switchWeaponPressed', KeyC: 'techniquePressed', KeyQ: 'skillPressed', KeyE: 'sonarPressed',
 } as const;
 
 const moveKeys = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']);
@@ -45,6 +45,8 @@ export function bindControls(input: InputState, getViewport: () => ThreeViewport
     audioManager.unlock();
     if (e.code === 'KeyM' && !e.ctrlKey && !e.repeat) toggleMute();
     if (world.phase !== 'dungeon') return;
+    // Escape belongs to the native settings dialog until it has closed.
+    if (world.paused && document.querySelector('dialog[open]')) return;
     if (e.code === 'Escape' && !e.repeat) {
       if (world.activeNoteModal) closeNoteModal();
       else if (world.watchOpen) toggleWatch(false);

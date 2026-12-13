@@ -1,3 +1,4 @@
+import { startFixture } from '@/tests/startFixture';
 import { describe, expect, it } from 'vitest';
 import { GameWorld } from '@/core/GameWorld';
 import { createEmptyInput } from '@/core/InputState';
@@ -8,7 +9,7 @@ import { VALIDATED_DUNGEONS } from '@/data';
 
 function start(dungeonId = 'abyss_hive', seed = 42) {
   const world = new GameWorld({ storage: null, seed });
-  world.startDungeon(dungeonId);
+  startFixture(world, dungeonId);
   return world;
 }
 
@@ -92,6 +93,7 @@ describe.each(VALIDATED_DUNGEONS.map(d => d.id))('Echo route · %s', (id) => {
     const result = world.lastRunResult!;
     expect(result.newBestTime).toBe(true);
     expect(result.echoRewardPoints).toBe(ECHO_REWARD);
+    expect(world.save.sideQuests.D).toBe(1);
     expect(world.save.points).toBe(before + world.dungeon!.mainQuest.rewardPoints + ECHO_REWARD);
     expect(world.save.dungeonRecords[id]).toEqual({
       extractions: 1, echoClears: 1, bestTimeSec: result.durationSec,
@@ -101,7 +103,7 @@ describe.each(VALIDATED_DUNGEONS.map(d => d.id))('Echo route · %s', (id) => {
     expect(world.save.dungeonRecords[id]!.extractions).toBe(1);
     world.returnToHub();
     expect(world.getSnapshot().echo).toBeNull();
-    world.startDungeon(id);
+    startFixture(world, id);
     expect(world.echo!.status).toBe('available');
     expect(world.echo!.progress).toBe(0);
   });
@@ -194,6 +196,8 @@ describe('Optional echo state machine', () => {
     const result = world.lastRunResult!;
     expect(result.echo!.status).toBe('complete');
     expect(result.echoRewardPoints).toBe(0);
+    expect(result.zeroKillRewardPoints).toBe(0);
+    expect(world.save.sideQuests.D).toBe(0);
     expect(result.newBestTime).toBe(false);
     expect(result.netPointsDelta).toBe(35 - 500);
     expect(world.save.dungeonRecords).toEqual({});
@@ -210,7 +214,7 @@ describe('Settlement history', () => {
     const tapes = new Map<string, string[]>();
     for (const id of ['abyss_hive', 'abyss_hive', 'zero_express', 'huaiyin_manor']) {
       expect(echoProgress(world.save).complete).toBe(false);
-      world.startDungeon(id);
+      startFixture(world, id);
       trace(world);
       if (!tapes.has(id)) tapes.set(id, world.echo!.stages.map(s => s.fragment));
       world.finishRun('extracted');
@@ -224,7 +228,7 @@ describe('Settlement history', () => {
     expect(echoProgress(restored.save).recovered).toBe(0);
   });
 
-  it('keeps the fastest extraction and all records across repeat runs, saves and debt reset', () => {
+  it('keeps the fastest extraction and all records across repeat runs, saves and failed revival', () => {
     const world = start();
     world.save.points = -100;
     trace(world);
@@ -232,13 +236,13 @@ describe('Settlement history', () => {
     world.finishRun('extracted');
     expect(world.lastRunResult!.netPointsDelta).toBe(2 * (1200 + ECHO_REWARD));
     for (const seconds of [3, 1]) {
-      world.startDungeon('zero_express');
+      startFixture(world, 'zero_express');
       world.enemies = [];
       wait(world, seconds);
       world.finishRun('extracted');
       expect(world.lastRunResult!.newBestTime).toBe(true);
     }
-    world.startDungeon('zero_express');
+    startFixture(world, 'zero_express');
     wait(world, 2);
     world.finishRun('extracted');
     expect(world.lastRunResult!.newBestTime).toBe(false);
@@ -247,9 +251,8 @@ describe('Settlement history', () => {
       zero_express: { extractions: 3, bestTimeSec: 1, echoClears: 0 },
     };
     expect(world.save.dungeonRecords).toEqual(records);
-    world.startDungeon('abyss_hive');
-    world.save.points = -1;
-    world.save.debtStrikes = 1;
+    startFixture(world, 'abyss_hive');
+    world.save.points = 499;
     world.finishRun('died');
     expect(world.lastRunResult!.reincarnationReset).toBe(true);
     expect(world.save.dungeonRecords).toEqual(records);
@@ -268,7 +271,7 @@ describe('Settlement history', () => {
     world.save.safeBoxItemIds = [...items];
     world.finishRun('died');
     expect(world.save.safeBoxItemIds).toEqual(items);
-    world.startDungeon('zero_express');
+    startFixture(world, 'zero_express');
     world.quest!.pendingSafeBoxLoots.push('列车加密黑匣子', '孤狼战利品芯片');
     world.finishRun('extracted');
     expect(world.save.safeBoxItemIds).toEqual([...items, '列车加密黑匣子']);

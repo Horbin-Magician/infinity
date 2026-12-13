@@ -1,3 +1,4 @@
+import { startFixture } from '@/tests/startFixture';
 import * as THREE from 'three';
 import { expect, it, vi } from 'vitest';
 import { GameWorld } from '@/core/GameWorld';
@@ -22,7 +23,7 @@ it.each(['enemy_bride', 'enemy_wraith'])('shares one embroidered fabric per %s a
 
 it('moves the two trailing ribbons with the bride and keeps pose fixed when paused', () => {
   const world = new GameWorld({ storage: null, seed: 42 });
-  world.startDungeon('huaiyin_manor');
+  startFixture(world, 'huaiyin_manor');
   const actor = world.enemies[0]!;
   const model = new THREE.Group();
   buildProceduralEnemyMesh(model, 'enemy_bride');

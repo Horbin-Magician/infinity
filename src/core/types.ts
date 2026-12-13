@@ -1,6 +1,7 @@
 import type { ExpeditionState } from './systems/ExpeditionSystem';
 import type {
   InteractableKind,
+  RouteId,
   RuleId,
   SaveDataV1,
   SideQuestCurrency,
@@ -55,6 +56,7 @@ export interface PlayerState {
   activeWeaponSlot: 0 | 1;
   weapons: [WeaponRuntimeState, WeaponRuntimeState | null];
   fireCooldown: number;
+  pendingAttack: number;
   reloadTimer: number;
   reloadDuration: number;
   perfectReloadUsed: boolean;
@@ -115,6 +117,7 @@ export interface EnemyEntity {
   state: 'idle' | 'alert' | 'chase' | 'windup' | 'stunned';
   alertTargetX: number;
   alertTargetZ: number;
+  searchRemaining?: number;
   attackCooldown: number;
   windupTimer: number;
   stunTimer: number;
@@ -236,6 +239,9 @@ export interface QuestRuntimeState {
   cityRecord?: CityRecord;
   lockdown?: HiveLockdown;
   fatalHit?: Readonly<{ id: string; name: string; damage: number }>;
+  trackedRoute: RouteId | null;
+  committedRoute: RouteId | null;
+  branchRemainingSec: number;
   mainObjectiveProgress: number;
   mainObjectiveTarget: number;
   mainReadyToExtract: boolean;
@@ -273,15 +279,18 @@ export interface EchoState {
 }
 
 export interface RunResult {
+  route: RouteId | null;
+  newEnding: boolean;
   anomalyName: string;
   seed: number;
-  outcome: 'extracted' | 'died' | 'timeout';
+  outcome: 'extracted' | 'died' | 'timeout' | 'abandoned';
   dungeonId: string;
   dungeonName: string;
   mainQuestCompleted: boolean;
   mainRewardPoints: number;
   echo: EchoState | null;
   echoRewardPoints: number;
+  zeroKillRewardPoints: number;
   safeBoxOverflow: string[];
   newBestTime: boolean;
   combatAndLootPoints: number;
@@ -298,7 +307,7 @@ export interface RunResult {
   newTraumas: TraumaId[];
   kills: number;
   durationSec: number;
-  triggeredDebtMode: boolean;
+  reviveShortfall: number;
   reincarnationReset: boolean;
 }
 
@@ -308,7 +317,6 @@ export interface WorldSnapshot {
   echo: EchoState | null;
   phase: GamePhase;
   save: SaveDataV1;
-  debtModeActive: boolean;
   watchOpen: boolean;
   dungeonId: string | null;
   dungeonName: string | null;
@@ -329,6 +337,7 @@ export interface WorldSnapshot {
     maxSanity: number;
     viralToxin: number;
     isSneaking: boolean;
+    nearbyThreat: 'quiet' | 'search' | 'chase';
     dashCooldown: number;
     dashReady: boolean;
     bloodlineId: string;
@@ -360,6 +369,7 @@ export interface WorldSnapshot {
     sonarActiveSec: number;
     isAiming: boolean;
     isBlocking: boolean;
+    parryWindowLeft: number;
     passiveItemIds: string[];
     traumas: TraumaId[];
     newTraumasThisRun: TraumaId[];
@@ -373,6 +383,7 @@ export interface WorldSnapshot {
     hint: string;
   } | null;
   activeBoss: {
+    tell?: EnemyEntity['tell'];
     name: string;
     hp: number;
     maxHp: number;

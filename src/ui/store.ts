@@ -42,9 +42,11 @@ interface GameUIStore extends Sound {
   enterHub: (fresh?: boolean) => void;
   returnToHub: () => void;
   returnToTitle: () => void;
-  startDungeon: (dungeonId: string) => void;
+  startDungeon: () => void;
   toggleWatch: (force?: boolean) => void;
   closeNoteModal: () => void;
+  chooseTechnique: (id: string | null) => void;
+  signContract: (id: string) => void;
   buyBloodline: (id: string) => void;
   equipBloodline: (id: string) => void;
   buyWeapon: (id: string) => void;
@@ -61,6 +63,7 @@ interface GameUIStore extends Sound {
   exportSave: () => string;
   importSave: (json: string) => boolean;
   abortRun: () => void;
+  retryDungeon: () => void;
 }
 
 export const useGameStore = create<GameUIStore>((set, get) => {
@@ -109,9 +112,9 @@ export const useGameStore = create<GameUIStore>((set, get) => {
       if (!gameWorld.returnToTitle()) return;
       feedback(true, 'confirm');
     },
-    startDungeon: id => {
-      gameWorld.startDungeon(id);
-      gameWorld.togglePause(true);
+    startDungeon: () => {
+      gameWorld.startDungeon();
+      if (!gameWorld.city) gameWorld.togglePause(true);
       feedback(true, 'confirm');
     },
     toggleWatch: force => {
@@ -124,6 +127,8 @@ export const useGameStore = create<GameUIStore>((set, get) => {
       gameWorld.closeNoteModal();
       syncSnapshot();
     },
+    chooseTechnique: id => feedback(gameWorld.commandChooseTechnique(id)),
+    signContract: id => feedback(gameWorld.commandSignContract(id)),
     buyBloodline: id => feedback(gameWorld.commandBuyBloodline(id)),
     equipBloodline: id => feedback(gameWorld.commandEquipBloodline(id), 'equip'),
     buyWeapon: id => feedback(gameWorld.commandBuyWeapon(id)),
@@ -140,8 +145,9 @@ export const useGameStore = create<GameUIStore>((set, get) => {
     exportSave: () => gameWorld.exportSaveJson(),
     importSave: json => feedback(gameWorld.importSaveJson(json), 'confirm'),
     abortRun: () => {
-      gameWorld.finishRun('died');
+      gameWorld.finishRun('abandoned');
       syncSnapshot();
     },
+    retryDungeon: () => feedback(gameWorld.retryDungeon(), 'confirm'),
   };
 });

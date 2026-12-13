@@ -3,7 +3,7 @@ import type { EventBus } from '../EventBus';
 import type { InputState } from '../InputState';
 import { normalize } from '../math/vec2';
 import type { GridNav } from '../nav/GridNav';
-import { dashStride, FIRST_STRIDE, MIN_STRIDE_SPEED, strideFrequency } from '../stride';
+import { dashStride, FIRST_HEARING_PULSE, FIRST_STRIDE, MIN_STRIDE_SPEED, strideFrequency } from '../stride';
 import type { PlayerState } from '../types';
 import { hasPassiveItemEffect } from './PassiveItemEffects';
 
@@ -17,6 +17,14 @@ const DASH_SPEED = 13.5;
 const SONAR_COOLDOWN_SEC = 22;
 const SONAR_DURATION_SEC = 5.0;
 const SONAR_RADIUS = 24;
+
+export function dashCooldownFor(bloodlineId: string) {
+  return DASH_COOLDOWN * (getBloodline(bloodlineId).passiveEffects.includes('fleet') ? .7 : 1);
+}
+
+export function parryDuration(weaponId: string) {
+  return weaponId === 'vibro_blade' ? .38 : .25;
+}
 
 function dashDistance(kind: PlayerState['dashKind']) {
   return DASH_SPEED * DASH_DURATION * (kind === 'blood_mist' ? 1.25 : 1);
@@ -35,7 +43,8 @@ export function updatePlayerMovement(
   nav: GridNav,
   playerDt: number,
   events: EventBus,
-  alertEnemiesAt?: (x: number, z: number, radius: number) => void
+  alertEnemiesAt?: (x: number, z: number, radius: number) => void,
+  city = false
 ): void {
   const bloodline = getBloodline(player.bloodlineId);
   const activeRuntime = player.weapons[player.activeWeaponSlot] ?? player.weapons[0];
@@ -52,11 +61,19 @@ export function updatePlayerMovement(
   const canBufferDash = player.dashTimer <= 0 && player.dashCooldown <= DASH_BUFFER + 1e-6;
   player.dashCooldown = Math.max(0, player.dashCooldown - playerDt);
   player.invulnTimer = Math.max(0, player.invulnTimer - playerDt);
+  player.hasteTimer = Math.max(0, player.hasteTimer - playerDt);
+  player.stasisTimer = Math.max(0, player.stasisTimer - playerDt);
+  player.techniqueCooldown = Math.max(0, player.techniqueCooldown - playerDt);
+  if (player.recall) {
+    player.recall.remaining -= playerDt;
+    if (player.recall.remaining <= 0) player.recall = null;
+  }
   player.activeSkillCooldown = Math.max(0, player.activeSkillCooldown - playerDt);
   player.eyeOfHeavenTimer = Math.max(0, player.eyeOfHeavenTimer - playerDt);
   player.sonarCooldown = Math.max(0, player.sonarCooldown - playerDt);
   player.sonarActiveTimer = Math.max(0, player.sonarActiveTimer - playerDt);
-  player.parryWindowTimer = Math.max(0, player.parryWindowTimer - playerDt);
+  player.parryWindowTimer = player.parryWindowTimer <= playerDt + 1e-6
+    ? 0 : player.parryWindowTimer - playerDt;
 
   if (player.shieldTimer > 0) {
     player.shieldTimer = Math.max(0, player.shieldTimer - playerDt);
@@ -67,17 +84,20 @@ export function updatePlayerMovement(
 
   // Right-click secondary action: ADS for ranged weapons, Guard/Parry for melee weapons
   const canUseSecondary = player.dashTimer <= 0 && player.useItemTimer <= 0;
-  if (canUseSecondary && input.secondaryDown) {
+  const melee = activeWeapon.slotType === 'melee';
+  // A click can start and end between two frames. Finish the short parry
+  // window on a tap. Only a held button maintains a guard afterwards.
+  if (canUseSecondary && (input.secondaryDown || (melee && (input.secondaryPressed || player.parryWindowTimer > 0)))) {
     if (activeWeapon.slotType === 'melee') {
       player.isAiming = false;
       if (player.stamina > 4) {
         player.isBlocking = true;
-        player.stamina = Math.max(0, player.stamina - 14 * playerDt);
         if (input.secondaryPressed) {
-          player.parryWindowTimer = activeWeapon.id === 'vibro_blade' ? 0.38 : 0.25;
+          player.parryWindowTimer = parryDuration(activeWeapon.id);
         }
       } else {
         player.isBlocking = false;
+        player.parryWindowTimer = 0;
       }
     } else {
       player.isBlocking = false;
@@ -86,24 +106,7 @@ export function updatePlayerMovement(
   } else {
     player.isAiming = false;
     player.isBlocking = false;
-  }
-
-  // Bloodline active skill (Q) — Eye of Heaven for Maoshan
-  if (input.skillPressed && bloodline.activeSkillId === 'eye_of_heaven') {
-    if (player.activeSkillCooldown <= 0 && player.spirit >= 15) {
-      player.spirit -= 15;
-      player.activeSkillCooldown = bloodline.activeSkillCooldown ?? 18;
-      player.eyeOfHeavenTimer = 6.0;
-      events.emit('toast', {
-        level: 'info',
-        text: '【天眼通】已开启：6 秒内透视迷雾中的灵异与隐匿目标！',
-      });
-    } else if (player.activeSkillCooldown > 0) {
-      events.emit('toast', {
-        level: 'warning',
-        text: `天眼通冷却中（${player.activeSkillCooldown.toFixed(1)}s）`,
-      });
-    }
+    player.parryWindowTimer = 0;
   }
 
   // Advisor active skill (E) — Sonar Pulse Scan
@@ -114,7 +117,7 @@ export function updatePlayerMovement(
         text: '尚未在主神空间雇佣【后方智者】，无法发动声呐扫描！',
       });
     } else if (player.sonarCooldown <= 0) {
-      player.sonarCooldown = SONAR_COOLDOWN_SEC;
+      player.sonarCooldown = SONAR_COOLDOWN_SEC * (hasPassiveItemEffect(player, 'timepiece') ? 0.75 : 1);
       player.sonarActiveTimer = SONAR_DURATION_SEC;
       events.emit('sonar_pulse', { x: player.x, z: player.z, radius: SONAR_RADIUS });
       events.emit('toast', {
@@ -130,7 +133,8 @@ export function updatePlayerMovement(
   }
 
   // Spirit natural regen for Maoshan bloodline & Spirit Conduit passiveItem
-  let spiritRegen = 0;
+  // Even without a spirit bloodline a held talisman can recover between casts.
+  let spiritRegen = activeWeapon.slotType === 'talisman' && !input.fireDown && !input.firePressed ? 3 : 0;
   if (bloodline.passiveEffects.includes('spirit_regen')) spiritRegen += 6.5;
   if (hasPassiveItemEffect(player, 'spirit_sanity_guard')) spiritRegen += 3.5;
   if (spiritRegen > 0 && player.spirit < player.maxSpirit) {
@@ -154,11 +158,17 @@ export function updatePlayerMovement(
   }
   if (player.pendingDash && player.dashCooldown <= 1e-6 && player.stamina >= DASH_STAMINA_COST) {
     player.stamina -= DASH_STAMINA_COST;
+    if (hasPassiveItemEffect(player, 'roll_refund')) player.stamina += 9;
     player.dashDirX = player.pendingDash.x;
     player.dashDirZ = player.pendingDash.z;
     player.pendingDash = null;
+    // Clear only the old buffered click. Combat still sees the current
+    // input, so an intentional attack during this dash is unaffected.
+    player.pendingAttack = 0;
+    player.isBlocking = player.isAiming = false;
+    player.parryWindowTimer = 0;
     player.dashTimer = DASH_DURATION;
-    player.dashCooldown = DASH_COOLDOWN;
+    player.dashCooldown = dashCooldownFor(player.bloodlineId);
     player.dashKind = bloodline.dashOverride ?? 'roll';
     player.invulnTimer = Math.max(player.invulnTimer, player.dashKind === 'blood_mist' ? 0.36 : 0.28);
 
@@ -172,9 +182,11 @@ export function updatePlayerMovement(
     });
   }
 
-  // Stamina regeneration (paused while dashing or actively blocking)
+  // A dash replaces the guard on its first frame. Charge only the stance
+  // that is actually active, even at exactly the advertised stamina cost.
+  if (player.isBlocking) player.stamina = Math.max(0, player.stamina - 14 * playerDt);
   if (player.dashTimer <= 0 && !player.isBlocking) {
-    const regenRate = player.geneBacklashTimer > 0 ? 11 : 22;
+    const regenRate = (player.geneBacklashTimer > 0 ? 11 : 22) * (hasPassiveItemEffect(player, 'fast_recovery') ? 1.5 : 1);
     player.stamina = Math.min(player.maxStamina, player.stamina + regenRate * playerDt);
   }
 
@@ -204,6 +216,7 @@ export function updatePlayerMovement(
   player.isSneaking = (input.sneak || !!tap?.sneak) && player.dashTimer <= 0;
 
   let moveSpeed = BASE_MOVE_SPEED * bloodline.moveSpeedMult;
+  if (player.hasteTimer > 0) moveSpeed *= 1.35;
   if (player.traumas.includes('fracture')) {
     moveSpeed *= 0.85;
   }
@@ -219,9 +232,8 @@ export function updatePlayerMovement(
     moveSpeed *= 0.65;
   }
   if (player.isSneaking) {
-    const sneakMult = hasPassiveItemEffect(player, 'noise_reduce_45')
-      ? SNEAK_SPEED_MULT * 1.2
-      : SNEAK_SPEED_MULT;
+    // Ambient rain covers a faster quiet stride above ground.
+    const sneakMult = (city ? .72 : SNEAK_SPEED_MULT) * (hasPassiveItemEffect(player, 'noise_reduce_45') ? 1.2 : 1);
     moveSpeed *= sneakMult;
   }
 
@@ -251,18 +263,18 @@ export function updatePlayerMovement(
         muffled: hasPassiveItemEffect(player, 'noise_reduce_45'),
       });
     }
-  }
 
-  // Footstep sound ripples + actual enemy hearing alert!
-  if (player.isMoving && player.dashTimer <= 0) {
+    // Sample the hearing pulse at its point along this frame's path.
     player.footstepTimer -= walkTime;
-    if (player.footstepTimer <= 0) {
-      player.footstepTimer = player.isSneaking ? 0.68 : 0.36;
+    if (player.footstepTimer <= 1e-6) {
+      const past = Math.min(1, Math.max(0, -player.footstepTimer / walkTime));
+      const x = player.x + past * (walkX - player.x);
+      const z = player.z + past * (walkZ - player.z);
+      player.footstepTimer += player.isSneaking ? 0.68 : 0.36;
       const baseNoise = player.isSneaking ? 2.2 : 6.4;
       const noiseRadius = hasPassiveItemEffect(player, 'noise_reduce_45') ? baseNoise * 0.55 : baseNoise;
       events.emit('sound_ripple', {
-        x: player.x,
-        z: player.z,
+        x, z,
         radius: noiseRadius,
         source: 'player',
         intensity: player.isSneaking ? 0.22 : 0.6,
@@ -270,11 +282,11 @@ export function updatePlayerMovement(
       });
       // Running footsteps alert nearby monsters; sneaking keeps noise tiny
       if (!player.isSneaking && alertEnemiesAt) {
-        alertEnemiesAt(player.x, player.z, noiseRadius);
+        alertEnemiesAt(x, z, noiseRadius);
       }
     }
   } else {
-    player.footstepTimer = 0.1;
+    player.footstepTimer = FIRST_HEARING_PULSE;
   }
 
   // Mark tiles explored around player & within flashlight cone

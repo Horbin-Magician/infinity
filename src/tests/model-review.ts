@@ -1,4 +1,5 @@
 // Local art review only; deliberately excluded from the production entry.
+import { startFixture } from '@/tests/startFixture';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { createScarf, animateScarf } from '@/render/models/scarf';
@@ -414,7 +415,7 @@ if (selectedActor) {
   stage.append(views);
 }
 const previewWorld = new GameWorld({ storage: null, seed: 42 });
-previewWorld.startDungeon('abyss_hive');
+startFixture(previewWorld, 'abyss_hive');
 const player = previewWorld.player!;
 let cycle = -1;
 function reviewTraveller(dt: number, time: number) {

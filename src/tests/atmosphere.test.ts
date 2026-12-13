@@ -1,3 +1,4 @@
+import { startFixture } from '@/tests/startFixture';
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { GameWorld } from '@/core/GameWorld';
@@ -31,7 +32,7 @@ describe('Scene feedback', () => {
 
   it('moves the physical echo signal only between active stages', () => {
     const world = new GameWorld({ storage: null, seed: 23 });
-    world.startDungeon('zero_express');
+    startFixture(world, 'zero_express');
     const beacon = new EchoBeacon();
     const echo = world.echo!;
     beacon.update(echo, 0);
@@ -55,7 +56,7 @@ describe('Scene feedback', () => {
     'aligns single and double doorway meshes in %s',
     (id) => {
       const world = new GameWorld({ storage: null, seed: 5 });
-      world.startDungeon(id);
+      startFixture(world, id);
       const nav = world.nav!;
       const mesh = buildInteractableMesh('door', id);
       for (const door of world.interactables.filter((d) => d.kind === 'door')) {

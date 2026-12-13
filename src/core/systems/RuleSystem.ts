@@ -3,6 +3,7 @@ import type { EventBus } from '../EventBus';
 import type { GridNav } from '../nav/GridNav';
 import type { PlayerState, RedCandleState } from '../types';
 import { hasPassiveItemEffect } from './PassiveItemEffects';
+import { ventilation, wardStrength } from './RouteSystem';
 import { applyDamageToPlayer, grantTrauma, type CombatContext } from './CombatSystem';
 
 export interface RuleEngineState {
@@ -41,14 +42,15 @@ export function updateRuleSystem(
     const immune = bloodline.passiveEffects.includes('bio_toxin_immune');
     const tile = nav.getTileAtWorld(player.x, player.z);
 
-    if (tile === 'viral' && !immune) {
-      player.viralToxin = Math.min(100, player.viralToxin + 18 * worldDt);
+    const exposure = 1 - ventilation(ctx.quest);
+    if (tile === 'viral' && !immune && exposure > 0) {
+      player.viralToxin = Math.min(100, player.viralToxin + 18 * exposure * worldDt);
       if (player.viralToxin >= 100) {
         grantTrauma(player, 'bio_infection', events);
         state.viralDotAccum += worldDt;
         if (state.viralDotAccum >= 1.0) {
           state.viralDotAccum -= 1.0;
-          const res = applyDamageToPlayer(ctx, 8, 'mental', '高浓度 T-01 病毒气溶胶', true);
+          const res = applyDamageToPlayer(ctx, 8, 'mental', { id: 'viral_air', name: '高浓度 T-01 毒雾' }, true);
           if (res.died) playerDied = true;
         }
       }
@@ -56,6 +58,12 @@ export function updateRuleSystem(
       player.viralToxin = Math.max(0, player.viralToxin - 7 * worldDt);
       state.viralDotAccum = 0;
     }
+  }
+
+  // Reading her name ends the procession, including any active candle warning.
+  if (ctx.quest.committedRoute === 'alternate' && state.activeRules.includes('red_candle')) {
+    state.redCandle.phase = 'calm';
+    return { playerDied };
   }
 
   // 2. Red Candle Rule (Manor)
@@ -86,10 +94,12 @@ export function updateRuleSystem(
         if (res.died) playerDied = true;
       }
       if (rc.timer <= 0) {
+        const keptStill = !rc.violatedThisCycle;
+        if (keptStill) player.sanity = Math.min(player.maxSanity, player.sanity + 12);
         rc.phase = 'calm';
         rc.timer = 24;
         rc.violatedThisCycle = false;
-        events.emit('toast', { level: 'info', text: '红烛重燃，阴风散去。' });
+        events.emit('toast', { level: 'info', text: keptStill ? '红烛重燃 · 守约恢复理智' : '红烛重燃，阴风散去。' });
       }
     }
   }
@@ -98,8 +108,8 @@ export function updateRuleSystem(
   if (state.activeRules.includes('sanity_erosion')) {
     const tile = nav.getTileAtWorld(player.x, player.z);
     const sanityMult = hasPassiveItemEffect(player, 'spirit_sanity_guard') ? 0.65 : 1.0;
-    if (tile === 'viral') {
-      player.sanity = Math.max(0, player.sanity - 5 * sanityMult * worldDt);
+    if (tile === 'viral' && state.redCandle.phase !== 'active') {
+      player.sanity = Math.max(0, player.sanity - 5 * sanityMult * (1 - wardStrength(ctx.quest)) * worldDt);
     }
 
     if (player.sanity <= 0) {
@@ -143,7 +153,7 @@ export function checkRedCandleActionViolation(
   ctx: CombatContext,
   events: EventBus
 ): { playerDied: boolean } {
-  if (!state.activeRules.includes('red_candle')) return { playerDied: false };
+  if (!state.activeRules.includes('red_candle') || ctx.quest.committedRoute === 'alternate') return { playerDied: false };
   if (state.redCandle.phase !== 'active' || state.redCandle.violatedThisCycle) {
     return { playerDied: false };
   }
@@ -157,15 +167,15 @@ function triggerRedCandleViolation(
 ): { died: boolean } {
   state.redCandle.violatedThisCycle = true;
   const player: PlayerState = ctx.player;
-  player.sanity = Math.max(0, player.sanity - 30);
+  player.sanity = Math.max(0, player.sanity - 20);
   grantTrauma(player, 'yin_curse', events);
 
-  const res = applyDamageToPlayer(ctx, 55, 'occult', '红烛规则厉鬼索命', true);
+  const res = applyDamageToPlayer(ctx, 45, 'occult', { id: 'red_candle', name: '违反红烛规则' }, true);
   events.emit('rule_violation', {
     ruleId: 'red_candle',
     message: res.mitigatedBySubstitute
       ? '违背【红烛规则】，替死纸人替你挡下索命一击！'
-      : '违背【红烛规则】！黑暗中厉鬼瞬移重创（-55 HP，-30 理智）！',
+      : '违背【红烛规则】！黑暗中厉鬼瞬移重创（基础伤害 45，理智 -20）！',
     mitigatedBySubstitute: res.mitigatedBySubstitute,
   });
 

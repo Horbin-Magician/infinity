@@ -62,6 +62,25 @@ describe('Data Schemas & Content Integrity', () => {
       expect(nav.isWalkable(dungeon.playerSpawn.gridX, dungeon.playerSpawn.gridZ)).toBe(true);
       const start = nav.gridToWorldCenter(dungeon.playerSpawn.gridX, dungeon.playerSpawn.gridZ);
 
+      const queue = [[dungeon.playerSpawn.gridX, dungeon.playerSpawn.gridZ]] as [number, number][];
+      const visited = new Set([queue[0]!.join()]);
+      for (const [x, z] of queue) {
+        for (const [nx, nz] of [[x - 1, z], [x + 1, z], [x, z - 1], [x, z + 1]] as const) {
+          const key = [nx, nz].join();
+          if (!nav.isWalkable(nx, nz) || visited.has(key)) continue;
+          visited.add(key);
+          queue.push([nx, nz]);
+        }
+      }
+      expect(visited.size).toBe(nav.tiles.filter(t => t !== 'wall').length);
+      const landmarks = [...dungeon.interactables, ...dungeon.spawns];
+      expect(new Set(landmarks.map(i => i.id)).size).toBe(landmarks.length);
+      for (const item of landmarks) {
+        const room = dungeon.rooms.find(r => item.gridX >= r.x && item.gridX < r.x + r.w
+          && item.gridZ >= r.z && item.gridZ < r.z + r.h);
+        expect(room?.name, item.id).toBe(item.roomName);
+      }
+
       for (const item of dungeon.interactables) {
         expect(nav.isWalkable(item.gridX, item.gridZ)).toBe(true);
         const goal = nav.gridToWorldCenter(item.gridX, item.gridZ);

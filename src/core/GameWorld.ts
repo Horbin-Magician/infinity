@@ -1,16 +1,23 @@
+import { ENTRANCES } from '@/data/dungeons/city';
+import { buildCity } from './city/CityMap';
+import { updateLockdown } from './systems/HiveLockdown';
+import { CitySystem } from './city/CitySystem';
 import {
   ANOMALIES,
   createExpedition,
   type ExpeditionState,
 } from './systems/ExpeditionSystem';
 import { createEcho, updateEcho } from './systems/EchoSystem';
+import { drawWorld } from './systems/CycleSystem';
 import { settleRun } from './systems/SettlementSystem';
 import {
   getBloodline,
-  getDungeon,
+  DUNGEON_MAP,
   getEnemy,
   getWeapon,
   type DungeonDef,
+  type EnemySpawn,
+  type RouteId,
   type SaveDataV1,
   type TraumaId,
 } from '@/data/index';
@@ -42,9 +49,10 @@ import {
   updateEnemyProjectiles,
   type CombatContext,
 } from './systems/CombatSystem';
-import { alertEnemiesInRadius, updateEnemies } from './systems/EnemyAISystem';
+import { alertEnemiesInRadius, nearbyThreat, updateEnemies } from './systems/EnemyAISystem';
 import { getTimeScales, tryActivateGeneLock, updateGeneLock } from './systems/GeneLockSystem';
-import { DASH_STAMINA_COST, updatePlayerMovement } from './systems/MovementSystem';
+import { FIRST_HEARING_PULSE } from './stride';
+import { DASH_STAMINA_COST, parryDuration, updatePlayerMovement } from './systems/MovementSystem';
 import {
   createInteractables,
   findNearbyInteractable,
@@ -52,6 +60,7 @@ import {
   updateQuestTimers,
   type QuestCallbacks,
 } from './systems/QuestSystem';
+import { refreshExtraction, routeBriefing } from './systems/RouteSystem';
 import {
   checkRedCandleActionViolation,
   createRuleEngineState,
@@ -91,6 +100,8 @@ export class GameWorld {
   lastRunResult: RunResult | null = null;
 
   dungeon: DungeonDef | null = null;
+  city: CitySystem | null = null;
+  private underground: DungeonDef | null = null;
   nav: GridNav | null = null;
   player: PlayerState | null = null;
   enemies: EnemyEntity[] = [];
@@ -116,6 +127,7 @@ export class GameWorld {
     this.save = this.saveManager.load();
     this.rng = createRng(options?.seed ?? Date.now());
 
+    this.events.on('enemy_death', e => this.city?.onKill(e));
     this.events.on('toast', (payload) => {
       const last = this.toasts.at(-1);
       if (last?.text === payload.text && last.level === payload.level) {
@@ -142,21 +154,23 @@ export class GameWorld {
     return this.saveManager.canPersist();
   }
 
-  isDebtMode(): boolean {
-    return this.save.points < 0;
-  }
-
   enterHub(startFresh = false): void {
     if (startFresh) {
       this.save = this.saveManager.reset();
       this.lastRunResult = null;
-    } else {
-      this.save = this.saveManager.save(this.save);
     }
     this.returnToHub();
   }
 
+  private prepareWorld(): void {
+    const { cycle } = this.save;
+    if (cycle.dungeonId !== null) return;
+    const dungeonId = drawWorld(cycle.difficulty, this.rng).id;
+    this.save = this.saveManager.save({ ...this.save, cycle: { ...cycle, dungeonId } });
+  }
+
   returnToHub(): void {
+    this.prepareWorld();
     this.phase = 'hub';
     this.watchOpen = false;
     this.activeNoteModal = null;
@@ -175,7 +189,15 @@ export class GameWorld {
     if (this.phase !== 'dungeon') return;
     if (this.paused || this.activeNoteModal) return;
     this.watchOpen = force ?? !this.watchOpen;
-    if (this.watchOpen && this.player) this.player.pendingDash = null;
+    if (this.watchOpen) this.cancelBufferedActions();
+  }
+
+  private cancelBufferedActions(): void {
+    if (!this.player) return;
+    this.player.pendingDash = null;
+    this.player.pendingAttack = 0;
+    this.player.parryWindowTimer = 0;
+    this.player.isBlocking = this.player.isAiming = false;
   }
 
   closeNoteModal(): void {
@@ -267,6 +289,7 @@ export class GameWorld {
     const res = this.saveManager.importJson(raw);
     if (res.ok) {
       this.save = res.save;
+      if (this.phase === 'hub') this.prepareWorld();
       this.lastRunResult = null;
       this.toasts = [];
       this.events.emit('toast', { level: 'success', text: '存档已导入' });
@@ -278,20 +301,39 @@ export class GameWorld {
 
   // --- Dungeon Lifecycle ---
 
-  startDungeon(dungeonId: string): void {
-    if (this.phase === 'dungeon') return;
+  retryDungeon(): boolean {
+    const last = this.lastRunResult;
+    if (this.phase !== 'result' || !last || last.outcome === 'extracted' || last.reincarnationReset) return false;
+    // The receipt already charged the revival. Follow the normal world draw
+    // and loadout path, retaining only the preference on a matching world.
+    const route = this.quest?.committedRoute ?? this.quest?.trackedRoute;
+    this.returnToHub();
+    this.startDungeon();
+    if (route && this.dungeon?.id === last.dungeonId) this.trackRoute(route);
+    this.togglePause(true);
+    return true;
+  }
+
+  startDungeon(): void {
+    const { dungeonId, difficulty } = this.save.cycle;
+    if (this.phase !== 'hub' || !dungeonId) return;
+    const world = DUNGEON_MAP.get(dungeonId);
+    if (!world || world.difficulty !== difficulty) return;
     const seed = Math.floor(this.rng() * 0xffffffff);
     this.expedition = createExpedition(seed, this.save.runCount === 0);
     this.paused = false;
     const anomaly = ANOMALIES[this.expedition.anomalyIndex]!;
-    const def = structuredClone(getDungeon(dungeonId));
+    const def = structuredClone(world);
+    def.briefingTeaser = routeBriefing(def, this.save);
     def.timeLimitSec = Math.round(def.timeLimitSec * anomaly.time);
     for (const item of def.interactables) {
       if (item.kind === 'supply_crate')
         item.lootAmmo = Math.round((item.lootAmmo ?? 18) * anomaly.ammo);
     }
-    this.dungeon = def;
-    this.nav = new GridNav(def.layout, def.tileSize);
+    const surface = def.id === 'abyss_hive' ? buildCity(def, seed) : null;
+    this.underground = surface ? def : null;
+    this.dungeon = surface?.def ?? def;
+    this.nav = new GridNav(this.dungeon.layout, this.dungeon.tileSize);
     this.enemies = [];
     this.enemyProjectiles = [];
     this.grenades = [];
@@ -307,7 +349,8 @@ export class GameWorld {
     // Build player from SaveDataV1 + Bloodline + PassiveItems + Traumas
     const bloodline = getBloodline(this.save.equippedBloodlineId);
     const passiveItemIds = this.save.equippedPassiveItemIds.filter((c): c is string => c !== null);
-    const spawnPos = this.nav.gridToWorldCenter(def.playerSpawn.gridX, def.playerSpawn.gridZ);
+    const { gridX, gridZ } = this.dungeon.playerSpawn;
+    const spawnPos = this.nav.gridToWorldCenter(gridX, gridZ);
 
     let maxHp = 100 + bloodline.maxHpBonus;
     if (this.save.activeTraumas.includes('bio_infection')) {
@@ -329,7 +372,8 @@ export class GameWorld {
       return {
         weaponId: wDef.id,
         ammoInMag: wDef.magazineSize,
-        reserveAmmo: wDef.magazineSize > 0 ? wDef.magazineSize * 4 : 0,
+        // One extra reserve magazine per difficulty for the longer encounters.
+        reserveAmmo: wDef.magazineSize * (3 + difficulty),
       };
     };
 
@@ -368,6 +412,7 @@ export class GameWorld {
       activeWeaponSlot: 0,
       weapons: [primaryWeapon, secondaryWeapon],
       fireCooldown: 0,
+      pendingAttack: 0,
       reloadTimer: 0,
       reloadDuration: 0,
       perfectReloadUsed: false,
@@ -396,21 +441,18 @@ export class GameWorld {
       geneActiveTimer: 0,
       geneBacklashTimer: 0,
       geneTier2SaveUsed: false,
-      footstepTimer: 0,
+      footstepTimer: FIRST_HEARING_PULSE,
       bloodlineId: bloodline.id,
       passiveItemIds,
       traumas: [...this.save.activeTraumas],
       newTraumasThisRun: [],
     };
 
-    this.interactables = createInteractables(def, this.nav);
-    this.echo = createEcho(def.id, seed, this.interactables, this.nav, spawnPos);
-
-    // Spawn initial enemies
-    this.spawnEnemiesByTrigger('initial');
-
     // Initialize quest & rules
     this.quest = {
+      trackedRoute: null,
+      committedRoute: null,
+      branchRemainingSec: 0,
       mainObjectiveProgress: 0,
       mainObjectiveTarget: def.mainQuest.targetCount,
       mainReadyToExtract: false,
@@ -428,13 +470,105 @@ export class GameWorld {
       pendingSafeBoxLoots: [],
     };
 
-    this.rules = createRuleEngineState(def.ruleIds);
+    this.rules = createRuleEngineState(this.dungeon.ruleIds);
     this.phase = 'dungeon';
+    if (surface) {
+      this.city = new CitySystem(surface, seed, {
+        player: this.player, nav: this.nav, events: this.events, quest: this.quest,
+        open: note => { this.activeNoteModal = note; this.cancelBufferedActions(); },
+        wave: (at, count, fast) => this.cityWave(at, count, fast),
+        noise: ({ x, z }, radius) => {
+          alertEnemiesInRadius(this.enemies, x, z, radius, true);
+          this.events.emit('sound_ripple', { x, z, radius, source: 'environment', intensity: .9 });
+        },
+      }, anomaly.ammo);
+      this.interactables = this.city.points;
+      this.echo = null;
+    } else {
+      this.interactables = createInteractables(def, this.nav);
+      this.echo = createEcho(def.id, seed, this.interactables, this.nav, spawnPos);
+    }
+    this.spawnEnemiesByTrigger('initial');
     this.events.emit('god_pillar', { kind: 'enter' });
-    this.events.emit('toast', {
+    if (!surface) this.events.emit('toast', {
       level: 'info',
-      text: `${def.name} · ${def.mainQuest.title}`,
+      text: `${def.name} · Tab 切换路线，靠近目标按 F`,
     });
+  }
+
+  buyInCity(index: number) {
+    const id = this.activeNoteModal?.shopId;
+    if (!this.city || this.phase !== 'dungeon' || id === undefined) return '店铺已关闭';
+    return this.city.buy(id, index);
+  }
+
+  // Commit a one-way transfer only after the player confirms the gate at
+  // their feet. Keep the same quest, player, seed and clock across maps.
+  descend(): boolean {
+    const city = this.city, def = this.underground, p = this.player, q = this.quest;
+    const gate = ENTRANCES.find(e => e.id === this.activeNoteModal?.entrance);
+    if (this.phase !== 'dungeon' || !city || !def || !p || !q || !gate || !city.available(gate) ||
+        city.nearby()?.entity.label !== gate.name || !this.expedition) return false;
+    city.stats.entrance = gate.id;
+    q.lockdown = {
+      active: null, broken: 0, hits: {}, pulse: null, delay: 2,
+      contacts: Object.freeze([...city.signatures]),
+      layers: city.stats.signed === 9 ? 2 : 3,
+    };
+    this.city = null;
+    this.underground = null;
+    this.dungeon = def;
+    this.nav = new GridNav(def.layout, def.tileSize);
+    const spawn = this.nav.gridToWorldCenter(gate.spawn[0], gate.spawn[1]);
+    Object.assign(p, spawn, { vx: 0, vz: 0, isMoving: false, dashTimer: 0, recall: null, footstepTimer: FIRST_HEARING_PULSE });
+    this.cancelBufferedActions();
+    p.invulnTimer = Math.max(1, p.invulnTimer);
+    if (gate.id === 'metro') q.flags.emergencyVent = true;
+    if (gate.id === 'medical') {
+      p.hp = p.maxHp;
+      q.flags.hive_access_code = true;
+    }
+    if (gate.id === 'freight') {
+      p.shield += 60;
+      p.shieldTimer = Math.max(p.shieldTimer, 90);
+      for (const w of p.weapons) if (w && getWeapon(w.weaponId).magazineSize) w.reserveAmmo += 48;
+    }
+    this.enemies = [];
+    this.grenades = [];
+    this.enemyProjectiles = [];
+    this.flares = [];
+    this.toasts = [];
+    this.interactables = createInteractables(def, this.nav);
+    this.echo = createEcho(def.id, this.expedition.seed, this.interactables, this.nav, spawn);
+    this.rules = createRuleEngineState(def.ruleIds);
+    this.spawnEnemiesByTrigger('initial');
+    this.activeNoteModal = null;
+    this.events.emit('god_pillar', { kind: 'enter' });
+    this.events.emit('toast', { level: 'info', text: '蜂巢地下七层 · ' + gate.benefit });
+    this.events.emit('toast', { level: 'warning', text: '“七号还活着。” 系统封锁中，接入任意两座共振柱。' });
+    return true;
+  }
+
+  private cityWave(at: { x: number; z: number }, count: number, fast: boolean) {
+    const nav = this.nav!, city = this.city!, p = this.player!;
+    const spawns: EnemySpawn[] = [];
+    for (let i = 0; i < 36 && spawns.length < count && this.enemies.length + spawns.length < 46; i++) {
+      const angle = city.rng() * Math.PI * 2;
+      const { gx, gz } = nav.worldToGrid(at.x + 14 * Math.cos(angle), at.z + 14 * Math.sin(angle));
+      const pos = nav.gridToWorldCenter(gx, gz);
+      if (!nav.isWalkable(gx, gz) || Math.hypot(pos.x - p.x, pos.z - p.z) < 8 ||
+          spawns.some(s => s.gridX === gx && s.gridZ === gz)) continue;
+      spawns.push({ id: 'street_wave', gridX: gx, gridZ: gz, roomName: city.location(pos),
+        enemyId: fast && !spawns.length ? 'zombie_stalker' : 'zombie_normal', spawnTrigger: 'side_quest' });
+    }
+    this.spawnEnemiesByTrigger('side_quest', spawns, at);
+  }
+
+  trackRoute(id: RouteId): boolean {
+    if (this.phase !== 'dungeon' || !this.quest || this.quest.committedRoute || this.activeNoteModal) return false;
+    this.quest.trackedRoute = id;
+    refreshExtraction(this.quest);
+    return true;
   }
 
   startEcho(): boolean {
@@ -443,6 +577,7 @@ export class GameWorld {
       !this.player ||
       !this.quest ||
       this.quest.extractionActive ||
+      this.quest.committedRoute ||
       this.activeNoteModal ||
       this.echo?.status !== 'available'
     ) return false;
@@ -456,17 +591,18 @@ export class GameWorld {
     return true;
   }
 
-  private spawnEnemiesByTrigger(trigger: 'initial' | 'extraction' | 'side_quest'): void {
+  private spawnEnemiesByTrigger(trigger: EnemySpawn['spawnTrigger'], wave?: EnemySpawn[], investigate?: { x: number; z: number }): void {
     if (!this.dungeon || !this.nav) return;
-    for (const sp of this.dungeon.spawns) {
+    for (const sp of wave ?? this.dungeon.spawns) {
       if (sp.spawnTrigger !== trigger) continue;
       const eDef = getEnemy(sp.enemyId);
       let pos = this.nav.gridToWorldCenter(sp.gridX, sp.gridZ);
       // Keep hand-authored encounters in their rooms, vary only reachable nearby floor cells.
       if (
-        trigger === 'initial' &&
+        !this.city && trigger === 'initial' &&
         (this.save.runCount > 0 || Math.hypot(pos.x - this.player!.x, pos.z - this.player!.z) < 9)
       ) {
+        const room = this.dungeon.rooms.find(r => r.name === sp.roomName)!;
         const candidates = [];
         for (let dz = -2; dz <= 2; dz++)
           for (let dx = -2; dx <= 2; dx++) {
@@ -475,6 +611,9 @@ export class GameWorld {
             const candidate = this.nav.gridToWorldCenter(gx, gz);
             if (
               this.nav.getTile(gx, gz) === 'floor' &&
+              gx >= room.x && gx < room.x + room.w && gz >= room.z && gz < room.z + room.h &&
+              !this.enemies.some(e => e.x === candidate.x && e.z === candidate.z) &&
+              !this.interactables.some(i => i.gridX === gx && i.gridZ === gz) &&
               this.nav.hasLineOfSight(pos.x, pos.z, candidate.x, candidate.z) &&
               Math.hypot(candidate.x - this.player!.x, candidate.z - this.player!.z) >= 9
             )
@@ -494,9 +633,10 @@ export class GameWorld {
         radius: eDef.radius,
         hp: Math.round(eDef.maxHp * hpMult),
         maxHp: Math.round(eDef.maxHp * hpMult),
-        state: trigger === 'extraction' ? 'chase' : 'idle',
-        alertTargetX: this.player?.x ?? pos.x,
-        alertTargetZ: this.player?.z ?? pos.z,
+        state: trigger === 'initial' ? 'idle' : eDef.tier === 'boss' ? 'chase' : 'alert',
+        alertTargetX: investigate?.x ?? this.player?.x ?? pos.x,
+        alertTargetZ: investigate?.z ?? this.player?.z ?? pos.z,
+        searchRemaining: investigate ? 10 : undefined,
         attackCooldown: 0.4,
         windupTimer: 0,
         stunTimer: 0,
@@ -523,6 +663,7 @@ export class GameWorld {
     const acousticRule = this.rules.activeRules.includes('acoustic_horde');
     return {
       player: this.player,
+      city: this.city,
       enemies: this.enemies,
       enemyProjectiles: this.enemyProjectiles,
       grenades: this.grenades,
@@ -555,7 +696,7 @@ export class GameWorld {
     this.paused = force ?? !this.paused;
     if (this.paused) {
       this.watchOpen = false;
-      if (this.player) this.player.pendingDash = null;
+      this.cancelBufferedActions();
     }
   }
 
@@ -615,22 +756,33 @@ export class GameWorld {
     }
 
     // Player movement (with footsteps alerting nearby enemies!)
+    // Apply the new stance before reading RMB, even when both buttons
+    // arrive on the same frame. Never carry a parry into the next slot.
+    if (input.switchWeaponPressed && this.player.weapons[1]) {
+      const p = this.player;
+      p.activeWeaponSlot = p.activeWeaponSlot === 0 ? 1 : 0;
+      p.reloadTimer = p.reloadDuration = p.pendingAttack = p.parryWindowTimer = 0;
+      p.fireCooldown = .15;
+    }
     const acousticRule = this.rules.activeRules.includes('acoustic_horde');
     updatePlayerMovement(this.player, input, this.nav, playerDt, this.events, (x, z, r) => {
-      alertEnemiesInRadius(this.enemies, x, z, r, acousticRule);
-    });
+      if (!this.city?.quietStreets) alertEnemiesInRadius(this.enemies, x, z, r, acousticRule);
+    }, !!this.city);
 
     // Interact (F)
     const questCallbacks: QuestCallbacks = {
-      onSpawnExtractionWave: () => this.spawnEnemiesByTrigger('extraction'),
+      spawnWave: trigger => this.spawnEnemiesByTrigger(trigger),
+      alertEnemiesAt: (x, z, radius) => alertEnemiesInRadius(this.enemies, x, z, radius, acousticRule),
       onOpenNote: (note) => {
         this.activeNoteModal = note;
-        if (this.player) this.player.pendingDash = null;
+        this.cancelBufferedActions();
       },
       onExtractionComplete: () => this.finishRun('extracted'),
     };
 
-    if (input.interactPressed) {
+    if (input.interactPressed && this.city) {
+      this.city.interact(input.sneak || this.player.isSneaking);
+    } else if (input.interactPressed) {
       performInteract(
         this.dungeon,
         this.player,
@@ -659,8 +811,13 @@ export class GameWorld {
       return;
     }
 
+    this.city?.tick(worldDt, input.fireDown || input.firePressed);
+
     // Enemies AI & Rival Projectiles
-    const enemyRes = updateEnemies(combatCtx, worldDt, this.events);
+    const candle = this.rules.redCandle;
+    const stillness = (candle.phase === 'active' && !candle.violatedThisCycle) ||
+      (this.dungeon.id === 'huaiyin_manor' && this.quest.committedRoute === 'alternate');
+    const enemyRes = updateEnemies(combatCtx, worldDt, this.events, stillness);
     if (enemyRes.playerDied) {
       this.finishRun('died');
       clearOneShotInputs(input);
@@ -676,7 +833,7 @@ export class GameWorld {
 
     // World Rules (viral air, red candle, sanity erosion)
     const ruleRes = updateRuleSystem(this.rules, combatCtx, this.nav, worldDt, this.events);
-    if (ruleRes.playerDied) {
+    if (ruleRes.playerDied || (this.quest.lockdown && updateLockdown(combatCtx, this.dungeon, this.interactables, worldDt))) {
       this.finishRun('died');
       clearOneShotInputs(input);
       return;
@@ -687,6 +844,7 @@ export class GameWorld {
       this.dungeon,
       this.player,
       this.nav,
+      this.interactables,
       this.quest,
       worldDt,
       this.events,
@@ -723,6 +881,7 @@ export class GameWorld {
 
   getCurrentRoomName(): string {
     if (!this.dungeon || !this.nav || !this.player) return '主神空间';
+    if (this.city) return this.city.location(this.player);
     const { gx, gz } = this.nav.worldToGrid(this.player.x, this.player.z);
     for (const r of this.dungeon.rooms) {
       if (gx >= r.x && gx < r.x + r.w && gz >= r.z && gz < r.z + r.h) {
@@ -739,7 +898,7 @@ export class GameWorld {
   }
 
   getSnapshot(): WorldSnapshot {
-    const nearby =
+    const nearby = this.city ? this.city.nearby() :
       this.player && this.quest
         ? findNearbyInteractable(this.player, this.interactables, this.quest, this.nav ?? undefined)
         : null;
@@ -748,6 +907,7 @@ export class GameWorld {
     const activeBoss = bossEntity
       ? {
           name: getEnemy(bossEntity.defId).name,
+          tell: bossEntity.tell && { ...bossEntity.tell },
           hp: bossEntity.hp,
           maxHp: bossEntity.maxHp,
         }
@@ -759,7 +919,6 @@ export class GameWorld {
       echo: this.echo ? { ...this.echo, stages: this.echo.stages.map((stage) => ({ ...stage })) } : null,
       phase: this.phase,
       save: this.save,
-      debtModeActive: this.isDebtMode(),
       watchOpen: this.watchOpen,
       dungeonId: this.dungeon?.id ?? null,
       dungeonName: this.dungeon?.name ?? null,
@@ -777,12 +936,13 @@ export class GameWorld {
             shield: Math.ceil(this.player.shield),
             stamina: Math.round(this.player.stamina),
             maxStamina: this.player.maxStamina,
-            spirit: Math.round(this.player.spirit),
+            spirit: Math.floor(this.player.spirit),
             maxSpirit: this.player.maxSpirit,
             sanity: Math.round(this.player.sanity),
             maxSanity: this.player.maxSanity,
             viralToxin: Math.round(this.player.viralToxin),
             isSneaking: this.player.isSneaking,
+            nearbyThreat: nearbyThreat(this.player, this.enemies),
             dashCooldown: this.player.dashCooldown,
             dashReady: this.player.dashCooldown <= 0 && this.player.stamina >= DASH_STAMINA_COST,
             bloodlineId: this.player.bloodlineId,
@@ -817,6 +977,8 @@ export class GameWorld {
             sonarActiveSec: Number(this.player.sonarActiveTimer.toFixed(1)),
             isAiming: this.player.isAiming,
             isBlocking: this.player.isBlocking,
+            parryWindowLeft: this.player.isBlocking ? this.player.parryWindowTimer /
+              parryDuration((this.player.weapons[this.player.activeWeaponSlot] ?? this.player.weapons[0]).weaponId) : 0,
             passiveItemIds: [...this.player.passiveItemIds],
             traumas: [...this.player.traumas],
             newTraumasThisRun: [...this.player.newTraumasThisRun],
@@ -825,6 +987,11 @@ export class GameWorld {
       quest: this.quest
         ? {
             ...this.quest,
+            cityRecord: this.quest.cityRecord && { ...this.quest.cityRecord },
+            lockdown: this.quest.lockdown && {
+              ...this.quest.lockdown, hits: { ...this.quest.lockdown.hits },
+              pulse: this.quest.lockdown.pulse && { ...this.quest.lockdown.pulse },
+            },
             flags: { ...this.quest.flags },
             completedSideQuestIds: [...this.quest.completedSideQuestIds],
             discoveredNotes: [...this.quest.discoveredNotes],
@@ -861,6 +1028,8 @@ export class GameWorld {
     this.worldTimeScale = 1;
     this.playerTimeScale = 1;
     this.dungeon = null;
+    this.city = null;
+    this.underground = null;
     this.nav = null;
     this.player = null;
     this.enemies = [];

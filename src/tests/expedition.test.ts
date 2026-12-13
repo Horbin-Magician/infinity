@@ -1,3 +1,4 @@
+import { startFixture } from '@/tests/startFixture';
 import { describe, expect, it } from 'vitest';
 import { GameWorld } from '@/core/GameWorld';
 import { createEmptyInput } from '@/core/InputState';
@@ -9,7 +10,7 @@ import { GridNav } from '@/core/nav/GridNav';
 
 function world(seed = 42) {
   const w = new GameWorld({ storage: null, seed });
-  w.startDungeon('abyss_hive');
+  startFixture(w, 'abyss_hive');
   return w;
 }
 function interact(w: GameWorld, id: string) {
@@ -79,7 +80,7 @@ describe('Expedition progression and settlement', () => {
     expect(result.save.equippedWeaponIds).toEqual(old.equippedWeaponIds);
     const w = new GameWorld({ storage: null, seed: 42 });
     w.save = result.save;
-    w.startDungeon('abyss_hive');
+    startFixture(w, 'abyss_hive');
     expect(w.dungeon!.mainQuest.rewardPoints).toBe(getDungeon('abyss_hive').mainQuest.rewardPoints);
     expect(w.dungeon!.extractionHoldSec).toBe(getDungeon('abyss_hive').extractionHoldSec);
   });
@@ -114,21 +115,18 @@ describe('Expedition progression and settlement', () => {
     }
   );
 
-  it('keeps debt reset and repayment correct with ordinary rewards', () => {
+  it('allows legacy debt to be repaid with retained rewards', () => {
     const w = world();
     w.save.points = -1000;
-    w.save.debtStrikes = 1;
     w.finishRun('died');
     expect(w.lastRunResult!.reincarnationReset).toBe(true);
     expect(w.save.points).toBe(500);
     const repaid = world();
     repaid.save.points = -10;
-    repaid.save.debtStrikes = 1;
     repaid.quest!.pointsEarnedInRun = 2000;
     repaid.finishRun('died');
     expect(repaid.lastRunResult!.reincarnationReset).toBe(false);
     expect(repaid.save.points).toBe(190);
-    expect(repaid.save.debtStrikes).toBe(0);
   });
 
   it('pauses completely and blocks held combat input through the slow-motion watch', () => {
@@ -152,7 +150,7 @@ describe('Expedition progression and settlement', () => {
     w.tick(0.05, input);
     expect(w.player!.x).toBe(x);
     expect(w.player!.weapons[0].ammoInMag).toBe(ammo);
-    expect(w.quest!.timeRemainingSec).toBeLessThan(600);
+    expect(w.quest!.timeRemainingSec).toBeCloseTo(w.dungeon!.timeLimitSec - .05 * .15, 6);
   });
 
   it('does not allow interacting through a solid wall', () => {
@@ -175,7 +173,7 @@ describe('Replay generation and content integrity', () => {
     'completes consecutive objectives and extraction without interruptions in %s',
     (dungeonId) => {
       const w = new GameWorld({ storage: null, seed: 2026 });
-      w.startDungeon(dungeonId);
+      startFixture(w, dungeonId);
       w.player!.invulnTimer = 999;
       const initialMaxHp = w.player!.maxHp;
       const initialMaxStamina = w.player!.maxStamina;
@@ -209,7 +207,7 @@ describe('Replay generation and content integrity', () => {
       expect(w.lastRunResult!.mainRewardPoints).toBe(getDungeon(dungeonId).mainQuest.rewardPoints);
       const oldDef = w.dungeon;
       w.returnToHub();
-      w.startDungeon(dungeonId);
+      startFixture(w, dungeonId);
       expect(w.dungeon).not.toBe(oldDef);
       expect(w.interactables.some((i) => i.completed)).toBe(false);
     }
@@ -231,7 +229,7 @@ describe('Replay generation and content integrity', () => {
       for (let seed = 1; seed <= 12; seed++) {
         const w = new GameWorld({ storage: null, seed });
         w.save.runCount = 1;
-        w.startDungeon(dungeonId);
+        startFixture(w, dungeonId);
         const caches = w.interactables.filter((i) => i.kind === 'supply_crate');
         expect(caches.map((i) => i.id)).toEqual(
           getDungeon(dungeonId)

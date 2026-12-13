@@ -1,3 +1,4 @@
+import { startFixture } from '@/tests/startFixture';
 import { expect, it } from 'vitest';
 import { GameWorld } from '@/core/GameWorld';
 import { createEmptyInput } from '@/core/InputState';
@@ -5,7 +6,7 @@ import { PERFECT_WINDOW_START, PERFECT_WINDOW_END } from '@/core/systems/CombatS
 
 function isolatedWorld() {
   const world = new GameWorld({ storage: null, seed: 42 });
-  world.startDungeon('abyss_hive');
+  startFixture(world, 'abyss_hive');
   world.enemies = [];
   return world;
 }
@@ -26,7 +27,7 @@ it('reports actual healing rather than the theoretical maximum', () => {
 it('caps capacitor recharge without weakening or extending a stronger shield', () => {
   for (const [before, after] of [[30, 38], [57, 60], [60, 60], [100, 100]] as const) {
     const world = new GameWorld({ storage: null, seed: 42 });
-    world.startDungeon('abyss_hive');
+    startFixture(world, 'abyss_hive');
     const p = world.player!;
     const enemy = world.enemies[0]!;
     world.enemies = [enemy];
@@ -85,7 +86,7 @@ it('gives a roll the same distance at 20, 60 and 120 fps and preserves longer pr
 it('only counts an actual dodge during a visible windup as a near miss', () => {
   for (const dodge of [false, true]) {
     const world = new GameWorld({ storage: null, seed: 42 });
-    world.startDungeon('abyss_hive');
+    startFixture(world, 'abyss_hive');
     const enemy = world.enemies[0]!;
     world.enemies = [enemy];
     const p = world.player!;
@@ -94,9 +95,12 @@ it('only counts an actual dodge during a visible windup as a near miss', () => {
     enemy.state = 'windup';
     enemy.windupTimer = 0.2;
     p.invulnTimer = 1;
+    const evades: number[] = [];
+    world.events.on('evade', e => evades.push(e.angle));
     world.tick(0.01, { ...createEmptyInput(), dashPressed: dodge, moveX: 1 });
     expect(p.geneCharge).toBe(dodge ? 15 : 0);
     world.tick(0.01, createEmptyInput());
     expect(p.geneCharge).toBe(dodge ? 15 : 0);
+    expect(evades).toEqual(dodge ? [0] : []);
   }
 });

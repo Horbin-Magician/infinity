@@ -1,3 +1,4 @@
+import { startFixture } from '@/tests/startFixture';
 import { describe, expect, it } from 'vitest';
 import { GameWorld } from '@/core/GameWorld';
 import { createEmptyInput } from '@/core/InputState';
@@ -7,7 +8,7 @@ describe('Headless GameWorld Simulation', () => {
     const world = new GameWorld({ storage: null, seed: 42 });
     world.save.ownedWeaponIds.push('cinnabar_revolver');
     world.save.equippedWeaponIds = ['pistol_9mm', 'cinnabar_revolver'];
-    world.startDungeon('huaiyin_manor');
+    startFixture(world, 'huaiyin_manor');
 
     const player = world.player!;
     const wraith = world.enemies.find((e) => e.defId === 'paper_wraith')!;
@@ -54,7 +55,7 @@ describe('Headless GameWorld Simulation', () => {
 
   it('splits timeScale during Gene Lock (0.5 world / 1.3 player) and Watch slow-mo (0.15)', () => {
     const world = new GameWorld({ storage: null, seed: 7 });
-    world.startDungeon('abyss_hive');
+    startFixture(world, 'abyss_hive');
     const player = world.player!;
     player.geneCharge = 100;
 
@@ -76,10 +77,10 @@ describe('Headless GameWorld Simulation', () => {
   it('enforces Red Candle movement violation and lets Paper Substitute block lethal damage', () => {
     const world = new GameWorld({ storage: null, seed: 99 });
     world.save.equippedConsumables[3] = { id: 'paper_substitute', count: 1 };
-    world.startDungeon('huaiyin_manor');
+    startFixture(world, 'huaiyin_manor');
 
     const player = world.player!;
-    player.hp = 40; // Less than 55 red candle strike -> would be lethal without paper_substitute!
+    player.hp = 40; // A 45-point violation would be fatal without the substitute.
     world.rules!.redCandle.phase = 'active';
     world.rules!.redCandle.timer = 3.5;
 
@@ -104,7 +105,7 @@ describe('Headless GameWorld Simulation', () => {
 
   it('respects T-virus immunity in Viral Air zone vs mortal toxin accumulation', () => {
     const worldMortal = new GameWorld({ storage: null, seed: 1 });
-    worldMortal.startDungeon('abyss_hive');
+    startFixture(worldMortal, 'abyss_hive');
     const viralPos = worldMortal.nav!.gridToWorldCenter(25, 10);
     worldMortal.player!.x = viralPos.x;
     worldMortal.player!.z = viralPos.z;
@@ -116,7 +117,7 @@ describe('Headless GameWorld Simulation', () => {
     const worldTVirus = new GameWorld({ storage: null, seed: 1 });
     worldTVirus.save.unlockedBloodlineIds.push('t_virus_basic');
     worldTVirus.save.equippedBloodlineId = 't_virus_basic';
-    worldTVirus.startDungeon('abyss_hive');
+    startFixture(worldTVirus, 'abyss_hive');
     worldTVirus.player!.x = viralPos.x;
     worldTVirus.player!.z = viralPos.z;
     for (let i = 0; i < 40; i++) {
@@ -128,7 +129,7 @@ describe('Headless GameWorld Simulation', () => {
   it('completes a full Abyss Hive run with Side Quest A and settles rewards into SaveDataV1', () => {
     const world = new GameWorld({ storage: null, seed: 123 });
     const startPoints = world.save.points;
-    world.startDungeon('abyss_hive');
+    startFixture(world, 'abyss_hive');
     const player = world.player!;
 
     const interactAt = (id: string) => {
@@ -166,8 +167,8 @@ describe('Headless GameWorld Simulation', () => {
 
     expect(world.phase).toBe('result');
     expect(world.lastRunResult?.outcome).toBe('extracted');
-    // Main 1200 + Side Quest A 600 = 1800 points + 1xD side quest!
-    expect(world.save.points).toBe(startPoints + 1800);
+    expect(world.lastRunResult?.zeroKillRewardPoints).toBe(400);
+    expect(world.save.points).toBe(startPoints + 1200 + 600 + 400);
     expect(world.save.sideQuests.D).toBe(1);
     expect(world.save.safeBoxItemIds).toContain('T-01 原液样本');
   });
@@ -178,7 +179,7 @@ describe('Headless GameWorld Simulation', () => {
     world.save.equippedPassiveItemIds = ['occult_enchant_module', 'blood_capacitor'];
     world.save.ownedWeaponIds.push('fire_axe');
     world.save.equippedWeaponIds = ['pistol_9mm', 'fire_axe'];
-    world.startDungeon('huaiyin_manor');
+    startFixture(world, 'huaiyin_manor');
 
     const player = world.player!;
     const wraith = world.enemies.find((e) => e.defId === 'paper_wraith')!;
@@ -209,7 +210,7 @@ describe('Headless GameWorld Simulation', () => {
 
   it('alerts nearby enemies on running footsteps while Shift sneaking stays undetected', () => {
     const world = new GameWorld({ storage: null, seed: 55 });
-    world.startDungeon('abyss_hive');
+    startFixture(world, 'abyss_hive');
     const player = world.player!;
     const zombie = world.enemies.find((e) => e.defId === 'zombie_normal')!;
     // Place zombie behind a wall or just outside vision radius (9m away) so only sound alerts it
@@ -236,7 +237,7 @@ describe('Headless GameWorld Simulation', () => {
 
   it('allows peaceful exorcism in Huaiyin Manor when all 3 clue letters are collected (skips Ghost Bride)', () => {
     const world = new GameWorld({ storage: null, seed: 77 });
-    world.startDungeon('huaiyin_manor');
+    startFixture(world, 'huaiyin_manor');
     const player = world.player!;
 
     const interactAt = (id: string) => {
@@ -271,7 +272,7 @@ describe('Headless GameWorld Simulation', () => {
     world.save.geneLockTier = 2;
     world.save.ownedWeaponIds.push('vibro_blade');
     world.save.equippedWeaponIds = ['vibro_blade', 'pistol_9mm'];
-    world.startDungeon('zero_express');
+    startFixture(world, 'zero_express');
 
     const player = world.player!;
 

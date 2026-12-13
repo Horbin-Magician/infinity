@@ -1,3 +1,4 @@
+import { startFixture } from '@/tests/startFixture';
 // Real gameplay renderer with deterministic actors and controls; no simulation or saves.
 import { GameWorld } from '@/core/GameWorld';
 import { ThreeViewport } from '@/render/ThreeViewport';
@@ -74,7 +75,7 @@ export function mountArtReview(): void {
   function resetScene() {
     world.enterHub();
     viewport.render(world, 0); // Exercise the same viewport and disposal path across dungeon visits.
-    world.startDungeon(theme.value);
+    startFixture(world, theme.value);
     world.paused = false;
     const nav = world.nav!,
       p = world.player!;

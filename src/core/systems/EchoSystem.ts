@@ -21,6 +21,7 @@ const STORIES: Record<string, readonly [Beat, Beat, Beat]> = {
     [
       ['med_crate', '护士剪下我的腕带，说我三天前就出院了。'],
       ['sec_terminal', '门禁记录上，我今天刷了七次出门卡。'],
+      ['south_cache', '休眠舱里有人敲了六下。我鬼使神差地敲了第七下。'],
     ],
     [
       ['gen_west', '走廊里传来点名声。又轮到我了。'],
@@ -39,6 +40,7 @@ const STORIES: Record<string, readonly [Beat, Beat, Beat]> = {
     [
       ['letter_3', '两顶纸轿并排停着，空的那顶还在晃。'],
       ['coin_east', '合卺酒里泡着一张纸，写的是我的生辰。'],
+      ['manor_yard', '我掀开茶盏，盏底压着一绺用红线系好的头发。'],
     ],
     [['letter_2', '族谱上，新娘的名字还没干。是我。']],
   ],
@@ -51,6 +53,7 @@ const STORIES: Record<string, readonly [Beat, Beat, Beat]> = {
     [
       ['express_black_box_item', '录音里，我正叫自己千万别上车。'],
       ['brake_3', '车窗上映出两个人。只有一个跟我挥手道别。'],
+      ['express_deck', '风把另外半张票吹回我手里。两张背面都是我的指印。'],
     ],
   ],
 };

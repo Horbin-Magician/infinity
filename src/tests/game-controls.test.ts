@@ -13,9 +13,10 @@ let dispose: () => void;
 
 beforeEach(() => {
   vi.stubGlobal('window', new EventTarget());
-  vi.stubGlobal('document', new EventTarget());
+  vi.stubGlobal('document', Object.assign(new EventTarget(), { querySelector: () => null }));
   vi.stubGlobal('Element', class {});
-  world.startDungeon('abyss_hive');
+  world.enterHub(true);
+  world.startDungeon();
   sync();
   input = createEmptyInput();
   dispose = bindControls(input, () => null);
@@ -87,6 +88,16 @@ it('resets missed releases on mouse reentry without simulating a new click', () 
   expect(input).toMatchObject({ fireDown: false, secondaryDown: true, secondaryPressed: false });
   window.dispatchEvent(Object.assign(new Event('mousemove'), { buttons: 0 }));
   expect(input.secondaryDown).toBe(false);
+});
+
+it('does not resume a run when Escape closes settings, even if its focused control was disabled', () => {
+  key('Escape');
+  const dialog = vi.spyOn(document, 'querySelector').mockReturnValueOnce({} as HTMLDialogElement);
+  expect(key('Escape').defaultPrevented).toBe(false);
+  expect(world.paused).toBe(true);
+  expect(dialog).toHaveBeenCalledWith('dialog[open]');
+  key('Escape');
+  expect(world.paused).toBe(false);
 });
 
 it('clears held inputs on pause but accepts the first action immediately after resume', () => {
