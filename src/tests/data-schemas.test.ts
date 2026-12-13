@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  ENEMY_MAP,
+  TECHNIQUES, CONTRACTS, ENEMY_MAP,
   getDamageMultiplier,
   VALIDATED_BLOODLINES,
   VALIDATED_PASSIVE_ITEMS,
@@ -15,10 +15,15 @@ import { GridNav } from '@/core/nav/GridNav';
 
 describe('Data Schemas & Content Integrity', () => {
   it('loads and validates all core content registries', () => {
-    expect(VALIDATED_BLOODLINES.length).toBe(4);
-    expect(VALIDATED_PASSIVE_ITEMS.length).toBe(6);
-    expect(VALIDATED_WEAPONS.length).toBe(6);
-    expect(VALIDATED_CONSUMABLES.length).toBe(6);
+    expect(VALIDATED_BLOODLINES.length).toBe(10);
+    expect(VALIDATED_PASSIVE_ITEMS.length).toBe(18);
+    expect(VALIDATED_WEAPONS.length).toBe(12);
+    expect(VALIDATED_CONSUMABLES.length).toBe(18);
+    expect(TECHNIQUES).toHaveLength(8);
+    expect(CONTRACTS).toHaveLength(2);
+    const catalog = [...VALIDATED_BLOODLINES, ...VALIDATED_WEAPONS, ...VALIDATED_CONSUMABLES,
+      ...VALIDATED_PASSIVE_ITEMS, ...TECHNIQUES, ...CONTRACTS];
+    expect(new Set(catalog.map(item => item.id)).size).toBe(catalog.length);
     expect(VALIDATED_ENEMIES.length).toBe(7);
     expect(VALIDATED_RULES.length).toBe(8);
     expect(VALIDATED_TRAUMAS.length).toBe(3);

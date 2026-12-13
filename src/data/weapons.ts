@@ -125,4 +125,40 @@ export const WEAPONS: WeaponDef[] = [
     visualKey: 'weapon_peachwood',
     description: '百年雷击桃木雕琢，挥砍释放短距镇魂剑气，命中鬼怪附带 1.5 秒减速与灵异克制。',
   },
+  {
+    id: 'pan', name: '不粘因果锅', branch: 'neutral', slotType: 'melee', damageType: 'mental',
+    baseDamage: 35, pellets: 1, fireRate: 1.5, range: 2.2, magazineSize: 0, reloadTime: 0, noiseRadius: 7,
+    spreadDeg: 0, meleeArcDeg: 150, knockback: 3, cost: { points: 350 }, specialTags: ['打断'], visualKey: 'pan',
+    description: '当！命中正在蓄力的敌人时打断并定身 1.2 秒。锅底写着「这锅我不背」。',
+  },
+  {
+    id: 'fan', name: '霜降折扇', branch: 'occult', slotType: 'melee', damageType: 'occult',
+    baseDamage: 32, pellets: 1, fireRate: 1.6, range: 3, magazineSize: 0, reloadTime: 0, noiseRadius: 2,
+    spreadDeg: 0, meleeArcDeg: 190, knockback: 1, cost: { points: 950 }, specialTags: ['寒意'], visualKey: 'fan',
+    description: '扇面飘雪，命中后减速 2 秒。若目标已经减速，伤害再提高 50%。',
+  },
+  {
+    id: 'lantern', name: '走马灯', branch: 'occult', slotType: 'melee', damageType: 'fire',
+    baseDamage: 60, pellets: 1, fireRate: 1, range: 2.65, magazineSize: 0, reloadTime: 0, noiseRadius: 3,
+    spreadDeg: 0, meleeArcDeg: 360, knockback: 1.8, spiritCost: 6, cost: { points: 1100 }, specialTags: ['环攻'], visualKey: 'lantern',
+    description: '耗灵 6，灯火绕身一周。一次命中至少三名敌人时返还本次消耗。',
+  },
+  {
+    id: 'brush', name: '判官笔', branch: 'occult', slotType: 'talisman', damageType: 'occult',
+    baseDamage: 54, pellets: 1, fireRate: 1.65, range: 15, magazineSize: 0, reloadTime: 0, noiseRadius: 2,
+    spreadDeg: 0, knockback: 1, spiritCost: 9, cost: { points: 1350 }, specialTags: ['勾魂'], visualKey: 'brush',
+    description: '远程符器，每笔耗灵 9。目标生命不足三成时伤害翻倍。',
+  },
+  {
+    id: 'disco', name: '午夜麦克风', branch: 'tech', slotType: 'talisman', damageType: 'mental',
+    baseDamage: 42, pellets: 1, fireRate: 2, range: 12, magazineSize: 0, reloadTime: 0, noiseRadius: 14,
+    spreadDeg: 2, knockback: 1, spiritCost: 7, cost: { points: 980 }, specialTags: ['回声'], visualKey: 'disco',
+    description: '远程符器，每句耗灵 7。命中后将一半伤害传给目标 4 米内最近的另一名敌人。谢绝点歌。',
+  },
+  {
+    id: 'sunwheel', name: '三足金乌轮', branch: 'occult', slotType: 'talisman', damageType: 'fire',
+    baseDamage: 29, pellets: 3, fireRate: 1.35, range: 11, magazineSize: 0, reloadTime: 0, noiseRadius: 6,
+    spreadDeg: 22, knockback: 1, spiritCost: 12, cost: { points: 1600, sideQuest: { rank: 'D', count: 1 } },
+    specialTags: ['三重日焰'], visualKey: 'sunwheel', description: '远程符器，耗灵 12，唤出三束日焰。每束命中恢复 2 点体力。',
+  },
 ];

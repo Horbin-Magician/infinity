@@ -1,3 +1,4 @@
+import { getWeapon } from '@/data';
 import * as THREE from 'three';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { bevelBox } from './craft';
@@ -241,7 +242,7 @@ export class ImportedActor {
       return;
     }
     const moving = Math.hypot(player.vx, player.vz);
-    const melee = ['fire_axe','vibro_blade','peachwood_sword'].includes(this.weapon);
+    const melee = getWeapon(this.weapon).slotType === 'melee';
     if (this.lastHp !== undefined && player.hp < this.lastHp) {
       this.reaction = 0.24; this.reactionClip = 'HitReact';
       this.actions.get('HitReact')?.reset();

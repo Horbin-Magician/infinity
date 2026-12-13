@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import type { PlayerState } from '@/core/types';
+import type { TravellerMotion } from './TravellerShowcase';
 import { DASH_DURATION } from '@/core/systems/MovementSystem';
+import { MIN_STRIDE_SPEED } from '@/core/stride';
 import { TravellerLimb } from './travellerPose';
 
 const { damp, clamp, smoothstep } = THREE.MathUtils;
@@ -38,6 +39,7 @@ export class TravellerStride {
   private readonly run;
   private drive = 0;
   private walkWeight = 0;
+  private reachScale = 1;
   private readonly pole = new THREE.Vector3();
   private readonly yawRotation = new THREE.Quaternion();
   private readonly up = new THREE.Vector3(0, 1, 0);
@@ -47,6 +49,11 @@ export class TravellerStride {
   private crouch = 0;
   private yaw: number | undefined;
   private lag = 0;
+  private readonly drift = [0, 0, 0];
+  private paceX = 0;
+  private paceZ = 0;
+  private landing = 0;
+  private wasDashing = false;
   private heading = 0;
   private reverse = false;
 
@@ -71,13 +78,15 @@ export class TravellerStride {
     });
   }
 
-  update(player: PlayerState, dt: number, time: number, phase: number): number {
+  update(player: TravellerMotion, dt: number, time: number, phase: number, frequency: number): number {
     const { vx, vz, facingAngle: yaw } = player;
     const dashing = player.dashTimer > 0;
     const travel = Math.hypot(vx, vz);
-    if (travel > .1 || dashing) {
-      const walk = player.isSneaking && !dashing;
-      this.walkWeight = this.drive ? clamp(this.walkWeight + (walk ? 1 : -1) * dt * 9, 0, 1) : Number(walk);
+    if (travel > MIN_STRIDE_SPEED || dashing) {
+      // A hasted crouch needs a longer step. Preserve the low posture as
+      // the legs blend toward the faster gait on the same support foot.
+      const walk = player.isSneaking && !dashing ? 1 - smoothstep(travel, 3.08, 4.82) : 0;
+      this.walkWeight = this.drive ? this.walkWeight + clamp(walk - this.walkWeight, -dt * 9, dt * 9) : walk;
       this.drive = Math.min(1, this.drive + dt * 9);
       this.run(phase, this.walkWeight === 1 ? 0 : this.drive);
       this.walk(phase, this.walkWeight * this.drive);
@@ -86,6 +95,13 @@ export class TravellerStride {
     const dz = dashing ? player.dashDirZ : vz;
     const length = Math.hypot(dx, dz);
     const c = Math.cos(yaw), s = Math.sin(yaw);
+    // Compare actual travel to its trailing average in world space. A
+    // camera turn alone must not be mistaken for a change in velocity.
+    const nx = vx / Math.max(4.6, travel), nz = vz / Math.max(4.6, travel);
+    this.paceX = damp(this.paceX, nx, 11, dt);
+    this.paceZ = damp(this.paceZ, nz, 11, dt);
+    const push = clamp((nx - this.paceX) * c + (nz - this.paceZ) * s, -1, 1);
+    const bank = clamp((nx - this.paceX) * s - (nz - this.paceZ) * c, -1, 1);
     if (length > .1) {
       this.forward = damp(this.forward, (dx * c + dz * s) / length, 18, dt);
       this.lateral = damp(this.lateral, (dx * s - dz * c) / length, 18, dt);
@@ -108,16 +124,32 @@ export class TravellerStride {
     if (dt > 0) {
       this.lag = clamp(this.lag + Math.atan2(Math.sin(delta), Math.cos(delta)), -1, 1) * Math.exp(-9 * dt);
       this.yaw = yaw;
+      // Propagate the turn down the scarf chain. The tips settle last.
+      const gust = this.lag + this.speed * (.15 + this.lateral * .31) - .29 * bank;
+      for (let i = 0; i < 3; i++) {
+        this.drift[i] = damp(this.drift[i]!, i ? this.drift[i - 1]! : gust, 24 - 4 * i, dt);
+      }
+      if (!dashing && this.wasDashing) this.landing = 1;
+      this.wasDashing = dashing;
+      this.landing = Math.max(0, this.landing - dt / .19);
     }
     const t = 1 - player.dashTimer / DASH_DURATION;
-    const dodge = dashing ? smoothstep(t, 0, .27) * (1 - smoothstep(t, .53, 1)) : 0;
+    const dodge = dashing ? smoothstep(t, 0, .24) * (1 - .8 * smoothstep(t, .52, 1)) : .2 * this.landing ** 2;
     const depth = player.dashKind === 'roll' ? .26 : player.dashKind === 'blood_mist' ? .18 : .11;
-    let drop = this.crouch * .135 + dodge * depth;
-    const stride = 1 + this.speed * .35 + this.crouch * .22;
-    const lean = .24 * this.crouch + dodge * .46 * this.forward;
+    const brace = Math.sin(Math.PI * this.landing) * this.landing;
+    let drop = this.crouch * .135 + (dodge + .24 * brace) * depth + .03 * Math.abs(bank);
+    // During support the source ankle travels 1250 (run) or 683 (walk)
+    // drawing units per cycle. Match that slope to resolved world speed so
+    // the boot stays planted through guarding, haste and sliding along walls.
+    const support = THREE.MathUtils.lerp(1250, 683, this.walkWeight) * (1.78 / 1420);
+    const scale = dashing ? 1.35 : frequency > 0 ? clamp(travel / (support * frequency), .18, 1.68) : 1;
+    this.reachScale = damp(this.reachScale, scale, 28, dt);
+    const lean = .24 * this.crouch + dodge * (depth + .23) * this.forward + push * .135 + .08 * brace;
     this.abdomen.rotateX(lean);
     this.neck.rotateX(-lean * .62);
-    this.abdomen.rotateZ(-this.lateral * (.11 * this.speed + dodge * .39));
+    this.abdomen.rotateY(.22 * this.lag);
+    this.neck.rotateY(-.19 * this.lag);
+    this.abdomen.rotateZ(-this.lateral * (.11 * this.speed + dodge * .39) - bank * .16);
     this.neck.rotateZ(this.lateral * .08 * this.speed);
 
     for (const { chain, rest, sign, offset, rotation, reach } of this.legs) {
@@ -129,7 +161,7 @@ export class TravellerStride {
       const pitchCos = 1 - 2 * rotation.x * rotation.x;
       const sole = .1241 * pitchCos + Math.max(.1755 * pitchSin, -.0765 * pitchSin);
       offset.y = Math.max(offset.y, sole - this.hips.position.y - chain.upper.position.y);
-      const advance = (offset.z - rest.z) * stride;
+      const advance = (offset.z - rest.z) * this.reachScale;
       // A short crossing step keeps the inside ankle clear of the opposite shin.
       const across = lateral * advance * sign;
       offset.x = rest.x + sign * clamp(across + .074 * Math.abs(sin), -.075, .29);
@@ -148,13 +180,14 @@ export class TravellerStride {
       front.rotation.x = Math.min(-.028, thigh - .075);
       back.rotation.x = Math.max(.07, thigh + .11) + .12 * this.speed + .21 * dodge;
       const sideways = chain.upper.rotation.z * .74;
-      front.rotation.z = sideways + spread;
-      back.rotation.z = sideways * .72 + spread;
+      front.rotation.z = sideways + spread + .09 * bank;
+      back.rotation.z = sideways * .72 + spread + .13 * this.drift[0]!;
       for (let i = 0; i < wind.length; i++) {
         const strip = wind[i]!;
         const wave = Math.sin(time * 7 - i * .9 + sign * .42);
-        strip.rotateY(this.lag * (.14 + .09 * i) + (this.lateral * .11 + .076) * this.speed);
-        strip.rotateX((.045 * wave + .025) * this.speed + dodge * .085);
+        strip.rotateY(this.drift[i]! * (.32 + .09 * i));
+        strip.rotateX((.045 * wave + .025) * this.speed + dodge * .085 - .095 * brace);
+        strip.rotateZ(.056 * push + .042 * wave * (this.speed + brace));
       }
     }
     return dodge;

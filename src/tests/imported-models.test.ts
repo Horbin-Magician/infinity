@@ -50,7 +50,7 @@ it('uses independent skeletons and visibly changes joint transforms when walking
   first.dispose(); second.dispose();
 });
 
-it('keeps all six original weapon identities on the animated hand', async () => {
+it('keeps all weapon identities on the animated hand', async () => {
   const actor = new ImportedActor(await readActor('survivor.glb'), 'player');
   const mount = actor.root.getObjectByName('player_weapon')!;
   expect(mount).toBeDefined();

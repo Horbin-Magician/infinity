@@ -10,11 +10,13 @@ const pigment = /* glsl */ `
   float silk = smoothstep(0.02, 0.09, dye.r - 5.0 * dye.g);
   float skin = head * smoothstep(0.08, 0.20, dye.r) * (1.0 - silk);
   float hair = head * (1.0 - smoothstep(0.04, 0.08, dye.r)) * step(dye.r * 0.92, dye.g);
+  hair *= smoothstep(1.635, 1.69, position.y);
   float gold = (1.0 - head) * smoothstep(0.045, 0.14, dye.g - dye.b * 1.9);
   vInk = vec4(skin, hair, silk, gold);
   // Restrict the fold accents to the coat and the knot at the neck.
   float jade = smoothstep(1.15, 1.55, dye.g / max(0.001, dye.r));
   float jacket = jade * smoothstep(1.11, 1.16, position.y) * (1.0 - smoothstep(1.48, 1.55, position.y));
+  jacket *= 1.0 - smoothstep(.12, .18, -position.z);
   float collar = silk * smoothstep(-0.13, -0.05, position.z);
   vCloth = vec4(position, jacket - collar);
 `;
@@ -81,7 +83,15 @@ const wash = /* glsl */ `
   float edge = 1.0 - smoothstep(0.015 - feather, 0.31 + feather, visible);
   float rim = edge * smoothstep(-0.2, 0.67, normal.y + 0.53 * normal.x);
   float closeUp = 1.0 - smoothstep(3.0, 6.0, vViewPosition.z);
-  if (closeUp * abs(vCloth.w) > 0.001) paint *= mix(1.0, foldPaint(vCloth), closeUp);
+  vec3 p = vCloth.xyz;
+  if (closeUp * abs(vCloth.w) > 0.001) {
+    // Broken herringbone in garment space. Widen the strokes on the far
+    // shoulder and dissolve them entirely before they start to alias.
+    float weave = (p.y + abs(mod(p.x + .42 * p.z, .038) - .019) * .66) * 730.;
+    float visibleThreads = 1. - smoothstep(1.2, 3.1, fwidth(weave));
+    paint *= mix(1.0, foldPaint(vCloth), closeUp);
+    paint *= 1. + .062 * sin(weave) * visibleThreads * abs(vCloth.w) * closeUp;
+  }
   vec3 paper = paint * ramp;
   paper *= mix(vec3(1.0), vec3(1.02, 0.87, 0.82), vInk.x);
   paper *= mix(vec3(1.0), vec3(1.23, 0.82, 0.93), vInk.z);
@@ -89,31 +99,48 @@ const wash = /* glsl */ `
   ink += totalSpecular * (0.25 + 0.57 * vInk.w);
   float glint = smoothstep(0.84 - aa, 0.95 + aa, dot(normal, normalize(vec3(-0.45, 0.77, 0.8) + view)));
   ink += sky * glint * (vec3(0.18, 0.115, 0.043) * vInk.w + vec3(0.021, 0.027, 0.029) * vInk.y);
+  // Brush highlights break into smaller tufts at the ends of dark locks.
+  float streak = sin(335. * p.x + 83. * p.z + 22. * sin(8. * p.y));
+  float strand = sin(631. * p.x + 557. * p.y + 118. * p.z);
+  float band = 1. - smoothstep(.038, .185, abs(normal.y - .56 + .032 * streak));
+  ink += vInk.y * sky * closeUp * band * smoothstep(.18, .68, visible)
+    * (.71 + .22 * streak + .07 * strand) * vec3(.042, .068, .071);
+  // A narrow warm half-tone under the fringe and the cheekbones.
+  float brow = smoothstep(1.66, 1.73, p.y);
+  ink *= 1. - closeUp * vInk.x * brow * vec3(.09, .18, .24);
+  ink += vInk.z * sky * smoothstep(.42, .87, key) * vec3(.094, .014, .005);
   ink *= 1.0 - 0.26 * edge;
   ink += sky * rim * (0.8 + 0.2 * lit) * vec3(0.052, 0.047, 0.037);
   // At field scale, reflect a little sky on grazing surfaces. The red cloth
   // is the player's direction cue even when the candle cuts the key light.
   float distant = smoothstep(11.5, 14.0, vViewPosition.z);
   float grazing = 1.0 - smoothstep(0.08, 0.64, visible);
-  ink += distant * (paint * (0.13 + 0.14 * vInk.z) + grazing * vec3(0.022, 0.035, 0.035));
+  ink += distant * (paint * (0.18 + 0.25 * vInk.z) + grazing * vec3(0.024, 0.051, 0.054));
+  ink += distant * rim * vec3(.066, .105, .091);
+  // During a mist step the grazing light changes colour. Keep the actual
+  // silhouette, ground shadow and stamina dial at their authored sizes.
+  ink += strideTint * (.092 + .72 * grazing + .41 * rim + .18 * vInk.z);
   outgoingLight = ink + totalEmissiveRadiance;
   #include <opaque_fragment>
 `;
 
-function inkFinish(material: THREE.MeshStandardMaterial): void {
+function inkFinish(material: THREE.MeshStandardMaterial, tint: THREE.Uniform<THREE.Vector3>): void {
   material.envMapIntensity = .48;
-  material.customProgramCacheKey = () => 'ink-traveller-soft-v2';
+  material.customProgramCacheKey = () => 'ink-traveller-woven-v4';
   material.onBeforeCompile = shader => {
+    shader.uniforms.strideTint = tint;
     const masks = 'varying vec4 vInk;\nvarying vec4 vCloth;\n';
     shader.vertexShader = masks + shader.vertexShader.replace('#include <color_vertex>', pigment);
-    shader.fragmentShader = masks + shader.fragmentShader.replace('#include <common>', '#include <common>\n' + folds)
+    shader.fragmentShader = 'uniform vec3 strideTint;\n' + masks +
+      shader.fragmentShader.replace('#include <common>', '#include <common>\n' + folds)
       .replace('#include <opaque_fragment>', wash);
   };
 }
 
-export function fitTravellerSkin(model: THREE.Object3D, body: THREE.SkinnedMesh): THREE.MeshStandardMaterial {
+export function fitTravellerSkin(model: THREE.Object3D, body: THREE.SkinnedMesh,
+  tint: THREE.Uniform<THREE.Vector3>): THREE.MeshStandardMaterial {
   const material = (body.material as THREE.MeshStandardMaterial).clone();
-  inkFinish(material);
+  inkFinish(material, tint);
   model.traverse(mesh => {
     if (!(mesh instanceof THREE.SkinnedMesh)) return;
     mesh.material = material;

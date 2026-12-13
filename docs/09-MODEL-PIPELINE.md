@@ -121,6 +121,8 @@ npm run model:prepare -- art/traveller/reference \
 
 **原生动作共 20 段**
 
+精细版在柔化与顶点合并后写入 `Blink` 稀疏形态键。它跟随实机眨眼、受击和闭眼状态，不另占动画片段。更改眼周轮廓或顶点顺序时，同步验证形态键的稀疏索引与权重。
+
 | 用途 | 片段名 |
 | --- | --- |
 | 原始循环 | `Idle`、`Walk`、`Run` |
@@ -129,7 +131,7 @@ npm run model:prepare -- art/traveller/reference \
 | 状态和反应 | `Duck`、`Death`、`HitReact`、`Jump`、`Jump_Idle`、`Jump_Land` |
 | 表情动作 | `Yes`、`No`、`Wave` |
 
-[动作烘焙](../scripts/art/animate-traveller.mjs)从前三段生成另 17 段，复用[手臂与腿部求解](../src/render/models/travellerPose.ts)。[实机动作控制](../src/render/models/InkTraveller.ts)先还原上一次采样，再叠加[方向步态、潜行、三种闪避与衣摆](../src/render/models/travellerStride.ts)及[六件装备、支撑手、腕灯和被动印记](../src/render/models/travellerGear.ts)。换装、道具、横移等由运行时组合。Blender 查看原生片段，最终姿态到检视页看「实机」动作。
+[动作烘焙](../scripts/art/animate-traveller.mjs)从前三段生成另 17 段，复用[手臂与腿部求解](../src/render/models/travellerPose.ts)。[实机动作控制](../src/render/models/InkTraveller.ts)先还原上一次采样，再叠加[方向步态、潜行、三种闪避与衣摆](../src/render/models/travellerStride.ts)及[十二件装备、支撑手、腕灯和被动印记](../src/render/models/travellerGear.ts)。换装、道具、横移等由运行时组合。Blender 查看原生片段，最终姿态到检视页看「实机」动作。
 
 **外部 GLB 的接入边界**。`model:prepare` 与 `model:inspect` 可供新角色复用。`model:build`、`model:check`、`model:publish` 专用于这套旅人资产。`vertex-ao.py` 和 `soften-traveller.mjs` 依赖本地导出器的二进制布局、色域和索引顺序。外部 GLB 在 Blender 完成对应的烘焙、骨骼与动作，使用自己的加载分支和验收用例。UV 材质需要自己的贴图采样路径，直接套用基于顶点色的旅人着色会丢失设计。
 
@@ -138,7 +140,7 @@ npm run model:prepare -- art/traveller/reference \
 - **离线先处理表面。** [柔化脚本](../scripts/art/soften-traveller.mjs)按位置、蒙皮、配色和法线方向找可合并的顶点，按角度加权。布面和发束跨过三角形对角线，刺绣、铜饰、反面内衬保留边界。衣褶局部位移造成翻面时回缩，仍不安全会中止构建。
 - **实机按距离表达。** [旅人材质](../src/render/models/travellerFinish.ts)在原材质内给漫反射做三档平滑过渡，脸部加宽柔边，保留场景雾、彩光与状态发光。褶线按静止坐标随布料移动，视深约 3–6 米淡出，约 11.5–14 米加强远景辨识。没有额外全屏处理与外扩描边。
 - **阴影只画大形。** 各网格先存投影轮廓的索引，再存细节。`mesh.extras.shadowIndexCount` 记录索引数，除以 3 才是三角面。阴影绘制后恢复完整范围。重排三角面、重新导出或压缩后必须重算或删除旧范围。生成的 Blender 游戏工程已移除该值。
-- **按成本选档。** 双档同材质、同动作，单个角色三块网格。精细档 18,370 顶点、18,523 三角面，轻量档 11,923 顶点、11,225 三角面。游戏仍用精细版，未启用自动切换。角色与场景计数口径分开，参考[两档实测](../art/traveller/README.md)。
+- **按成本选档。** 双档同材质、同动作，单个角色三块网格。精细档 18,872 顶点、19,101 三角面，轻量档 11,923 顶点、11,225 三角面。游戏仍用精细版，未启用自动切换。角色与场景计数口径分开，参考[两档实测](../art/traveller/README.md)。
 
 [目标配置](../art/traveller/targets.json)中的三角面与阴影数量是准确的拓扑基线，顶点为严格上限，文件字节为可接受最大值。若主动改变拓扑，先按流程复核增量合理性，再更新相应档位及制作单。不要为通过测试直接放宽限制。
 
@@ -170,7 +172,7 @@ npm run build
 **实机验收顺序**
 
 1. 打开[精细候选](http://127.0.0.1:5174/review/models.html?set=characters&focus=0&candidate=hd)或[轻量候选](http://127.0.0.1:5174/review/models.html?set=characters&focus=0&candidate=lite)。下拉切换正式版与两档候选，会沿用所选动作与装备。确认左下角有 20 段动作和对应的顶点数，构建报告中材质数为 1。显示程序模型或错误时先查文件和加载记录。
-2. 拖动看正、侧、背与轻俯视。逐段看原生动作，再用「实机」检查整装、行进、潜行、横移、闪避、攻击、换弹与使用道具。换遍六件装备，暂停查看握持、手腕、衣摆、包带与足底，注意前后切换时的跳动。
+2. 拖动看正、侧、背与轻俯视。逐段看原生动作，再用「实机」检查整装、行进、潜行、横移、闪避、攻击、换弹与使用道具。换遍十二件装备，暂停查看握持、手腕、衣摆、包带与足底，注意前后切换时的跳动。
 3. 在[主神空间](http://127.0.0.1:5174/review/index.html?state=hub&candidate=hd)点「近览旅人」，旋转并双击看面部。再进[槐阴囍宅](http://127.0.0.1:5174/review/index.html?state=pause&dungeon=huaiyin_manor&candidate=hd)按 Esc 试玩。核对深渊蜂巢冷光、囍宅红烛暗场与列车暖光中轮廓、腕灯和护盾是否都能读出。
 4. 在[同屏性能场景](http://127.0.0.1:5174/review/index.html?state=art&candidate=hd&theme=zero_express&pose=walk&weapon=peachwood_sword&effect=shield&count=16)用相同分辨率、同一设备与选项切换候选。等 `models skeletal`、`errors none` 和 240 个样本，记录平均帧间隔、P95、绘制次数、三角面和资源数。改变条件后重新预热。多次重置看资源有无持续增长。
 5. [模型注册](../src/render/MeshRegistry.ts)通过清单异步加载，失败时保留程序造型。`candidate` 只在 review 模式的 `/review/` 页面选择两个固定路径。正式清单与存档不受影响。

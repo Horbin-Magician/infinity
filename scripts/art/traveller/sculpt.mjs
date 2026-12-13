@@ -454,6 +454,7 @@ export function sculpt({ lite = false } = {}) {
         pitch,
         2
       );
+      const eyeStart = part.pos.length / 3;
       panel(
         [
           [11, 112],
@@ -526,6 +527,7 @@ export function sculpt({ lite = false } = {}) {
         0xfff7db,
         4.4
       );
+      const lidStart = part.pos.length / 3;
       panel(
         [
           [11.2, 111.8],
@@ -538,6 +540,9 @@ export function sculpt({ lite = false } = {}) {
         0x140f11,
         4.15
       );
+      // Only these raised shapes close. Don't deform the brows, cheek
+      // or the lock of hair that overlaps the inner corner.
+      if (!lite) (part.eyes ??= []).push([eyeStart, lidStart, part.pos.length / 3]);
       panel(
         [
           [45.1, 118],
@@ -636,7 +641,7 @@ export function sculpt({ lite = false } = {}) {
           const i = Math.floor(j / 2),
             h = rows[i],
             t = rows[Math.min(N, i + 1)];
-          return [...cr.getPoint(j / (N * 2)).toArray(), (h[3] + t[3]) * 0.5, (h[4] + t[4]) * 0.5];
+          return [...cr.getPoint(j / (N * 2)).toArray(), lerp(h[3], t[3], j % 2 * .5), lerp(h[4], t[4], j % 2 * .5)];
         });
       }
       tube(rows, 6, (i, j) => tint(tintmap[j], k * (i === 0 ? 0.6 : i === 2 ? 1.19 : i > 4 ? 0.59 : 0.82)), {
@@ -647,6 +652,16 @@ export function sculpt({ lite = false } = {}) {
       });
     }
     // Crown, windswept forelock, exposed temples.
+    if (!lite) {
+      // Narrow split ends bridge the broad painted locks. Keep the
+      // forehead readable from the front and the temple in profile.
+      lock([[2, 38, 66, 5, 4], [-16, 52, 84, 4, 3], [-22, 72, 83, 2, 2],
+        [-18, 88, 82, .15, .2]], Z, 1.55);
+      lock([[38, 55, 61, 5, 5], [50, 69, 56, 5, 4], [55, 87, 45, 3, 2],
+        [65, 96, 35, .15, .2]], Z, 1.35);
+      lock([[-34, 48, 59, 5, 4], [-58, 57, 56, 3, 3], [-74, 56, 54, 2, 2],
+        [-87, 47, 44, .1, .1]], Z, 1.35);
+    }
     lock(
       [
         [20, 53, 34, 16, 14],
@@ -999,6 +1014,27 @@ export function sculpt({ lite = false } = {}) {
     frog(-38, 372, 0.96);
     frog(-46, 434, 0.9);
     frog(-49, 481, 0.68);
+    // Gold-thread eclipse over a mountain ridge, following the coat panels.
+    // The breast badge repeats the negative space of the sky in the hub.
+    if (!lite) {
+      const silk = (x, y, h = 4) => [x, y, chest(x, y) + h];
+      const sun = (a, r) => silk(52 + r * cos(a), 322 + r * sin(a), 4.8);
+      for (let i = 0; i < 19; i++) {
+        const a = -.05 * PI - i * PI / 16, b = a - PI / 16;
+        quad(sun(a, 21), sun(a, 19), sun(b, 19), sun(b, 21), gold);
+        if (i % 2) tri(sun(a - .07, 24), sun(a + .07, 24), sun(a, i === 9 ? 32 : 27), gold);
+      }
+      const ridge = [[14, 337], [32, 326], [39, 330], [56, 310], [72, 327], [84, 324]];
+      for (let i = 1; i < ridge.length; i++) {
+        const [x, y] = ridge[i - 1], [u, w] = ridge[i];
+        tri(silk(x, y), silk(u, w), silk(48, 344), i % 2 ? sage : 0x47695b);
+      }
+      strip(ridge.map(([x, y]) => silk(x, y, 6)), [.1, 1, 1, 1.8, 1, .1], goldL);
+      for (let i = 0; i < 3; i++) {
+        const x = 28 + i * 9, y = 342 + i * 5;
+        strip([silk(x, y, 7), silk(53, y - 2, 7), silk(81 - i * 8, y - 4, 7)], [.2, 1.25, .2], gold);
+      }
+    }
     bind = 'Torso';
     horizontal(
       [
@@ -1305,6 +1341,38 @@ export function sculpt({ lite = false } = {}) {
     }
   }
   sides.forEach(panels);
+
+  // A single folded shoulder capelet on the watch side. A short chain of
+  // weighted cross sections follows the upper arm as it lifts and reaches.
+  if (!lite) {
+    casts = false;
+    bind = p => w2('Torso', 'UpperArm.L', clamp((p.x - 119) / 74) * clamp((p.y - 235) / 57));
+    const mantle = [
+      [88, 234, 76], [130, 247, 79], [167, 264, 78], [198, 279, 55],
+      [208, 281, 26], [212, 278, -15], [203, 271, -54], [170, 259, -77],
+      [130, 243, -85], [95, 232, -96],
+    ];
+    const point = (i, t, lift = 0) => {
+      const [x, y, z] = mantle[i];
+      const peak = sin(PI * i / (mantle.length - 1));
+      return V(x + t * (11 + 5 * peak) + lift * peak,
+        y - (1 - t) * (11 + 17 * peak) + t * (23 + 31 * peak) - lift,
+        z * (.75 + .29 * t) + Math.sign(z) * lift);
+    };
+    const bands = [0, .61, .65, .87, .93, 1];
+    for (let i = 1; i < mantle.length; i++) {
+      const n = V(.6, -.55, cos(PI * (i - .5) / 9));
+      // Close the shoulder top under the pack strap, also seen from
+      // above in play. The centre is pinned to the torso.
+      tri([116, 219, -2], point(i - 1, 0), point(i, 0), 0x293f3d, V(.35, -1, 0));
+      for (let j = 1; j < bands.length; j++) {
+        const a = bands[j - 1], b = bands[j];
+        quad(point(i - 1, a), point(i, a), point(i, b), point(i - 1, b),
+          [null, 0x223738, 0x997240, 0x192a30, gold, ink][j], n);
+      }
+      tri(point(i - 1, .28, 1), point(i - 1, .55, 1), point(i, .55, 1), 0x4d6358, n);
+    }
+  }
 
   // Articulated sleeves, brass timepiece, sculpted palms and separated fingers.
   function arm(s) {
@@ -1904,7 +1972,7 @@ export function sculpt({ lite = false } = {}) {
             [467, 220, -308, 12],
             [529, 231, -324, 0.6],
           ];
-    const grid = pts.map(([x, y, z, r], i) =>
+    const rows = pts.map(([x, y, z, r], i) =>
       [-1, -0.43, 0.16, 0.78, 1].map((u, j) => {
         const extra =
           i === pts.length - 1
@@ -1919,9 +1987,14 @@ export function sculpt({ lite = false } = {}) {
         );
       })
     );
+    // Subdivide along the flow only. Preserve the frayed ends and the two
+    // opposing normals at each sample, including on the narrowest strip.
+    const rails = rows[0].map((_, j) => new THREE.CatmullRomCurve3(rows.map(row => row[j])));
+    const grid = lite ? rows : Array.from({ length: 2 * rows.length - 1 }, (_, i) =>
+      rails.map(rail => rail.getPoint(i / (2 * rows.length - 2))));
     for (let i = 0; i < grid.length - 1; i++)
       for (let j = 0; j < 4; j++) {
-        const color = tint([brightRed, red, 0xc82e1a, redD][j], 1 + 0.24 * cos(i * 1.3) + 0.16 * s);
+        const color = tint([brightRed, red, 0xc82e1a, redD][j], 1 + 0.24 * cos(i * (lite ? 1.3 : .65)) + 0.16 * s);
         for (const n of [Z, V(0, 0, -1)])
           quad(
             grid[i][j],

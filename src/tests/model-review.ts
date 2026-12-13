@@ -8,7 +8,7 @@ import { createWeaponMount } from '@/render/models/weapons';
 import { InteractableKindSchema } from '@/data/schemas';
 import { buildArchitecture } from '@/render/models/architecture';
 import { GameWorld } from '@/core/GameWorld';
-import { VALIDATED_WEAPONS } from '@/data';
+import { VALIDATED_WEAPONS, getWeapon } from '@/data';
 import type { ImportedActor } from '@/render/models/ImportedActor';
 import { ActorDeath } from '@/render/models/ActorDeath';
 import { GridNav } from '@/core/nav/GridNav';
@@ -55,7 +55,8 @@ scene.add(key);
 const fill = new THREE.DirectionalLight(0x76bbdf, 2);
 fill.position.set(-8, 5, -6);
 scene.add(fill);
-const camera = cast
+const showcase = cast || (set === 'weapons' && focus === null);
+const camera = showcase
   ? new THREE.OrthographicCamera(-6, 6, 4, -4, 0.1, 100)
   : new THREE.PerspectiveCamera(34, stage.clientWidth / stage.clientHeight, 0.1, 100);
 camera.position.set(5, 10, 22);
@@ -81,8 +82,14 @@ if (set === 'characters') {
 } else if (set === 'weapons') {
   for (const child of [...createWeaponMount().children]) {
     child.visible = true;
-    child.scale.setScalar(2.5);
-    items.push([child.name.replace('weapon_model_', ''), child]);
+    const stand = new THREE.Group();
+    const bounds = new THREE.Box3().setFromObject(child);
+    const size = bounds.getSize(new THREE.Vector3());
+    const scale = Math.min(2.35 / Math.max(.86, size.x), 1.72 / size.y);
+    child.scale.setScalar(scale);
+    child.position.copy(bounds.getCenter(new THREE.Vector3())).multiplyScalar(-scale);
+    stand.add(child);
+    items.push([getWeapon(child.name.replace('weapon_model_', '')).name, stand]);
   }
 } else if (set === 'architecture') {
   for (const [name, theme] of [
@@ -121,7 +128,12 @@ if (items.length === 1) {
   }
   controls.update();
 }
-if (cast) {
+if (set === 'weapons' && items.length === 1) {
+  camera.position.set(0, 2.5, 5.6);
+  controls.target.set(0, .8, 0);
+  controls.update();
+}
+if (showcase) {
   scene.fog = null;
   camera.position.set(0, 9.4, 24);
   controls.target.set(0, 1.04, 0);
@@ -178,6 +190,9 @@ const poseLabels: Record<string, string> = {
   Walk: '行走',
   Run: '奔跑',
   Punch: '蓄力出击',
+  Charge: '沉肩冲锋',
+  Veil: '水袖瞬移',
+  Focus_Gun: '凝神锁定',
   HitReact: '受击',
   Death: '倒地 / 消散',
   Idle_Gun: '持械待机',
@@ -269,12 +284,16 @@ const travellerVertices = ['InkTraveller', 'JadePack', 'CinnabarStream'].reduce(
 const platforms: THREE.Group[] = [];
 const labels: Array<{ el: HTMLElement; position: THREE.Vector3 }> = [];
 items.forEach(([name, model], i) => {
-  const cols = items.length === 1 ? 1 : set === 'weapons' || set === 'architecture' ? 3 : 4;
+  const cols = items.length === 1 ? 1 : set === 'architecture' ? 3 : 4;
   const x = ((i % cols) - (cols - 1) / 2) * (set === 'architecture' ? 5.2 : 3.5),
     z = (Math.floor(i / cols) - (Math.ceil(items.length / cols) - 1) / 2) * (cast ? 6.55 : 4.3);
   model.position.set(x, 0.13, z);
   model.rotation.y =
     set === 'architecture' ? -0.15 : set === 'characters' ? (items.length === 1 ? -1.16 : -1.35) : -0.7;
+  if (set === 'weapons') {
+    model.position.y = 1;
+    model.rotation.set(-.28, -.22, .26);
+  }
   const ring = model.getObjectByName('player_ring');
   if (ring) ring.visible = false;
   const beam = model.getObjectByName('flashlight_beam');
@@ -297,7 +316,7 @@ items.forEach(([name, model], i) => {
   inlay.rotation.x = -Math.PI / 2;
   inlay.position.set(x, 0.126, z);
   platform.add(inlay);
-  if (cast) {
+  if (showcase) {
     base.scale.set(0.68, 1, 0.68);
     inlay.scale.set(0.68, 0.68, 1);
   }
@@ -318,9 +337,9 @@ const floor = new THREE.Mesh(
 );
 floor.rotation.x = -Math.PI / 2;
 floor.position.y = -0.02;
-floor.receiveShadow = !cast;
+floor.receiveShadow = !showcase;
 scene.add(floor);
-// Two stepped rows in a single scene. The orthographic lens keeps each
+// Stepped rows in a single scene. The orthographic lens keeps each
 // model at the same physical scale, even at the ends of the back row.
 function frameStage() {
   const w = Math.max(1, stage.clientWidth),

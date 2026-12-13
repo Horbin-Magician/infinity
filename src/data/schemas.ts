@@ -40,6 +40,7 @@ export const EffectTagSchema = z.enum([
   'spirit_regen',
   'ranged_occult_20',
   'eye_of_heaven',
+  'stone_skin', 'fleet', 'embers', 'mind_guard', 'scavenger', 'nine_lives',
 ]);
 export type EffectTag = z.infer<typeof EffectTagSchema>;
 
@@ -83,6 +84,8 @@ export const WeaponDefSchema = z.object({
   specialTags: z.array(z.string()),
   visualKey: z.string(),
   description: z.string(),
+}).refine(w => w.slotType !== 'talisman' || (!!w.spiritCost && w.magazineSize === 0), {
+  message: '符器必须消耗灵力且不使用弹匣',
 });
 export type WeaponDef = z.infer<typeof WeaponDefSchema>;
 
@@ -93,6 +96,8 @@ export const PassiveItemEffectTagSchema = z.enum([
   'gene_overclock',
   'spirit_sanity_guard',
   'boss_pierce_15',
+  'roll_refund', 'fast_recovery', 'stun_bonus', 'last_stand', 'kill_spirit', 'opening_crit',
+  'thorn_coat', 'box_bonus', 'parry_heal', 'lucky_coin', 'timepiece', 'flame_guard',
 ]);
 export type PassiveItemEffectTag = z.infer<typeof PassiveItemEffectTagSchema>;
 
@@ -114,12 +119,18 @@ export const ConsumableDefSchema = z.object({
   maxStack: z.number().int().min(1),
   cost: GodCostSchema,
   useTime: z.number().min(0),
-  effectType: z.enum(['heal', 'grenade', 'flare', 'seal_ghost', 'substitute_death', 'shield']),
+  effectType: z.enum(['heal', 'grenade', 'flare', 'seal_ghost', 'substitute_death', 'shield',
+    'restore_spirit', 'restore_sanity', 'purify', 'coffee', 'charge', 'ice', 'air_horn',
+    'stasis', 'feast', 'blink', 'bargain', 'sweep']),
   effectValue: z.number().positive(),
   radius: z.number().min(0).optional(),
   duration: z.number().min(0).optional(),
   visualKey: z.string(),
   description: z.string(),
+}).refine(item => !['ice', 'air_horn', 'sweep'].includes(item.effectType) || !!item.radius, {
+  message: '范围道具必须设置作用半径',
+}).refine(item => !['ice', 'air_horn', 'coffee'].includes(item.effectType) || !!item.duration, {
+  message: '限时效果必须设置持续时间',
 });
 export type ConsumableDef = z.infer<typeof ConsumableDefSchema>;
 

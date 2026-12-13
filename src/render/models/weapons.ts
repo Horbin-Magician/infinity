@@ -1,8 +1,10 @@
+import { buildRelic, relicIds, type RelicId } from './relics';
 import * as THREE from 'three';
 import { bevelBox, plate, detail, tube, batchDetails } from './craft';
 import { enableShadows } from './materials';
 
 export type KnownWeaponId =
+  | RelicId
   | 'pistol_9mm'
   | 'shotgun_pump'
   | 'fire_axe'
@@ -342,14 +344,14 @@ function buildPeachwoodSword(): THREE.Group {
 }
 
 /**
- * Creates a container group holding all 6 distinct weapon models so weapon switching
+ * Creates a container group holding all distinct weapon models so weapon switching
  * is instant with zero GC / geometry allocation at runtime.
  */
 export function createWeaponMount(): THREE.Group {
   const mount = new THREE.Group();
   mount.name = 'player_weapon';
 
-  const builders: Record<KnownWeaponId, () => THREE.Group> = {
+  const builders: Record<Exclude<KnownWeaponId, RelicId>, () => THREE.Group> = {
     pistol_9mm: buildPistol9mm,
     shotgun_pump: buildShotgunPump,
     fire_axe: buildFireAxe,
@@ -366,6 +368,12 @@ export function createWeaponMount(): THREE.Group {
     mount.add(wep);
   }
 
+  for (const id of relicIds) {
+    const model = buildRelic(id);
+    model.name = 'weapon_model_' + id;
+    model.visible = false;
+    mount.add(model);
+  }
   mount.userData.activeWeaponId = 'pistol_9mm';
   return mount;
 }

@@ -78,7 +78,7 @@ export function createStudy(options) {
     const j =
       gltf.meshes.push({
         name: id,
-        extras: { shadowIndexCount },
+        extras: { shadowIndexCount, eyePanels: g.eyes },
         primitives: [{ attributes: attr, indices: idx, material: 0 }],
       }) - 1;
     gltf.scenes[0].nodes.push(gltf.nodes.push({ name: id, mesh: j, skin: 0 }) - 1);

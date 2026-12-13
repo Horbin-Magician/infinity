@@ -105,3 +105,4 @@ export function getDungeon(id: string): DungeonDef {
 }
 
 export * from './schemas';
+export * from './techniques';

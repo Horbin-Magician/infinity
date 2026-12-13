@@ -3,10 +3,15 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { afterEach, beforeAll, expect, it, vi } from 'vitest';
 import { GameWorld } from '@/core/GameWorld';
+import { createEmptyInput } from '@/core/InputState';
+import { GridNav } from '@/core/nav/GridNav';
+import { strideFrequency } from '@/core/stride';
+import { updatePlayerMovement } from '@/core/systems/MovementSystem';
 import { VALIDATED_PASSIVE_ITEMS, VALIDATED_WEAPONS } from '@/data';
 import { MeshRegistry } from '@/render/MeshRegistry';
 import { ImportedActor, type ActorTemplate } from '@/render/models/ImportedActor';
 import { disposeModel } from '@/render/models/materials';
+import { TravellerShowcase, type TravellerView } from '@/render/models/TravellerShowcase';
 
 const manifest = JSON.parse(readFileSync(new URL('../../public/assets/models/manifest.json', import.meta.url), 'utf8'));
 const targets = JSON.parse(readFileSync(new URL('../../art/traveller/targets.json', import.meta.url), 'utf8'));
@@ -35,19 +40,119 @@ function fixture() {
   }
   const body = part('InkTraveller') as THREE.SkinnedMesh;
   const marker = (name: string) => part(name).getWorldPosition(new THREE.Vector3());
-  return { actor, p, step, part, body, marker };
+  return { actor, p, step, part, body, marker, world };
 }
 
-function soles(body: THREE.SkinnedMesh) {
+it('samples each try-on pose even when paused and leaves the live character untouched', () => {
+  const { actor, part } = fixture();
+  const field = fixture();
+  const initial = field.actor.ink!.gear.id;
+  const showcase = new TravellerShowcase();
+  const view: TravellerView = { angle: 0, close: false, pose: 'ready', slot: 0, paused: true };
+  const step = () => showcase.update(actor.ink!, view, ['spirit_conduit', null], 1 / 60);
+  for (const def of VALIDATED_WEAPONS) {
+    actor.setWeapon(def.id);
+    view.pose = 'ready';
+    step();
+    expect(part('weapon_model_' + def.id).visible).toBe(true);
+    expect(part('pack_seal_spirit_conduit').visible).toBe(true);
+    expect(actor.root.userData.animation).toBe(def.slotType === 'melee' ? 'Idle' : 'Idle_Gun');
+    view.pose = 'strike';
+    step();
+    if (def.slotType === 'melee') expect(actor.root.userData.animation).toBe('Slash');
+    const time = actor.mixer.time;
+    const hand = actor.ink!.gear.mount.getWorldPosition(new THREE.Vector3());
+    step();
+    expect(actor.mixer.time).toBe(time);
+    expect(actor.ink!.gear.mount.getWorldPosition(new THREE.Vector3())).toEqual(hand);
+    view.pose = 'run';
+    step();
+    expect(actor.root.userData.animation).toBe(def.slotType === 'melee' ? 'Run' : 'Run_Gun');
+    expect(actor.mixer.time).toBeGreaterThan(time);
+    expect(field.actor.ink!.gear.id).toBe(initial);
+    expect(field.actor.mixer.time).toBe(0);
+  }
+  view.paused = false;
+  const before = actor.mixer.time;
+  step();
+  expect(actor.mixer.time).toBeCloseTo(before + 1 / 60);
+  showcase.update(actor.ink!, null, [], .1);
+  expect(actor.root.userData.animation).toBe('Idle');
+  expect(actor.root.getObjectByName('pack_seal_spirit_conduit')).toBeUndefined();
+  actor.dispose();
+  field.actor.dispose();
+});
+
+function soles(body: THREE.SkinnedMesh, foot?: 'L' | 'R') {
   const pos = body.geometry.getAttribute('position');
   const indices: number[] = [], v = new THREE.Vector3();
-  for (let i = 0; i < pos.count; i++) if (pos.getY(i) < .05) indices.push(i);
+  for (let i = 0; i < pos.count; i++) {
+    if (pos.getY(i) < .05 && (!foot || (pos.getX(i) > 0) === (foot === 'L'))) indices.push(i);
+  }
   return () => {
     let min = Infinity;
     for (const i of indices) min = Math.min(min, body.getVertexPosition(i, v).y);
     return min;
   };
 }
+
+it.each([20, 60, 144])('sounds the boot that touches the floor at %i Hz, even during a swing', fps => {
+  const { actor, p, world, body, step } = fixture();
+  const nav = new GridNav(['#'.repeat(42), '#' + '.'.repeat(40) + '#', '#'.repeat(42)], 1);
+  p.x = 2;
+  p.z = 1.5;
+  actor.setWeapon('fan');
+  const ground = { L: soles(body, 'L'), R: soles(body, 'R') };
+  let foot: 'L' | 'R' | undefined;
+  world.events.on('footfall', e => { foot = e.foot; });
+  const contacts: number[] = [];
+  const input = { ...createEmptyInput(), moveX: 1, aimX: 40, aimZ: p.z };
+  for (let i = 0; i < fps * 3; i++) {
+    input.sneak = i >= fps && i < 2 * fps;
+    if (i % fps === Math.floor(fps * .33)) actor.ink!.attack();
+    updatePlayerMovement(p, input, nav, 1 / fps, world.events);
+    step(1, 1 / fps);
+    if (foot) contacts.push(ground[foot]());
+    foot = undefined;
+  }
+  expect(contacts.length).toBeGreaterThan(10);
+  expect(Math.max(...contacts.map(Math.abs))).toBeLessThan(.022);
+  actor.dispose();
+});
+
+it('keeps a planted boot in place as walking speed and direction change', () => {
+  const { actor, p, step, marker } = fixture();
+  for (const [speed, sneak, direction] of [
+    [4.6, false, 0], [2.99, false, 0], [3.312, false, Math.PI],
+    [6.21, false, 0], [2.53, true, 0], [1.645, true, Math.PI],
+    [3.036, true, 0], [4.6, false, Math.PI / 2], [2.53, true, -.62],
+    [.85, false, 0], [7.70, false, .2], [5.08, true, 0], [3.50, true, -.36],
+  ] as const) {
+    const frequency = strideFrequency(speed, sneak);
+    const travel = new THREE.Vector3(Math.cos(direction), 0, Math.sin(direction));
+    p.vx = speed * travel.x;
+    p.vz = speed * travel.z;
+    p.isSneaking = sneak;
+    for (const foot of ['FootL', 'FootR']) {
+      const phase = foot === 'FootL' ? .08 : .58;
+      p.stridePhase = phase;
+      step(48);
+      const start = marker(foot);
+      // Compare the world-space ankle while the sole is flat. Heel strike
+      // and toe-off deliberately move that marker as the boot rolls.
+      const duration = (sneak && speed <= 3.08 ? .35 : .14) / frequency;
+      let drift = 0;
+      for (let i = 1; i <= 40; i++) {
+        p.stridePhase = phase + i * frequency * duration / 40;
+        step(1, duration / 40);
+        const offset = marker(foot).sub(start).dot(travel) + speed * i * duration / 40;
+        drift = Math.max(drift, Math.abs(offset));
+      }
+      expect.soft(drift, `${foot} at ${speed} m/s`).toBeLessThan(.004);
+    }
+  }
+  actor.dispose();
+});
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -166,7 +271,7 @@ it('ships the full 20-action library with finite, distinct native motion includi
   actor.dispose();
 });
 
-it('keeps six loadouts gripped and aligned through attack, block, reload and quick switching', () => {
+it('keeps all loadouts gripped and aligned through attack, block, reload and quick switching', () => {
   const { actor, p, part, step, marker } = fixture();
   const mount = part('player_weapon');
   expect(mount.parent).toBe(part('HandR'));
@@ -276,4 +381,101 @@ it('keeps different gear, wrist effects and passives on live hub and field actor
   disposeModel(field);
   disposeModel(hub);
   registry.dispose();
+});
+
+it('closes only the eyelids in the HD portrait and holds them while time is stopped', () => {
+  const { actor, body } = fixture();
+  if (process.env.INFINITY_TRAVELLER_VARIANT === 'lite') {
+    expect(body.morphTargetDictionary?.Blink).toBeUndefined();
+    actor.dispose();
+    return;
+  }
+  expect(body.morphTargetDictionary?.Blink).toBe(0);
+  const delta = body.geometry.morphAttributes.position![0]!;
+  const position = body.geometry.getAttribute('position');
+  let moved = 0;
+  for (let i = 0; i < position.count; i++) {
+    if (!delta.getY(i) && !delta.getZ(i)) continue;
+    expect(position.getY(i)).toBeGreaterThan(1.636);
+    expect(position.getY(i)).toBeLessThan(1.681);
+    expect(Math.abs(position.getX(i))).toBeLessThan(.055);
+    moved++;
+  }
+  expect(moved).toBeGreaterThan(40);
+  const other = fixture();
+  actor.updatePlayer(null, 2.15);
+  expect(body.morphTargetInfluences![0]).toBeCloseTo(1);
+  expect(other.body.morphTargetInfluences![0]).toBe(0);
+  actor.updatePlayer(null, 0);
+  expect(body.morphTargetInfluences![0]).toBeCloseTo(1);
+  actor.updatePlayer(null, .23);
+  expect(body.morphTargetInfluences![0]).toBe(0);
+  actor.dispose();
+  other.actor.dispose();
+});
+
+it('lets the scarf settle after a rapid turn and resets the fan after each flourish', () => {
+  const { actor, p, step, part } = fixture();
+  actor.setWeapon('fan');
+  step(20);
+  const mount = part('player_weapon');
+  const base = mount.quaternion.clone();
+  p.facingAngle = Math.PI / 2;
+  const tip = part('Wind3R');
+  const start = tip.quaternion.clone();
+  step(5);
+  expect(tip.quaternion.angleTo(start)).toBeGreaterThan(.03);
+  for (let i = 0; i < 4; i++) {
+    actor.ink!.attack();
+    step(5);
+    expect(mount.quaternion.angleTo(base)).toBeGreaterThan(.05);
+    step(30);
+    expect(mount.quaternion.angleTo(base)).toBeLessThan(.00001);
+  }
+  actor.dispose();
+});
+
+it('plays a new upper-body action through a dodge without resetting it every frame', () => {
+  const { actor, p, step } = fixture();
+  actor.setWeapon('fan');
+  step(15);
+  p.dashTimer = .22;
+  p.dashDirX = 1;
+  p.vx = 10;
+  step();
+  actor.ink!.attack();
+  step();
+  const action = actor.actions.get('Run_Slash')!;
+  const start = action.time;
+  step(4);
+  expect(actor.root.userData.animation).toBe('Run_Slash');
+  expect(action.time).toBeGreaterThan(start);
+  p.dashTimer = 0;
+  p.vx = 0;
+  step(40);
+  expect(actor.root.userData.animation).toBe('Idle');
+  actor.dispose();
+});
+
+it('keeps the hanging knot under gravity across swaps, pauses and teleports', () => {
+  const { actor, step, part, p } = fixture();
+  for (const id of ['fan', 'lantern', 'brush']) {
+    actor.setWeapon(id);
+    const knot = part('weapon_model_' + id).getObjectByName('silk_pendant')!;
+    step(30);
+    const held = knot.quaternion.clone();
+    step(7, 0);
+    expect(knot.quaternion.toArray()).toEqual(held.toArray());
+    actor.ink!.attack();
+    step(6);
+    expect(knot.quaternion.angleTo(held)).toBeGreaterThan(.01);
+    actor.root.position.x += 10;
+    p.facingAngle += 2;
+    step();
+    const down = new THREE.Vector3(0, -1, 0).applyQuaternion(knot.getWorldQuaternion(new THREE.Quaternion()));
+    expect(down.y).toBeCloseTo(-1, 4);
+    actor.setWeapon('pan');
+    expect(knot.quaternion.toArray()).toEqual([0, 0, 0, 1]);
+  }
+  actor.dispose();
 });

@@ -4,6 +4,7 @@
  * buffer views. Keep the exact triangle order, skin, and shadow draw ranges.
  */
 import { MathUtils, Triangle, Vector3 } from 'three';
+import { floor, scale } from './traveller/coordinates.mjs';
 
 const types = { 5121: Uint8Array, 5123: Uint16Array, 5126: Float32Array };
 
@@ -82,7 +83,7 @@ function drape(vertices, indices, joints) {
   }
 }
 
-function smoothMesh(mesh, read, write, joints) {
+function smoothMesh(mesh, read, write, joints, addBlink) {
   const { attributes, indices } = mesh.primitives[0];
   const { POSITION, NORMAL, COLOR_0, JOINTS_0, WEIGHTS_0 } = attributes;
   const points = read(POSITION), normals = read(NORMAL), colors = read(COLOR_0);
@@ -161,6 +162,22 @@ function smoothMesh(mesh, read, write, joints) {
   write(JOINTS_0, skin, 4);
   write(WEIGHTS_0, blend, 4);
   write(indices, index, 1);
+  if (mesh.extras.eyePanels) {
+    const offsets = new Map();
+    for (const [start, lid, end] of mesh.extras.eyePanels) {
+      for (let i = start; i < end; i++) {
+        const { id, p } = vertices[remap[i]];
+        const u = MathUtils.clamp((Math.abs(p.x) / scale - 11) / 32, 0, 1);
+        const y = (floor + 5.4 - (113 - 6 * u + 3 * Math.sin(Math.PI * u))) * scale;
+        // Flatten the iris behind the ink line while keeping the upper
+        // eyelid thick enough to read when both eyes are completely shut.
+        const dy = (y - p.y) * (i < lid ? .985 : .61);
+        offsets.set(id, [0, dy, i < lid ? -.004 : .001]);
+      }
+    }
+    delete mesh.extras.eyePanels;
+    addBlink(mesh, vertices.length, offsets);
+  }
   console.log(mesh.name, count, '→', vertices.length, 'vertices');
 }
 
@@ -180,7 +197,29 @@ export function softenTraveller(gltf, binary) {
     views[a.bufferView] = Buffer.from(new types[a.componentType](values).buffer);
   }
   const joints = gltf.skins[0].joints.map(i => gltf.nodes[i].name);
-  for (const mesh of gltf.meshes) smoothMesh(mesh, read, write, joints);
+  function addBlink(mesh, count, offsets) {
+    const ids = [...offsets.keys()].sort((a, b) => a - b);
+    const values = ids.flatMap(id => offsets.get(id));
+    function view(array) {
+      views.push(Buffer.from(array.buffer));
+      return gltf.bufferViews.push({ buffer: 0, byteLength: array.byteLength }) - 1;
+    }
+    const bounds = axis => new Float32Array([0, ...ids.map(id => offsets.get(id)[axis])]);
+    const position = gltf.accessors.push({
+      type: 'VEC3', count, componentType: 5126,
+      min: [0, 1, 2].map(axis => Math.min(...bounds(axis))),
+      max: [0, 1, 2].map(axis => Math.max(...bounds(axis))),
+      sparse: {
+        count: ids.length,
+        indices: { bufferView: view(new Uint16Array(ids)), componentType: 5123 },
+        values: { bufferView: view(new Float32Array(values)) },
+      },
+    }) - 1;
+    mesh.primitives[0].targets = [{ POSITION: position }];
+    mesh.weights = [0];
+    mesh.extras.targetNames = ['Blink'];
+  }
+  for (const mesh of gltf.meshes) smoothMesh(mesh, read, write, joints, addBlink);
   let offset = 0;
   const parts = [];
   views.forEach((view, i) => {
