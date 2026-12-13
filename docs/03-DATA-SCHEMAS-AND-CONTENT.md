@@ -1,5 +1,7 @@
 # 《无限》数据结构规范与首发内容数值表
 
+> 当前版本的兑换清单、奇术与配装见[主神兑换手册](10-LOADOUTS.md)。三关地图、路线和敌人数值见[三关路线与整备指南](11-ROUTES.md)。以下保留首发设计，实际数值以 `src/data/` 为准。
+
 > 本文档既是游戏数值设计的基准表，也是 `src/data/schemas.ts` 及各数据文件的直接实现蓝图。所有 ID 统一使用 `snake_case`。
 
 ---
@@ -183,10 +185,11 @@ export interface TraumaState {
 | `bio_infection`（尸毒侵蚀） | 在生化污染区毒槽攒满 | 最大生命值上限 -20% | 300 奖励点 |
 | `yin_curse`（阴气缠身） | 在民俗副本违背规则或理智归零 | 初始理智上限 -25% | 350 奖励点 |
 
-### 4.3 单局预期经济节奏（防止数值崩坏）
-* **第 1 局（新手只通主线）**：净赚约 `1000 ~ 1400` 奖励点 → 足够买 1 把霰弹枪/消防斧 + 补充底牌，并留下修复余量。
-* **第 2~3 局（挑战《深渊蜂巢》隐藏支线）**：拿到 `1~2 个 D 级支线` + `2000+` 奖励点 → 兑换第一个质变血统【初级 T 病毒】或附魔武器【朱砂左轮】，为挑战副本二《槐阴囍宅》做准备。
-* **第 4~6 局（攻略《槐阴囍宅》与暴君）**：稳定获得 `C 级支线` → 解锁【血族初拥】【茅山散修】与【替死纸人】，正式体验跨体系混搭爽感。
+### 4.3 轮回与难度
+
+在 `src/data/dungeons/` 的世界定义中填写正整数 `difficulty`，并在 `src/data/index.ts` 注册世界。难度从 1 连续递增，同一难度可注册多个世界。最高难度由注册内容决定。
+
+结算后只保存轮回编号和待抽难度，返回主神空间时等概率抽取一个世界并保存其 ID。成功撤离升一级，通过最高难度则保留资产开启新一轮。死亡、超时或主动放弃时，余额加上四舍五入后的 35% 战斗与搜刮点若足够支付 500 点，则扣费并重抽同难度。若不足，恢复初始装备和 500 点，从下一轮难度 1 开始，保留支线历史、撤离纪录及回声档案。
 
 ---
 
@@ -197,10 +200,27 @@ export interface SaveDataV1 {
   version: 1;
   updatedAt: string;
   reincarnatorName: string;
-  runCount: number;
-  points: number;                       // 可为负数（触发偿债模式）
-  debtStrikes: number;                  // 连续偿债失败次数（达到 2 次触发轮回重置）
+  runCount: number;                     // 出征次数，沿用原有重置规则
+  expeditionRecord: { extractions: number };
+  dungeonRecords: Record<string, {
+    extractions: number;
+    bestTimeSec: number;
+    echoClears: number;
+    echoTape?: string[];                 // 首次带回的三个信标 ID
+    routes?: Array<'standard' | 'alternate' | 'hunt'>; // 去重，最近一次在末尾
+  }>;
+  cycle: {
+    number: number;                     // 从 1 开始
+    difficulty: number;
+    dungeonId: string | null;           // null 表示等待返回主神空间抽取
+  };
+  points: number;                       // 旧档可能仍有欠款
   sideQuests: SideQuestCurrency;        // { D, C, B, A, S }
+  equippedTechniqueId: string | null;
+  ownedTechniqueIds: string[];
+  contracts: Array<'courier' | 'canteen'>;
+  equippedPassiveItemIds: [string | null, string | null];
+  ownedPassiveItemIds: string[];
   equippedBloodlineId: string;
   unlockedBloodlineIds: string[];
   equippedWeaponIds: [string, string | null];
@@ -208,7 +228,6 @@ export interface SaveDataV1 {
   equippedConsumables: Array<{ id: string; count: number } | null>; // 4 格
   safeBoxItemIds: string[];             // 主神储物戒（死亡不掉落）
   activeTraumas: TraumaState['id'][];
-  unlockedDungeonIds: string[];
   completedSideQuestIds: string[];      // 历史达成记录（图鉴用）
 }
 ```
