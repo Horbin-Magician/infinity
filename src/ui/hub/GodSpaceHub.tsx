@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
-import { ArrowLeftRight, ChevronRight, CircleDollarSign, Focus, Rotate3D, RotateCcw, Settings2, ShieldAlert, X } from 'lucide-react';
+import { ArrowLeftRight, ChevronRight, CircleDollarSign, Focus, Pause, Play, Rotate3D, RotateCcw, Settings2, ShieldAlert, X } from 'lucide-react';
 import type { TravellerView } from '@/render/ThreeViewport';
 import { getBloodline, getWeapon, SIDE_QUEST_RANKS } from '@/data';
 import { FullscreenButton, MuteButton, Settings } from '../components/Menu';
 import { audioManager, useGameStore } from '../store';
+import { useReducedMotion } from '../useReducedMotion';
 import { HubDeployTab } from './HubDeployTab';
 import { HubExchangeTab } from './HubExchangeTab';
 import { HubRepairTab } from './HubRepairTab';
@@ -25,11 +26,28 @@ export function GodSpaceHub({ travellerView }: { travellerView: RefObject<Travel
   const [tab, setTab] = useState<HubTab>('deploy');
   const [settings, showSettings] = useState(false);
   const [view, inspect] = useState<TravellerView | null>(null);
+  const { reduced } = useReducedMotion();
   const drag = useRef(0);
   const turntable = useRef<HTMLDivElement>(null);
   const inspectButton = useRef<HTMLButtonElement>(null);
+  const returnFocus = useRef<HTMLElement | null>(null);
   const equipment = save.equippedWeaponIds;
   const slot = view?.slot === 1 && equipment[1] ? 1 : 0;
+  const item = getWeapon(view?.previewId ?? equipment[slot]!);
+  const enterView = (previewId?: string) => {
+    returnFocus.current = document.activeElement as HTMLElement | null;
+    const angle = previewId ? (getWeapon(previewId).slotType === 'melee' ? .97 : -.5) : 0;
+    inspect({ angle, close: false, slot: 0, previewId,
+      pose: previewId ? 'ready' : 'idle', paused: reduced });
+    requestAnimationFrame(() => turntable.current?.focus({ preventScroll: true }));
+  };
+  const leaveView = () => {
+    inspect(null);
+    requestAnimationFrame(() => {
+      const previous = returnFocus.current;
+      (previous?.isConnected && previous !== document.body ? previous : inspectButton.current)?.focus({ preventScroll: true });
+    });
+  };
   const adjust = (changes: Partial<TravellerView>) => {
     const current = travellerView.current;
     if (current) inspect({ ...current, ...changes });
@@ -44,12 +62,15 @@ export function GodSpaceHub({ travellerView }: { travellerView: RefObject<Travel
     if (!view) return;
     const close = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || document.querySelector('dialog[open]')) return;
-      inspect(null);
-      inspectButton.current?.focus();
+      leaveView();
     };
     window.addEventListener('keydown', close);
     return () => window.removeEventListener('keydown', close);
   }, [view]);
+  useEffect(() => {
+    // Hold once when motion is reduced. Explicit playback is still allowed.
+    if (reduced && travellerView.current) adjust({ paused: true });
+  }, [reduced]);
   const [category, setCategory] = useState<Category>('supplies');
   const navigate = (id: HubTab) => {
     audioManager.playUiSound('click');
@@ -61,13 +82,10 @@ export function GodSpaceHub({ travellerView }: { travellerView: RefObject<Travel
         <div className="hub-identity">
           <img src="/eclipse.svg" alt="" />
           <h1>主神空间</h1>
-          <span>第 {save.runCount + 1} 次轮回</span>
+          <span>第 {save.cycle.number} 次轮回</span>
           <button ref={inspectButton} className="hub-inspect" aria-pressed={!!view}
             aria-label={view ? '退出近览' : '近览旅人'} title={view ? '退出近览 (Esc)' : '近览旅人'}
-            onClick={() => {
-              inspect(view ? null : { angle: 0, close: false, slot: 0 });
-              if (!view) requestAnimationFrame(() => turntable.current?.focus());
-            }}>
+            onClick={() => view ? leaveView() : enterView()}>
             {view ? <X size={17} /> : <Rotate3D size={17} />}
             <b>{view ? '退出近览' : '近览旅人'}</b>
           </button>
@@ -113,14 +131,24 @@ export function GodSpaceHub({ travellerView }: { travellerView: RefObject<Travel
           }}
           onDoubleClick={() => adjust({ close: !view.close })} />
         <footer>
-          <small>拖动旋转</small>
-          <div>
+          <span className="hub-rotate-hint"><Rotate3D size={15} />拖动旋转</span>
+          <div className="hub-poses" role="group" aria-label="动作预览">
+            {([['idle', '待机'], ['run', '跑动'], ['ready', item.slotType === 'melee' ? '格挡' : '瞄准'],
+              ['strike', '出招']] as const).map(([pose, label]) =>
+              <button key={pose} aria-pressed={view.pose === pose} onClick={() => adjust({ pose })}>{label}</button>)}
+            <button aria-label={view.paused ? '播放动作' : '定格动作'} title={view.paused ? '播放动作' : '定格动作'}
+              onClick={() => adjust({ paused: !view.paused })}>
+              {view.paused ? <Play size={16} /> : <Pause size={16} />}
+            </button>
+          </div>
+          <div className="hub-gear">
             <button title="重置视角" aria-label="重置视角" onClick={() => adjust({ angle: 0, close: false })}>
               <RotateCcw size={17} />
             </button>
-            <button disabled={!equipment[1]} title="切换展示装备，不更改出战配置"
-              onClick={() => adjust({ slot: slot ? 0 : 1 })}>
-              {equipment[1] && <ArrowLeftRight size={16} />} {getWeapon(equipment[slot]!).name}
+            <button disabled={!view.previewId && !equipment[1]}
+              title={view.previewId ? '返回当前装备' : '切换展示装备，不更改出战配置'}
+              onClick={() => adjust({ slot: view.previewId || slot ? 0 : 1, previewId: undefined })}>
+              {view.previewId ? <small>预览</small> : equipment[1] && <ArrowLeftRight size={16} />} {item.name}
             </button>
             <button title={view.close ? '查看全身' : '面部特写'} aria-label={view.close ? '查看全身' : '面部特写'}
               aria-pressed={view.close} onClick={() => adjust({ close: !view.close })}>

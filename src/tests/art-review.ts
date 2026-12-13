@@ -1,12 +1,14 @@
-import { startFixture } from '@/tests/startFixture';
 // Real gameplay renderer with deterministic actors and controls; no simulation or saves.
+import { startFixture } from '@/tests/startFixture';
 import { GameWorld } from '@/core/GameWorld';
+import { BOSS_WARNING } from '@/core/systems/EnemyAISystem';
 import { ThreeViewport } from '@/render/ThreeViewport';
 import { addCandidatePicker, addCastPicker } from './review-candidate';
 import {
   VALIDATED_DUNGEONS,
   VALIDATED_ENEMIES,
   VALIDATED_WEAPONS,
+  getEnemy,
 } from '@/data';
 
 export function mountArtReview(): void {
@@ -14,6 +16,7 @@ export function mountArtReview(): void {
   const host = document.getElementById('root')!;
   host.style.cssText = 'position:fixed;inset:0';
   const viewport = new ThreeViewport(host);
+  viewport.bindWorld(world);
   const panel = document.createElement('div');
   panel.style.cssText =
     'position:fixed;top:12px;left:12px;z-index:50;background:#101820eb;padding:12px;color:#dce5df;font:12px monospace;display:flex;gap:8px;flex-wrap:wrap;max-width:calc(100% - 24px)';
@@ -36,8 +39,14 @@ export function mountArtReview(): void {
   const pose = select('动作', [
     ['idle', '待机'],
     ['walk', '移动'],
+    ['sneak', '潜行'],
+    ['turn', '转身'],
+    ['aim', '瞄准 / 格挡'],
+    ['swing', '连续出招'],
     ['attack', '攻击蓄力'],
+    ['special', '首领特殊技'],
     ['hit', '受击'],
+    ['slow', '霜冻减速'],
     ['reload', '换弹'],
   ]);
   const weapon = select(
@@ -49,10 +58,14 @@ export function mountArtReview(): void {
     ['shield', '护盾'],
     ['gene', '基因锁'],
     ['candle', '红烛暗场'],
+    ['seal', '符印'],
+    ['parry', '弹反'],
+    ['blast', '爆发'],
   ]);
   const count = select('敌人数', [
     ['8', '8 名敌人'],
     ['16', '16 名敌人'],
+    ['boss', '本关首领'],
     ['0', '无敌人'],
   ]);
   addCandidatePicker(panel, { theme, pose, weapon, effect, count });
@@ -67,6 +80,28 @@ export function mountArtReview(): void {
   const reset = document.createElement('button');
   reset.textContent = '重置场景';
   panel.append(reset);
+  const pause = document.createElement('button');
+  const step = document.createElement('button');
+  const speed = select('播放速度', [['1', '原速'], ['.25', '四分之一速']]);
+  pause.textContent = '定格';
+  step.textContent = '下一帧';
+  panel.append(pause, step);
+  let time = 0, nextStrike = 0, nextEffect = 0, stepping = false;
+  pause.onclick = () => {
+    world.paused = !world.paused;
+    pause.textContent = world.paused ? '继续' : '定格';
+  };
+  step.onclick = () => {
+    if (!world.paused) pause.click();
+    stepping = true;
+  };
+  const rewind = () => {
+    if (world.paused) pause.click();
+    viewport.clearTransientEffects();
+    time = nextStrike = nextEffect = 0;
+    warmup = 60;
+    samples.length = 0;
+  };
   const samples: number[] = [];
   let warmup = 60,
     last = performance.now(),
@@ -85,8 +120,9 @@ export function mountArtReview(): void {
       room.x + Math.floor(room.w / 2),
       room.z + Math.floor(room.h / 2),
     );
-    p.x = center.x;
-    p.z = center.z + 1.5;
+    p.x = center.x + (theme.value === 'zero_express' ? -nav.tileSize :
+      theme.value === 'abyss_hive' ? nav.tileSize : 0);
+    p.z = center.z + (theme.value === 'zero_express' ? 0 : 1.5);
     p.facingAngle = -Math.PI / 2;
     const prototype = world.enemies[0]!;
     const tiles: Array<{ x: number; z: number }> = [];
@@ -104,15 +140,23 @@ export function mountArtReview(): void {
           tiles.push(point);
       }
     tiles.sort((a, b) => a.z - b.z || a.x - b.x);
-    world.enemies = Array.from({ length: Number(count.value) }, (_, i) => {
-      const def = VALIDATED_ENEMIES[i % VALIDATED_ENEMIES.length]!;
-      const point =
-        tiles[Math.floor((i * tiles.length) / Number(count.value))]!;
+    const single = count.value === 'boss';
+    const selected = theme.value === 'zero_express' ? 'rival_wolf_k' :
+      theme.value === 'huaiyin_manor' ? 'ghost_bride' : 'tyrant_zero';
+    const size = single ? 1 : Number(count.value);
+    if (single) {
+      const score = (t: typeof tiles[number]) => Math.hypot(t.x - p.x - 2, t.z - p.z + 4.2);
+      tiles.sort((a, b) => score(a) - score(b));
+    }
+    world.enemies = Array.from({ length: size }, (_, i) => {
+      const def = single ? getEnemy(selected) : VALIDATED_ENEMIES[i % VALIDATED_ENEMIES.length]!;
+      const point = tiles[Math.floor(i * tiles.length / size)]!;
       return {
         ...prototype,
         ...point,
         id: `review-${run}-${i}`,
         defId: def.id,
+        radius: def.radius,
         hp: 100,
         maxHp: 100,
         vx: 0,
@@ -124,14 +168,11 @@ export function mountArtReview(): void {
     });
     nav.explored.fill(1);
     run++;
-    warmup = 60;
-    samples.length = 0;
+    pause.textContent = '定格';
+    rewind();
   }
   theme.onchange = count.onchange = resetScene;
-  pose.onchange = weapon.onchange = effect.onchange = () => {
-    warmup = 60;
-    samples.length = 0;
-  };
+  pose.onchange = weapon.onchange = effect.onchange = rewind;
   reset.onclick = resetScene;
   die.onclick = () => {
     world.enemies = [];
@@ -139,28 +180,56 @@ export function mountArtReview(): void {
   resetScene();
   document.body.append(panel);
   const loop = (now: number) => {
-    const dt = Math.min((now - last) / 1000, 0.05),
+    const dt = stepping ? 1 / 60 : world.paused ? 0 : Math.min((now - last) / 1000, 0.05) * Number(speed.value),
       interval = now - last;
     last = now;
+    time += dt;
     const p = world.player!;
     p.weapons[0] = { weaponId: weapon.value, ammoInMag: 12, reserveAmmo: 48 };
     p.activeWeaponSlot = 0;
-    p.vx = pose.value === 'walk' ? 3 : 0;
+    const def = VALIDATED_WEAPONS[weapon.selectedIndex]!;
+    p.facingAngle = pose.value === 'turn' ? time * 2.3 : -Math.PI / 2;
+    p.isSneaking = pose.value === 'sneak';
+    p.isAiming = pose.value === 'aim' && def.slotType !== 'melee';
+    p.isBlocking = pose.value === 'aim' && !p.isAiming;
+    p.vx = pose.value === 'walk' ? 4.6 : p.isSneaking ? 2.53 : 0;
     p.isMoving = p.vx !== 0;
-    p.reloadTimer = pose.value === 'reload' ? 2 - ((now / 1000) % 2) : 0;
+    p.reloadTimer = pose.value === 'reload' ? 2 - (time % 2) : 0;
     p.reloadDuration = 2;
-    const attackPeriod = 1 / VALIDATED_WEAPONS[weapon.selectedIndex]!.fireRate;
-    p.fireCooldown = pose.value === 'attack' ? attackPeriod - ((now / 1000) % attackPeriod) : 0;
-    p.hp = pose.value === 'hit' ? 100 - (Math.floor(now / 500) % 20) : 100;
+    const attackPeriod = 1 / def.fireRate;
+    if (pose.value === 'swing' && time >= nextStrike) {
+      nextStrike += attackPeriod;
+      const base = { x: p.x, z: p.z, weaponId: def.id, damageType: def.damageType };
+      if (def.slotType === 'melee') {
+        world.events.emit('melee_swing', { ...base, arcDeg: def.meleeArcDeg!, range: def.range, angle: p.facingAngle, contacts: 0 });
+      } else {
+        for (let i = 0; i < def.pellets; i++) {
+          const a = p.facingAngle + (i - (def.pellets - 1) / 2) * .065;
+          const end = world.nav!.raycastWall(p.x, p.z, Math.cos(a), Math.sin(a), def.range);
+          world.events.emit('fire', { ...base, endX: end.x, endZ: end.z, ray: i ? 'extra' : 'primary', isCrit: false });
+        }
+      }
+    }
+    p.fireCooldown = pose.value === 'swing' ? nextStrike - time :
+      pose.value === 'attack' ? attackPeriod - (time % attackPeriod) : 0;
+    p.hp = pose.value === 'hit' ? 100 - (Math.floor(time * 2) % 20) : 100;
+    if (time >= nextEffect) {
+      nextEffect += 1.4;
+      const origin = { x: p.x, z: p.z };
+      if (effect.value === 'seal') world.events.emit('seal_cast', { ...origin, radius: 3 });
+      if (effect.value === 'parry') world.events.emit('parry', { ...origin, reflected: true });
+      if (effect.value === 'blast') world.events.emit('explosion', { ...origin, radius: 2.8 });
+    }
     p.shield = effect.value === 'shield' ? 100 : 0;
     p.geneActiveTimer = effect.value === 'gene' ? 10 : 0;
     if (world.rules)
       world.rules.redCandle.phase =
         effect.value === 'candle' ? 'active' : 'calm';
-    for (const [i, e] of world.enemies.entries()) {
+    for (const e of world.enemies) {
       e.vx = p.vx;
-      const span = VALIDATED_ENEMIES[i % VALIDATED_ENEMIES.length]!.tier === 'boss' ? .42 : .28;
-      const phase = now / 1000 % (span + .6);
+      const def = getEnemy(e.defId);
+      const span = def.tier === 'boss' ? .42 : .28;
+      const phase = time % (span + .6);
       e.windupTimer = Math.max(0, span - phase);
       e.state =
         pose.value === 'attack' && phase < span
@@ -169,11 +238,28 @@ export function mountArtReview(): void {
             ? 'stunned'
             : 'idle';
       e.stunTimer = pose.value === 'hit' ? 0.2 : 0;
+      e.slowTimer = pose.value === 'slow' ? 1.4 : 0;
       e.hitFlashTimer = pose.value === 'hit' && phase < .12 ? .08 : 0;
+      e.facingAngle = Math.PI / 2;
+      e.tell = undefined;
+      if (pose.value === 'special' && def.tier === 'boss') {
+        const kind = def.aiBehavior === 'tyrant' ? 'rush' : def.aiBehavior === 'bride_boss' ? 'blink' : 'shot';
+        const duration = BOSS_WARNING[kind];
+        const progress = time % (duration + .52);
+        const x = p.x - (kind === 'blink' ? 2 : 0), z = p.z + (kind === 'blink' ? 1 : 0);
+        e.facingAngle = Math.atan2(z - e.z, x - e.x);
+        if (progress < duration)
+          e.tell = { kind, duration, remaining: duration - progress, x, z };
+      }
     }
+    if (stepping) world.paused = false;
     viewport.render(world, dt);
-    if (warmup > 0) warmup--;
-    else {
+    if (stepping) {
+      world.paused = true;
+      stepping = false;
+    }
+    if (!world.paused && warmup > 0) warmup--;
+    else if (!world.paused) {
       samples.push(interval);
       if (samples.length > 240) samples.shift();
     }

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { makeDial, makeShield } from './sigils';
 import type { PlayerState } from '@/core/types';
 
 function createShadowMap(): THREE.DataTexture {
@@ -45,24 +46,22 @@ export class ContactShadows {
 }
 
 export function addPlayerEffects(group: THREE.Group): void {
-  const aura = new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.018, 6, 40), new THREE.MeshBasicMaterial({
-    color: 0xe8c984, transparent: true, opacity: 0.75, depthWrite: false, blending: THREE.AdditiveBlending,
-  }));
-  aura.name = 'gene_aura'; aura.rotation.x = Math.PI / 2; aura.position.y = 0.12; aura.visible = false;
-  const shield = new THREE.Mesh(new THREE.SphereGeometry(0.75, 20, 12), new THREE.MeshBasicMaterial({
-    color: 0x70bccf, transparent: true, opacity: 0.07, depthWrite: false, blending: THREE.AdditiveBlending,
-    wireframe: true,
-  }));
-  shield.name = 'energy_shield'; shield.position.y = 0.9; shield.scale.y = 1.3; shield.visible = false;
-  group.add(aura, shield);
+  const aura = makeDial('GENE');
+  aura.scale.setScalar(1.08);
+  const guard = makeDial('GUARD');
+  guard.scale.setScalar(.94);
+  group.add(aura, guard, makeShield());
 }
 
 export function updatePlayerEffects(group: THREE.Group, player: PlayerState | null, elapsed: number): void {
-  const aura = group.getObjectByName('gene_aura') as THREE.Mesh | undefined;
-  const shield = group.getObjectByName('energy_shield');
-  if (aura) {
-    aura.visible = !!player && player.geneActiveTimer > 0;
-    aura.scale.setScalar(1 + Math.sin(elapsed * 10) * 0.035);
+  for (const name of ['gene_aura', 'energy_shield', 'guard_arc']) {
+    const fx = group.getObjectByName(name) as THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> | undefined;
+    if (!fx) continue;
+    const power = !player ? 0 : name === 'gene_aura' ? player.geneActiveTimer :
+      name === 'energy_shield' ? player.shield / 60 : player.isBlocking ? (player.parryWindowTimer > 0 ? 1 : .08) : 0;
+    fx.visible = power > 0;
+    if (!fx.visible) continue;
+    fx.material.uniforms.phase!.value = elapsed;
+    fx.material.uniforms.strength!.value = Math.min(1, power);
   }
-  if (shield) shield.visible = !!player && player.shield > 0;
 }

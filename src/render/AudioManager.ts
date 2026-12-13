@@ -6,6 +6,7 @@ export interface MusicState {
   paused?: boolean;
   outcome?: RunResult['outcome'];
   dungeonId: string | null;
+  street?: boolean;
   tension: number; // 0 (calm) .. 1 (boss / extraction / gene lock / red candle)
   redCandleActive: boolean;
   geneLockActive: boolean;
@@ -84,7 +85,7 @@ export class AudioManager {
   }
 
   updateMusicState(next: MusicState): void {
-    if (next.phase !== this.musicState.phase || next.dungeonId !== this.musicState.dungeonId) {
+    if (next.phase !== this.musicState.phase || next.dungeonId !== this.musicState.dungeonId || next.street !== this.musicState.street) {
       this.bgmStep = 0;
       if (next.phase === 'result' && next.outcome) {
         if (next.outcome === 'extracted') this.chime([261.63, 392, 493.88, 587.33], 0.14);
@@ -121,7 +122,15 @@ export class AudioManager {
     // Dungeon adaptive BGM by world genre + dynamic combat tension
     const highTension = tension >= 0.55 || geneLockActive;
 
-    if (dungeonId === 'huaiyin_manor') {
+    if (this.musicState.street) {
+      const tide = [98, 110, 87.31, 73.42][Math.floor(step / 16) % 4]!;
+      if (!(step % 8)) {
+        this.playPadTone(tide, 3.6, 'triangle', .018);
+        this.playPadTone(tide * 1.5, 3.1, 'sine', .02);
+      }
+      if (step % 16 === 10) this.playTone(tide * 4, tide * 3.98, 1.8, 'sine', .026);
+      if (highTension && step % 2 === 0) this.playTone(95, 44, .14, 'triangle', .05);
+    } else if (dungeonId === 'huaiyin_manor') {
       if (redCandleActive) {
         // Eerie tense drone while red candle is extinguished
         if (step % 4 === 0) {
@@ -203,7 +212,58 @@ export class AudioManager {
   bindEvents(events: EventBus): void {
     this.unbindEvents();
     this.unsubscribers.push(
+      events.on('telephone', ({ strength }) => {
+        for (const delay of [0, .085, .17, .45, .535, .62]) {
+          this.playTone(935, 908, .16, 'triangle', .048 * strength, delay);
+          this.playTone(1250, 1200, .13, 'sine', .028 * strength, delay);
+        }
+      }),
+      events.on('masonry', ({ heavy }) => {
+        this.playNoiseBurst(.13, heavy ? 270 : 810, .15);
+        this.playTone(heavy ? 125 : 240, 68, .12, 'triangle', .14);
+      }),
+      events.on('purge_lock', () => {
+        this.playTone(348, 696, .22, 'triangle', .1);
+        this.playTone(696, 696, .35, 'sine', .085, .23);
+        this.playTone(110, 70, .56, 'triangle', .1);
+      }),
+      events.on('heartbeat', ({ synced }) => {
+        if (synced) this.playTone(660, 880, .22, 'sine', .065);
+        else {
+          this.playTone(152, 81, .16, 'sine', .17);
+          this.playTone(125, 76, .14, 'sine', .14, .21);
+        }
+      }),
+      events.on('novelty', ({ cue }) => {
+        if (cue === 'bell') {
+          this.playTone(1175, 1175, .7, 'sine', .14);
+          this.playTone(1760, 1760, .45, 'sine', .09);
+        } else if (cue === 'duck') {
+          this.playTone(520, 245, .18, 'sawtooth', .1);
+          this.playTone(1040, 490, .14, 'triangle', .1);
+        } else {
+          this.playTone(830, 365, .4, 'triangle', .14);
+          this.playTone(855, 370, .3, 'sine', .08);
+        }
+      }),
       events.on('fire', (e) => {
+        if (e.ray !== 'primary') return;
+        if (e.weaponId === 'disco') {
+          this.playTone(659, 493, .15, 'sine', .08);
+          this.playTone(493, 659, .13, 'sine', .038, .082);
+          return;
+        }
+        if (e.weaponId === 'brush') {
+          this.playNoiseBurst(.093, 2650, .089);
+          this.playTone(974, 286, .19, 'triangle', .062);
+          return;
+        }
+        if (e.weaponId === 'sunwheel') {
+          this.playNoiseBurst(.21, 490, .17);
+          this.playTone(221, 92, .22, 'triangle', .106);
+          this.playTone(880, 660, .31, 'sine', .052);
+          return;
+        }
         if (e.weaponId === 'shotgun_pump') {
           this.playNoiseBurst(0.18, 160, 0.32);
           this.playTone(95, 42, 0.16, 'sawtooth', 0.25);
@@ -216,7 +276,24 @@ export class AudioManager {
         }
       }),
       events.on('melee_swing', (e) => {
-        if (e.weaponId === 'vibro_blade') {
+        if (e.weaponId === 'fan') {
+          this.playNoiseBurst(.16, 1800, .085);
+          this.playTone(1180, 1640, .23, 'sine', .049);
+        } else if (e.weaponId === 'lantern') {
+          this.playNoiseBurst(.24, 330, .15);
+          this.playTone(160, 78, .31, 'triangle', .12);
+          if (e.bonus === 'refund') {
+            this.playTone(587, 587, .26, 'sine', .065, .16);
+            this.playTone(880, 880, .32, 'sine', .05, .24);
+          }
+        } else if (e.weaponId === 'pan') {
+          this.playNoiseBurst(.128, 580, .104);
+          if (e.contacts) {
+            this.playTone(740, 710, .28, 'sine', .14);
+            this.playTone(1320, 1300, .16, 'triangle', .08);
+            if (e.bonus === 'interrupt') this.playTone(1910, 1720, .31, 'sine', .055, .029);
+          }
+        } else if (e.weaponId === 'vibro_blade') {
           this.playTone(420, 920, 0.14, 'sawtooth', 0.14);
         } else if (e.weaponId === 'peachwood_sword') {
           this.playTone(680, 320, 0.2, 'sine', 0.16);
@@ -225,7 +302,10 @@ export class AudioManager {
         }
       }),
       events.on('hit', (e) => {
-        if (e.target === 'player') {
+        if (e.guarded) {
+          this.playTone(515, 411, .11, 'triangle', .094);
+          this.playNoiseBurst(.065, 1200, .09);
+        } else if (e.target === 'player') {
           this.playTone(130, 55, 0.18, 'sawtooth', 0.26);
         } else if (e.resisted) {
           this.playTone(900, 720, 0.06, 'square', 0.09);
@@ -268,6 +348,13 @@ export class AudioManager {
           this.playTone(480, 720, 0.12, 'sine', 0.11);
         }
       }),
+      events.on('gong', () => {
+        this.playNoiseBurst(.09, 1120, .075);
+        this.playTone(181, 163, 1.87, 'sine', .19);
+        this.playTone(407, 383, 1.32, 'sine', .093);
+        this.playTone(611, 576, .91, 'sine', .067, .03);
+        this.playTone(858, 800, .63, 'sine', .043, .05);
+      }),
       events.on('echo', ({ status, progress }) => {
         if (status === 'expired') this.chime([392, 246.94], 0.1);
         else if (status === 'complete') this.chime([493.88, 587.33, 783.99, 987.77], 0.1);
@@ -283,8 +370,23 @@ export class AudioManager {
         this.playTone(261.6, 523.2, 0.65, 'sine', 0.16);
         this.playTone(392.0, 784.0, 0.65, 'triangle', 0.12);
       }),
-      events.on('dash', () => {
-        this.playNoiseBurst(0.1, 600, 0.12);
+      events.on('footfall', ({ foot, sneak, muffled, speed }) => {
+        const manor = this.musicState.dungeonId === 'huaiyin_manor';
+        const rail = this.musicState.dungeonId === 'zero_express';
+        const pitch = (manor ? 172 : rail ? 138 : 109) * (foot === 'L' ? 1.027 : .966);
+        const weight = Math.min(1.1, Math.sqrt(speed / (sneak ? 2.53 : 4.6)));
+        const gain = (sneak ? .008 : .028) * (muffled ? .62 : 1) * weight;
+        this.playTone(pitch, pitch * .49, .085, 'sine', gain);
+        this.playNoiseBurst(.076, manor ? 750 : rail ? 1550 : 1130, gain * 1.18);
+        if (rail) this.playTone(612, 591, .089, 'sine', gain * .27, .009);
+      }),
+      events.on('dash', ({ kind }) => {
+        this.playNoiseBurst(kind === 'roll' ? .11 : .2, kind === 'blood_mist' ? 430 : 800, .12);
+        if (kind === 'spirit_step') this.playTone(660, 988, .17, 'sine', .06);
+      }),
+      events.on('landing', ({ kind }) => {
+        this.playTone(kind === 'roll' ? 136 : 103, 49, .14, 'sine', .084);
+        this.playNoiseBurst(.092, kind === 'blood_mist' ? 570 : 1140, .068);
       }),
       events.on('heal', () => {
         this.playTone(440, 660, 0.22, 'sine', 0.14);
@@ -296,6 +398,29 @@ export class AudioManager {
       events.on('parry', () => {
         this.playTone(1240, 2100, 0.16, 'triangle', 0.2);
         this.playNoiseBurst(0.08, 1800, 0.16);
+      }),
+      events.on('evade', () => {
+        this.playTone(740, 1480, .19, 'sine', .09);
+        this.playTone(1109, 1479, .26, 'sine', .058, .055);
+      }),
+      events.on('shield_hit', ({ broken }) => {
+        this.playTone(790, broken ? 147 : 660, broken ? .28 : .1, 'triangle', .11);
+        if (broken) this.playNoiseBurst(.15, 2380, .073);
+      }),
+      events.on('boss_warning', ({ kind }) => {
+        if (kind === 'rush') {
+          this.playNoiseBurst(.27, 180, .12);
+          this.playTone(92, 176, .3, 'triangle', .13);
+        } else if (kind === 'blink') {
+          this.playTone(988, 932, .36, 'sine', .091);
+          this.playTone(1480, 1397, .32, 'sine', .053, .048);
+        } else {
+          this.playTone(466, 932, .17, 'triangle', .081);
+        }
+      }),
+      events.on('boss_arrival', ({ kind }) => {
+        if (kind === 'rush') this.playTone(135, 43, .22, 'triangle', .16);
+        this.playNoiseBurst(.19, kind === 'rush' ? 240 : 1200, .094);
       }),
       events.on('door_toggle', () => {
         this.playNoiseBurst(0.14, 340, 0.14);

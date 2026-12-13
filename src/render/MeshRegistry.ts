@@ -19,6 +19,7 @@ import { ContactShadows, addPlayerEffects, updatePlayerEffects } from './models/
 import { ImportedActor, type ActorTemplate } from './models/ImportedActor';
 import { disposeModel } from './models/materials';
 import { setActiveWeaponModel } from './models/weapons';
+import { meterHeight } from './EnemyMeters';
 
 interface ModelManifestEntry {
   url: string;
@@ -155,25 +156,25 @@ export class MeshRegistry {
     else setActiveWeaponModel(playerGroup, weaponId);
   }
 
-  syncHubPassives(hero: THREE.Group, ids: readonly (string | null)[]): void {
-    const actor = hero.userData.importedActor as ImportedActor | undefined;
-    actor?.ink?.gear.passives(ids);
-  }
-
   animatePlayer(playerGroup: THREE.Group, player: PlayerState | null, elapsed: number, dt = 1 / 60): void {
     const actor = playerGroup.userData.importedActor as ImportedActor | undefined;
     if (actor) { actor.updatePlayer(player, dt); updatePlayerEffects(playerGroup, player, elapsed); }
     else animatePlayerMesh(playerGroup, player, elapsed);
   }
 
-  createEnemyMesh(visualKey: string): THREE.Group {
+  createEnemyMesh(visualKey: string, bars: 'individual' | 'batched' = 'individual'): THREE.Group {
     const group = new THREE.Group();
 
     if (!this.loadedTemplates.has(visualKey)) buildProceduralEnemyMesh(group, visualKey);
 
-    // Floating mini health bar background (shown only when damaged)
+    if (bars === 'individual') this.attachHealthBar(group, visualKey);
+    this.register(group, visualKey);
+    return group;
+  }
+
+  private attachHealthBar(group: THREE.Group, visualKey: string) {
     const hpPivot = new THREE.Group();
-    hpPivot.position.set(0, visualKey === 'enemy_tyrant' || visualKey === 'enemy_bride' ? 2.65 : visualKey === 'enemy_stalker' ? 1.03 : 1.95, 0);
+    hpPivot.position.set(0, meterHeight(visualKey), 0);
     hpPivot.name = 'hp_bg';
     hpPivot.visible = false;
 
@@ -193,9 +194,6 @@ export class MeshRegistry {
     hpFrame.add(hpFill);
 
     group.add(hpPivot);
-    this.register(group, visualKey);
-
-    return group;
   }
 
   animateEnemy(enemyGroup: THREE.Group, enemy: EnemyEntity, elapsed: number, dt = 1 / 60): void {

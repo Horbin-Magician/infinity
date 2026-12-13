@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import type { GameWorld } from '@/core/GameWorld';
-import { createRng } from '@/core/math/vec2';
+import { PURGE_RADIUS, PURGE_WARNING } from '@/core/systems/HiveLockdown';
+import { routeObjectives, SCAN_RADIUS, trackedRoute } from '@/core/systems/RouteSystem';
+import { BossWarnings } from './models/bossWarnings';
+import { RealmLight } from './RealmLight';
 import type { GridNav } from '@/core/nav/GridNav';
 import type { EchoState, InteractableEntity } from '@/core/types';
 import { batchDetails, detail } from './models/craft';
@@ -61,6 +64,65 @@ export class EchoBeacon {
     this.root.position.set(stage.x, 0, stage.z);
     this.bars.children.forEach((bar, i) => {
       bar.scale.y = (0.27 - Math.abs(i - 2) * 0.08) * (0.95 + Math.sin(time * 6 + i) * 0.46);
+    });
+  }
+}
+
+function groundRing(color: number) {
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.948, 1, 64),
+    new THREE.MeshBasicMaterial({ color, toneMapped: false, transparent: true, depthWrite: false }));
+  ring.rotation.x = -Math.PI / 2;
+  ring.visible = false;
+  return ring;
+}
+
+/** All areas use simulation coordinates. One reusable marker per concurrent objective. */
+export class FieldSignals {
+  readonly root = new THREE.Group();
+  private readonly goals = [groundRing(0xefc071), groundRing(0xefc071), groundRing(0xefc071)];
+  private readonly perimeter = groundRing(0xff4628);
+  private readonly sweep = groundRing(0xffb087);
+  private readonly area = new THREE.Mesh(new THREE.CircleGeometry(PURGE_RADIUS, 64),
+    new THREE.MeshBasicMaterial({ color: 0xff321b, transparent: true, depthWrite: false, toneMapped: false }));
+  private readonly warning = new BossWarnings();
+
+  constructor() {
+    this.area.rotation.x = -Math.PI / 2;
+    this.area.visible = false;
+    this.root.add(...this.goals, this.warning.target, this.warning.path, this.perimeter, this.area, this.sweep);
+  }
+
+  update(world: GameWorld, time: number, reduced = false) {
+    const q = world.quest;
+    const pulse = q?.lockdown?.pulse;
+    this.perimeter.visible = this.area.visible = !!pulse;
+    this.sweep.visible = !!pulse && !reduced;
+    if (pulse) {
+      this.perimeter.position.set(pulse.x, .14, pulse.z);
+      this.area.position.set(pulse.x, .13, pulse.z);
+      this.sweep.position.set(pulse.x, .15, pulse.z);
+      const progress = 1 - pulse.remaining / PURGE_WARNING;
+      this.perimeter.scale.setScalar(PURGE_RADIUS);
+      this.area.material.opacity = reduced ? .28 : .13 + progress * .3;
+      this.sweep.scale.setScalar(PURGE_RADIUS * progress);
+    }
+    this.warning.update(q ? world.enemies.find(e => e.tell && e.hp > 0) : undefined, reduced);
+    if (!q) {
+      this.goals.forEach(ring => { ring.visible = false; });
+      return;
+    }
+    const goals = routeObjectives(world.interactables, q).filter(item => item.kind !== 'extraction');
+    const route = trackedRoute(q);
+    this.goals.forEach((ring, i) => {
+      const item = goals[i];
+      ring.visible = !!item;
+      if (!item) return;
+      const scanning = item.id === 'hive_scan' && q.branchRemainingSec > 0;
+      ring.position.set(item.x, 0.115, item.z);
+      ring.scale.setScalar(item.kind === 'resonator' ? PURGE_RADIUS : scanning ? SCAN_RADIUS : item.kind === 'escape' ? 1.65 : 0.96);
+      ring.material.color.setHex(item.kind === 'resonator' ? 0xefc071 : scanning && q.flags.inScanCircle ? 0x85ddd6 :
+        item.kind === 'escape' ? 0xcfbff8 : route === 'hunt' ? 0xff7759 : route === 'alternate' ? 0x9cccff : 0xefc071);
+      ring.material.opacity = 0.75 + 0.16 * Math.sin(time * 3);
     });
   }
 }
@@ -144,32 +206,6 @@ function addPracticalLights(parent: THREE.Group, nav: GridNav, theme: string) {
   return { casings, lamp, pools, wash, reflections };
 }
 
-function buildAsh(nav: GridNav, theme: string) {
-  const random = createRng(624);
-  const positions: number[] = [];
-  for (let i = 0; i < 520; i++) {
-    const x = random() * nav.width * nav.tileSize;
-    const z = random() * nav.height * nav.tileSize;
-    if (nav.getTileAtWorld(x, z) === 'wall') continue;
-    positions.push(x, random() * 2.45, z);
-  }
-  const ash = new THREE.Points(
-    new THREE.BufferGeometry().setAttribute(
-      'position',
-      new THREE.Float32BufferAttribute(positions, 3)
-    ),
-    new THREE.PointsMaterial({
-      color: theme === 'huaiyin_manor' ? 0xff9354 : theme === 'zero_express' ? 0xffcc88 : 0x96dfdc,
-      transparent: true,
-      depthWrite: false,
-      toneMapped: false,
-      opacity: 0.56,
-      size: 0.05,
-    })
-  );
-  return ash;
-}
-
 export class DungeonAtmosphere {
   readonly root = new THREE.Group();
   private readonly lights;
@@ -179,15 +215,16 @@ export class DungeonAtmosphere {
   get reflections() {
     return this.lights.reflections;
   }
-  private readonly ash;
+  private readonly air;
   private readonly echo = new EchoBeacon();
+  private readonly signals = new FieldSignals();
   private readonly exit: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
   private readonly rail: boolean;
 
   constructor(nav: GridNav, theme: string, landmark: THREE.Group) {
     this.rail = theme === 'zero_express';
     this.lights = addPracticalLights(this.root, nav, theme);
-    this.ash = buildAsh(nav, theme);
+    this.air = new RealmLight(nav, theme, this.reflections);
     this.exit = new THREE.Mesh(
       new THREE.RingGeometry(1.78, 1.84, 96),
       new THREE.MeshBasicMaterial({
@@ -200,24 +237,16 @@ export class DungeonAtmosphere {
     this.exit.rotation.x = -Math.PI / 2;
     this.exit.position.copy(landmark.position);
     this.exit.position.y = 0.12;
-    this.root.add(this.ash, this.echo.root, this.exit);
+    this.root.add(this.air.root, this.echo.root, this.exit, this.signals.root);
   }
 
-  update(world: GameWorld, time: number, dt: number, dark: boolean) {
+  update(world: GameWorld, time: number, dark: boolean, reduced = false) {
     this.echo.update(world.echo, time);
+    this.signals.update(world, time, reduced);
     const { lamp, casings, pools, wash } = this.lights;
     lamp.visible = casings.visible = pools.visible = !dark;
     wash.opacity = this.rail ? 0.22 + 0.09 * Math.sin(time * 3.15) : 0.24;
-    const positions = this.ash.geometry.getAttribute('position');
-    this.ash.visible = !dark;
-    if (dt > 0 && !dark) {
-      for (let i = 0; i < positions.count; i++) {
-        const y = (positions.getY(i) + dt * (0.1 + (i % 9) * 0.035)) % 2.45;
-        positions.setY(i, y);
-      }
-      positions.needsUpdate = true;
-      this.ash.position.x = 0.24 * Math.sin(time * 0.74);
-    }
+    this.air.update(time, dark);
     const quest = world.quest;
     this.exit.visible = !!quest?.mainReadyToExtract;
     if (quest?.mainReadyToExtract) {

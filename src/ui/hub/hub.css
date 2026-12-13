@@ -60,13 +60,22 @@
 .hub-turntable { flex: 1; cursor: grab; touch-action: none; outline-offset: -3px; }
 .hub-turntable:active { cursor: grabbing; }
 .hub-turntable:focus-visible { outline: 1px solid #e6b98966; }
-.hub-model footer { align-self: center; text-align: center; }
-.hub-model footer small { color: #e1ded0; letter-spacing: .22em; text-shadow: 0 1px 4px #000; font-size: 12px; }
-.hub-model footer div {
-  display: flex; align-items: center; margin-top: 7px; border: 1px solid #e6b98952; background: #081518e6;
+.hub-model footer {
+  position: relative; align-self: center; text-align: center; width: min(286px, 96%); border: 1px solid #e6b98952;
+  background: #081518ed;
 }
-.hub-model button + button { border-left: 1px solid #eadfbe36; }
-.hub-model button:nth-child(2) { min-width: 164px; justify-content: center; }
+.hub-rotate-hint {
+  position: absolute; bottom: calc(100% + 9px); left: 50%; transform: translateX(-50%); pointer-events: none;
+  display: inline-flex; align-items: center; gap: 6px; color: #e1ded0; letter-spacing: .16em;
+  text-shadow: 0 1px 4px #000; font-size: 12px; white-space: nowrap;
+}
+@media (max-height: 760px) { .hub-rotate-hint { display: none; } }
+.hub-model footer small { color: var(--gold); font: 12px var(--font-body); }
+.hub-model footer button { justify-content: center; padding: 0 5px; }
+.hub-gear { display: grid; grid-template-columns: 40px 1fr 40px; border-top: 1px solid #eadfbe36; }
+.hub-gear button + button, .hub-poses button:last-child { border-left: 1px solid #eadfbe36; }
+.hub-poses { display: grid; grid-template-columns: repeat(4, 1fr) 40px; }
+.hub-poses [aria-pressed=true] { box-shadow: inset 0 -2px var(--gold); }
 .game-shell--hub:has(.hub-model) .hub-viewport { mask-image: linear-gradient(90deg,#000 82%,transparent); }
 .game-shell--hub:has(.hub-model) .hub-viewport::after {
   background: linear-gradient(0deg,#071013fa,transparent 16%,transparent 77%,#081012d4);

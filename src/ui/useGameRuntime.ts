@@ -7,13 +7,17 @@ import { audioManager, gameWorld as world, useGameStore } from './store';
 
 function syncMusic() {
   const hasBoss = world.enemies.some(e => ENEMY_MAP.get(e.defId)?.tier === 'boss');
+  const lock = world.quest?.lockdown;
+  const alarm = world.city?.incident?.type === 'alarm' ||
+    (world.city?.active?.live && world.city.active.job.work === 'guard');
   audioManager.updateMusicState({
     phase: world.phase,
     paused: world.paused || !!world.activeNoteModal,
     outcome: world.lastRunResult?.outcome,
     dungeonId: world.dungeon?.id ?? null,
-    tension: hasBoss ? 0.9 : world.quest?.extractionActive ? 0.75 :
-      world.player && world.player.hp / world.player.maxHp < 0.35 ? 0.45 : 0,
+    street: !!world.city,
+    tension: hasBoss ? .9 : world.quest?.extractionActive || lock?.active || lock?.pulse ? .75 :
+      alarm ? .65 : world.player && world.player.hp / world.player.maxHp < .35 ? .45 : 0,
     redCandleActive: world.rules?.redCandle.phase === 'active',
     geneLockActive: (world.player?.geneActiveTimer ?? 0) > 0,
   });
@@ -68,12 +72,20 @@ export function useGameRuntime() {
             controls.aimZ = aim.z;
           }
         }
-        const { snapshot, syncSnapshot } = useGameStore.getState();
+        const { snapshot, syncSnapshot, motion } = useGameStore.getState();
         const ticking = moving || (world.phase === 'hub' && snapshot.toasts.length > 0);
         if (ticking) world.tick(dt, controls);
-        scene.render(world, dt, travellerView.current);
+        scene.render(world, dt, travellerView.current, motion);
         elapsed += dt;
-        if (elapsed >= 0.05 || world.phase !== snapshot.phase || !!world.activeNoteModal !== !!snapshot.activeNoteModal) {
+        // Brief guard windows and swaps should reach the reticle on the
+        // input frame. The rest of the HUD keeps its normal update budget.
+        const stanceChanged = moving && world.player && snapshot.player && (
+          world.player.activeWeaponSlot !== snapshot.player.activeWeaponSlot ||
+          world.player.isBlocking !== snapshot.player.isBlocking ||
+          world.player.isAiming !== snapshot.player.isAiming ||
+          (world.player.parryWindowTimer > 0) !== (snapshot.player.parryWindowLeft > 0)
+        );
+        if (stanceChanged || elapsed >= 0.05 || world.phase !== snapshot.phase || !!world.activeNoteModal !== !!snapshot.activeNoteModal) {
           elapsed = 0;
           syncMusic();
           if (ticking || world.phase !== snapshot.phase) syncSnapshot();
