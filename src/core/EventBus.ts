@@ -2,6 +2,11 @@ import type { DamageType, RuleId, TraumaId } from '@/data/schemas';
 import type { EchoState } from './types';
 
 export interface GameEventMap {
+  telephone: { strength: number };
+  masonry: { heavy: boolean };
+  purge_lock: { x: number; z: number };
+  heartbeat: { synced: boolean };
+  novelty: { cue: 'cat' | 'duck' | 'bell' };
   echo: {
     status: EchoState['status'];
     progress: number;

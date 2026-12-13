@@ -1,5 +1,5 @@
 import {
-  BLOODLINE_MAP,
+  BLOODLINE_MAP, TECHNIQUE_MAP,
   CONSUMABLE_MAP,
   PASSIVE_ITEM_MAP,
   SaveDataV1Schema,
@@ -26,6 +26,9 @@ export function createDefaultSave(reincarnatorName = '轮回者-07'): SaveDataV1
     points: 500,
     debtStrikes: 0,
     sideQuests: { D: 0, C: 0, B: 0, A: 0, S: 0 },
+    equippedTechniqueId: null,
+    ownedTechniqueIds: [],
+    contracts: [],
     equippedBloodlineId: 'mortal',
     unlockedBloodlineIds: ['mortal'],
     equippedWeaponIds: ['pistol_9mm', 'fire_axe'],
@@ -74,10 +77,11 @@ export function parseSaveJson(raw: string): SaveParseResult {
   }
   const save = validated.data;
   if (
+    !validLoadout(TECHNIQUE_MAP, save.ownedTechniqueIds, [save.equippedTechniqueId]) ||
     !validLoadout(BLOODLINE_MAP, save.unlockedBloodlineIds, [save.equippedBloodlineId]) ||
     !validLoadout(WEAPON_MAP, save.ownedWeaponIds, save.equippedWeaponIds) ||
     !validLoadout(PASSIVE_ITEM_MAP, save.ownedPassiveItemIds, save.equippedPassiveItemIds)
-  ) return { ok: false, error: '存档中的血统、武器或常驻道具与已解锁的装备不符。' };
+  ) return { ok: false, error: '存档中的奇术、血统、武器或常驻道具与已解锁的装备不符。' };
 
   for (const slot of save.equippedConsumables) {
     if (!slot) continue;

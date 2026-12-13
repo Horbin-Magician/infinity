@@ -1,4 +1,5 @@
-import { getWeapon, type DungeonDef, type SideQuestDef } from '@/data/index';
+import { hasPassiveItemEffect } from './PassiveItemEffects';
+import { getBloodline, getWeapon, type DungeonDef, type SideQuestDef } from '@/data/index';
 import type { EventBus } from '../EventBus';
 import { dist } from '../math/vec2';
 import type { GridCoord, GridNav } from '../nav/GridNav';
@@ -270,8 +271,15 @@ export function performInteract(
 
     case 'supply_crate': {
       item.completed = true;
-      const pts = item.lootPoints ?? 150;
+      const pts = (item.lootPoints ?? 150) + (hasPassiveItemEffect(player, 'box_bonus') ? 45 : 0);
+      const salvaged = getBloodline(player.bloodlineId).passiveEffects.includes('scavenger');
+      if (salvaged) player.spirit = Math.min(player.maxSpirit, player.spirit + 25);
+      if (player.canteen) player.sanity = Math.min(player.maxSanity, player.sanity + 10);
       const ammo = item.lootAmmo ?? 18;
+      const healing = (item.lootHeal ?? 0) + (player.canteen ? 15 : 0);
+      const restored = Math.min(player.maxHp - player.hp, healing);
+      player.hp += restored;
+      if (restored > 0) events.emit('heal', { x: player.x, z: player.z, amount: restored });
       quest.pointsEarnedInRun += pts;
       let resupplied = false;
       for (const w of player.weapons) {
@@ -281,7 +289,9 @@ export function performInteract(
       }
       events.emit('toast', {
         level: 'success',
-        text: `奖励点 +${pts}` + (resupplied ? ` · 备用弹药 +${ammo}` : ''),
+        text: `奖励点 +${pts}` + (resupplied ? ` · 备用弹药 +${ammo}` : '') +
+          (restored ? ` · 生命 +${restored}` : '') +
+          (salvaged ? ' · 回收灵力' : '') + (player.canteen ? ' · 享用热饭' : ''),
       });
       return true;
     }
@@ -428,7 +438,7 @@ export function updateQuestTimers(
   return { timedOut: false };
 }
 
-function completeSideQuest(
+export function completeSideQuest(
   quest: QuestRuntimeState,
   sq: SideQuestDef,
   events: EventBus

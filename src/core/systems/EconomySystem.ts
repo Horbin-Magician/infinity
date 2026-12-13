@@ -1,5 +1,5 @@
 import {
-  BLOODLINE_MAP,
+  BLOODLINE_MAP, TECHNIQUE_MAP, CONTRACTS,
   PASSIVE_ITEM_MAP,
   CONSUMABLE_MAP,
   SIDE_QUEST_RANKS,
@@ -121,6 +121,28 @@ export interface EconomyActionResult {
   ok: boolean;
   save: SaveDataV1;
   message: string;
+}
+
+export function chooseTechnique(save: SaveDataV1, id: string | null): EconomyActionResult {
+  if (!id) return { ok: true, save: { ...save, equippedTechniqueId: null }, message: '已卸下奇术' };
+  const def = TECHNIQUE_MAP.get(id);
+  if (!def) return { ok: false, save, message: '未知奇术' };
+  const owned = save.ownedTechniqueIds.includes(id);
+  const paid = owned ? save : payCost(save, def.cost);
+  if (!paid) return { ok: false, save, message: '奖励点或支线剧情不足' };
+  return {
+    ok: true,
+    save: { ...paid, equippedTechniqueId: id, ownedTechniqueIds: owned ? paid.ownedTechniqueIds : [...paid.ownedTechniqueIds, id] },
+    message: `已装备【${def.name}】，远征中按 C 施展`,
+  };
+}
+
+export function signContract(save: SaveDataV1, id: string): EconomyActionResult {
+  const def = CONTRACTS.find(c => c.id === id);
+  if (!def || save.contracts.includes(def.id)) return { ok: false, save, message: '无法重复签约或服务不存在' };
+  const paid = payCost(save, def.cost);
+  if (!paid) return { ok: false, save, message: '奖励点不足' };
+  return { ok: true, save: { ...paid, contracts: [...paid.contracts, def.id] }, message: `已签约【${def.name}】` };
 }
 
 export function buyBloodline(save: SaveDataV1, bloodlineId: string): EconomyActionResult {

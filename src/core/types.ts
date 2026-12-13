@@ -68,6 +68,13 @@ export interface PlayerState {
   useItemTimer: number;
   useItemSlot: number | null;
 
+  techniqueId: string | null;
+  techniqueCooldown: number;
+  recall: { x: number; z: number; remaining: number } | null;
+  hasteTimer: number;
+  stasisTimer: number;
+  catSaveUsed: boolean;
+  canteen: boolean;
   activeSkillCooldown: number;
   eyeOfHeavenTimer: number;
   advisorHired: boolean;
@@ -185,9 +192,13 @@ export interface InteractableEntity {
   noteBody?: string;
   lootPoints?: number;
   lootAmmo?: number;
+  lootHeal?: number;
 }
 
 export interface LoreNoteEntry {
+  shopId?: number;
+  entrance?: string;
+  lostWard?: number;
   id: string;
   title: string;
   body: string;
@@ -200,7 +211,31 @@ export interface RedCandleState {
   violatedThisCycle: boolean;
 }
 
+export interface CityRecord {
+  signed: number;
+  finds: number;
+  deliveries: number;
+  cores: number;
+  demolished: number;
+  incidents: number;
+  entrance?: string;
+}
+
+export interface HiveLockdown {
+  active: string | null;
+  /** Districts in signing order. This list is fixed for the entire descent. */
+  contacts: readonly number[];
+  broken: number;
+  layers: number;
+  hits: Record<string, number>;
+  delay: number;
+  pulse: { x: number; z: number; remaining: number } | null;
+}
+
 export interface QuestRuntimeState {
+  cityRecord?: CityRecord;
+  lockdown?: HiveLockdown;
+  fatalHit?: Readonly<{ id: string; name: string; damage: number }>;
   mainObjectiveProgress: number;
   mainObjectiveTarget: number;
   mainReadyToExtract: boolean;
@@ -313,6 +348,11 @@ export interface WorldSnapshot {
     geneLockTier: 1 | 2;
     geneActiveSec: number;
     geneBacklashSec: number;
+    techniqueId: string | null;
+    techniqueCooldown: number;
+    recallSec: number;
+    hasteSec: number;
+    stasisSec: number;
     activeSkillCooldown: number;
     eyeOfHeavenSec: number;
     advisorHired: boolean;

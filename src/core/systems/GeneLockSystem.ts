@@ -25,6 +25,10 @@ export function addGeneCharge(player: PlayerState, rawAmount: number): void {
 }
 
 export function tryActivateGeneLock(player: PlayerState, events: EventBus): boolean {
+  if (player.stasisTimer > 0) {
+    events.emit('toast', { level: 'info', text: '时间减速期间无法开启基因锁' });
+    return false;
+  }
   if (player.geneCharge < 100 || player.geneActiveTimer > 0) {
     return false;
   }
@@ -91,5 +95,6 @@ export function getTimeScales(
       playerTimeScale: player.geneLockTier >= 2 ? 1.4 : 1.3,
     };
   }
+  if (player.stasisTimer > 0) return { worldTimeScale: 0.25, playerTimeScale: 1 };
   return { worldTimeScale: 1.0, playerTimeScale: 1.0 };
 }

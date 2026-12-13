@@ -17,6 +17,7 @@ export interface InputState {
   interactPressed: boolean;
   geneLockPressed: boolean;
   switchWeaponPressed: boolean;
+  techniquePressed: boolean;
   skillPressed: boolean;
   sonarPressed: boolean;
   consumableSlotPressed: 0 | 1 | 2 | 3 | null;
@@ -40,6 +41,7 @@ export function createEmptyInput(): InputState {
     interactPressed: false,
     geneLockPressed: false,
     switchWeaponPressed: false,
+    techniquePressed: false,
     skillPressed: false,
     sonarPressed: false,
     consumableSlotPressed: null,
@@ -56,6 +58,7 @@ export function clearOneShotInputs(input: InputState): void {
   input.interactPressed = false;
   input.geneLockPressed = false;
   input.switchWeaponPressed = false;
+  input.techniquePressed = false;
   input.skillPressed = false;
   input.sonarPressed = false;
   input.consumableSlotPressed = null;

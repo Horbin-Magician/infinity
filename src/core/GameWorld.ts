@@ -20,7 +20,7 @@ import { createRng } from './math/vec2';
 import { GridNav } from './nav/GridNav';
 import { SaveManager, type KeyValueStorage } from './save/SaveManager';
 import {
-  buyBloodline,
+  buyBloodline, chooseTechnique, signContract,
   buyPassiveItem,
   buyConsumable,
   buyWeapon,
@@ -199,6 +199,14 @@ export class GameWorld {
     return result.ok;
   }
 
+  commandChooseTechnique(id: string | null): boolean {
+    return this.applyTransaction(chooseTechnique(this.save, id));
+  }
+
+  commandSignContract(id: string): boolean {
+    return this.applyTransaction(signContract(this.save, id));
+  }
+
   commandBuyBloodline(bloodlineId: string): boolean {
     return this.applyTransaction(buyBloodline(this.save, bloodlineId));
   }
@@ -339,8 +347,8 @@ export class GameWorld {
       radius: 0.38,
       hp: maxHp,
       maxHp,
-      shield: 0,
-      shieldTimer: 0,
+      shield: this.save.contracts.includes('courier') ? 45 : 0,
+      shieldTimer: this.save.contracts.includes('courier') ? 45 : 0,
       stamina: 100,
       maxStamina: 100,
       spirit: maxSpirit,
@@ -368,6 +376,13 @@ export class GameWorld {
       ) as PlayerState['consumables'],
       useItemTimer: 0,
       useItemSlot: null,
+      techniqueId: this.save.equippedTechniqueId,
+      techniqueCooldown: 0,
+      recall: null,
+      hasteTimer: 0,
+      stasisTimer: 0,
+      catSaveUsed: false,
+      canteen: this.save.contracts.includes('canteen'),
       activeSkillCooldown: 0,
       eyeOfHeavenTimer: 0,
       advisorHired: this.save.advisorHired,
@@ -790,6 +805,11 @@ export class GameWorld {
             geneLockTier: this.player.geneLockTier,
             geneActiveSec: Number(this.player.geneActiveTimer.toFixed(1)),
             geneBacklashSec: Number(this.player.geneBacklashTimer.toFixed(1)),
+            techniqueId: this.player.techniqueId,
+            techniqueCooldown: Math.ceil(this.player.techniqueCooldown),
+            recallSec: Math.ceil(this.player.recall?.remaining ?? 0),
+            hasteSec: Math.ceil(this.player.hasteTimer),
+            stasisSec: Math.ceil(this.player.stasisTimer),
             activeSkillCooldown: Number(this.player.activeSkillCooldown.toFixed(1)),
             eyeOfHeavenSec: Number(this.player.eyeOfHeavenTimer.toFixed(1)),
             advisorHired: this.player.advisorHired,
