@@ -20,7 +20,7 @@
   position: relative; z-index: 1; border-bottom: 1px solid var(--line);
 }
 .hub-identity, .hub-wallet, .hub-wallet strong, .hub-ranks, .hub-dock button, .hub-profile span,
-.debt-alert, .deploy-actions button, .realm-intel div, .realm-intel div > span { display: flex; align-items: center; gap: 10px; }
+.deploy-actions button, .realm-intel div, .realm-intel div > span { display: flex; align-items: center; gap: 10px; }
 .hub-identity { text-shadow: 0 2px 6px #050d0e; white-space: nowrap; }
 .hub-identity img { width: 36px; }
 .hub-identity h1 { font: 900 23px var(--font-title); letter-spacing: .14em; }
@@ -29,7 +29,6 @@
 .hub-wallet .icon-btn { border-color: transparent; color: #d5dbd1; background: transparent; }
 .hub-wallet .icon-btn:hover { color: var(--ember); }
 .hub-wallet strong { font: 700 18px var(--font-code); gap: 8px; color: var(--gold); }
-.hub-wallet strong.warn { color: #ff9278; }
 .hub-ranks { padding: 0 21px; margin-inline: 20px 10px; border-inline: 1px solid var(--line); gap: 16px; }
 .hub-wallet span { font: 500 12px var(--font-body); color: #b6c6c6; }
 .hub-ranks b { font: bold 14px var(--font-code); color: var(--glass); }
@@ -107,8 +106,7 @@
 .hub-dock sup { color: var(--ember); font-weight: bold; }
 .hub-feed { position: absolute; pointer-events: none; top: calc(var(--head) + 16px); left: 20px; width: calc(var(--scene) - 40px); z-index: 4; display: grid; justify-items: center; gap: 6px; }
 .hub-feed p { padding: 9px 16px; background: #0a1518ef; border-left: 2px solid; color: var(--glass); font-size: 13px; }
-.hub-feed p[data-tone=danger], .hub-feed p[data-tone=warning], .debt-alert { color: #ff977f; }
-.debt-alert { font-size: 13px; padding-bottom: 14px; }
+.hub-feed p[data-tone=danger], .hub-feed p[data-tone=warning] { color: #ff977f; }
 #hub-content { display: flex; flex: 1; min-height: 0; animation: page-in .24s ease both; }
 @keyframes page-in { from { opacity: 0; transform: translateY(5px); } }
 .deploy {

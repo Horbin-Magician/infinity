@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
-import { ArrowLeftRight, ChevronRight, CircleDollarSign, Focus, Pause, Play, Rotate3D, RotateCcw, Settings2, ShieldAlert, X } from 'lucide-react';
+import { ArrowLeftRight, ChevronRight, CircleDollarSign, Focus, Pause, Play, Rotate3D, RotateCcw, Settings2, X } from 'lucide-react';
 import type { TravellerView } from '@/render/ThreeViewport';
 import { getBloodline, getWeapon, SIDE_QUEST_RANKS } from '@/data';
 import { FullscreenButton, MuteButton, Settings } from '../components/Menu';
@@ -91,7 +91,7 @@ export function GodSpaceHub({ travellerView }: { travellerView: RefObject<Travel
           </button>
         </div>
         <div className="hub-wallet">
-          <strong className={save.points < 0 ? 'warn' : ''}>
+          <strong>
             <CircleDollarSign size={19} /><span>奖励点</span> {save.points.toLocaleString()}
           </strong>
           <div className="hub-ranks" title="支线剧情可在兑换时自动拆分，1 个高阶可抵 3 个低阶">
@@ -170,11 +170,6 @@ export function GodSpaceHub({ travellerView }: { travellerView: RefObject<Travel
             </button>
           ))}
         </nav>
-        {save.points < 0 && (
-          <div className="debt-alert"><ShieldAlert size={16} />
-            旧档欠款 · 撤离收益翻倍，若无法支付复活费用则本轮结束
-          </div>
-        )}
         <section id="hub-content" key={tab} aria-label={HUB_FUNCTIONS.find(f => f.id === tab)?.label}>
           {tab === 'deploy' && <HubDeployTab save={save} />}
           {tab === 'overview' && <HubOverviewTab save={save} onNavigate={navigate} exchange={id => { setCategory(id); navigate('exchange'); }} />}

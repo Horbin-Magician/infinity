@@ -2,7 +2,7 @@ import { startFixture } from '@/tests/startFixture';
 import { describe, expect, it } from 'vitest';
 import { GameWorld } from '@/core/GameWorld';
 import { createEmptyInput } from '@/core/InputState';
-import { createDefaultSave, SaveManager } from '@/core/save/SaveManager';
+import { SaveManager } from '@/core/save/SaveManager';
 import { echoProgress, readEchoTape, ECHO_DURATION, ECHO_REWARD } from '@/core/systems/EchoSystem';
 import type { Vec2 } from '@/core/math/vec2';
 import { VALIDATED_DUNGEONS } from '@/data';
@@ -230,11 +230,10 @@ describe('Settlement history', () => {
 
   it('keeps the fastest extraction and all records across repeat runs, saves and failed revival', () => {
     const world = start();
-    world.save.points = -100;
     trace(world);
     wait(world, 1);
     world.finishRun('extracted');
-    expect(world.lastRunResult!.netPointsDelta).toBe(2 * (1200 + ECHO_REWARD));
+    expect(world.lastRunResult!.netPointsDelta).toBe(1200 + ECHO_REWARD);
     for (const seconds of [3, 1]) {
       startFixture(world, 'zero_express');
       world.enemies = [];
@@ -259,10 +258,6 @@ describe('Settlement history', () => {
     const manager = new SaveManager(null);
     const imported = manager.importJson(world.exportSaveJson());
     expect(imported.ok && imported.save.dungeonRecords).toEqual(records);
-    const old = { ...createDefaultSave(), dungeonRecords: undefined, expeditionRecord: { extractions: 7 } };
-    const legacy = manager.importJson(JSON.stringify(old));
-    expect(legacy.ok && legacy.save.dungeonRecords).toEqual({});
-    expect(legacy.ok && legacy.save.expeditionRecord.extractions).toBe(7);
   });
 
   it('preserves separately stored copies and reports overflow without touching existing slots', () => {

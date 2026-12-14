@@ -160,6 +160,12 @@ export class GameWorld {
       this.lastRunResult = null;
     }
     this.returnToHub();
+    if (this.saveManager.hasUnreadableSave) {
+      this.events.emit('toast', {
+        level: 'warning',
+        text: '本地存档无法读取，已保留原档。本次进度请在「修复与储物」导出。',
+      });
+    }
   }
 
   private prepareWorld(): void {

@@ -1,19 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { GameWorld } from '@/core/GameWorld';
-import { createDefaultSave, parseSaveJson, SAVE_STORAGE_KEY, type KeyValueStorage } from '@/core/save/SaveManager';
-
-function memoryStorage(initial?: string): KeyValueStorage {
-  const files = new Map<string, string>();
-  if (initial) files.set(SAVE_STORAGE_KEY, initial);
-  return {
-    getItem: key => files.get(key) ?? null,
-    setItem: (key, value) => files.set(key, value),
-    removeItem: key => files.delete(key),
-  };
-}
+import { createDefaultSave, parseSaveJson, SAVE_STORAGE_KEY } from '@/core/save/SaveManager';
+import { memoryStorage } from './memoryStorage';
 
 describe('Import integrity', () => {
   it.each([
+    { points: -1 },
+    { version: 2 },
+    { cycle: undefined },
+    { expeditionRecord: undefined },
+    { dungeonRecords: undefined },
+    { ownedTechniqueIds: undefined, equippedTechniqueId: undefined, contracts: undefined },
     { equippedConsumables: [{ id: 'unknown', count: 1 }, null, null, null] },
     { equippedConsumables: [null, { id: 'med_spray', count: 4 }, null, null] },
     { equippedWeaponIds: ['unknown', null], ownedWeaponIds: ['unknown'] },
@@ -21,7 +18,7 @@ describe('Import integrity', () => {
     { equippedBloodlineId: 'unknown', unlockedBloodlineIds: ['unknown'] },
     { equippedPassiveItemIds: ['unknown', null], ownedPassiveItemIds: ['unknown'] },
     { safeBoxItemIds: ['item:unknown'] },
-  ])('rejects an incompatible inventory without touching current or stored progress, %j', invalid => {
+  ])('rejects invalid saves without touching current or stored progress, %j', invalid => {
     const saved = JSON.stringify({ ...createDefaultSave(), points: 900 });
     const storage = memoryStorage(saved);
     const world = new GameWorld({ storage });
@@ -39,11 +36,26 @@ describe('Import integrity', () => {
     expect(world.hasExistingSave()).toBe(false);
     expect(world.canPersistSave()).toBe(false);
     world.enterHub();
+    expect(world.getSnapshot().toasts.some(t => t.level === 'warning' && t.text.includes('已保留原档'))).toBe(true);
     expect(storage.getItem(SAVE_STORAGE_KEY)).toBe(corrupt);
     expect(world.importSaveJson(JSON.stringify({ ...createDefaultSave(), points: 3000 }))).toBe(true);
     expect(world.canPersistSave()).toBe(true);
     expect(world.hasExistingSave()).toBe(true);
     expect(new GameWorld({ storage }).save.points).toBe(3000);
+  });
+
+  it('replaces an incompatible save only on explicit reset', () => {
+    const old = JSON.stringify({ ...createDefaultSave(), points: -100 });
+    const storage = memoryStorage(old);
+    const world = new GameWorld({ storage, seed: 42 });
+    world.enterHub();
+    world.commandBuyConsumable('med_spray');
+    expect(storage.getItem(SAVE_STORAGE_KEY)).toBe(old);
+    expect(world.returnToTitle()).toBe(true);
+    world.enterHub(true);
+    expect(world.canPersistSave()).toBe(true);
+    expect(world.getSnapshot().toasts).toEqual([]);
+    expect(new GameWorld({ storage }).save).toEqual(world.save);
   });
 
   it.each(['getItem', 'setItem'] as const)('keeps playing and exporting if %s fails', method => {

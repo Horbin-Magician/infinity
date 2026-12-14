@@ -25,13 +25,11 @@ interface SettlementInput {
 }
 
 // Calculate the receipt and the next save together so reward categories,
-// multipliers and permanent progress cannot drift apart.
+// fees and permanent progress cannot drift apart.
 export function settleRun({
   outcome, save, dungeon, expedition, player, quest, echo, elapsedSec,
 }: SettlementInput): { result: RunResult; nextSave: SaveDataV1 } {
   const extracted = outcome === 'extracted';
-  // Only legacy saves can still carry a negative balance.
-  const debtMultiplier = save.points < 0 && extracted ? 2 : 1;
   const mainRewardPoints = extracted ? dungeon.mainQuest.rewardPoints : 0;
   const zeroKillRewardPoints = extracted && quest.committedRoute && quest.kills === 0 ? ZERO_KILL_REWARD : 0;
   const echoRewardPoints = extracted && echo?.status === 'complete' ? echo.rewardPoints : 0;
@@ -46,7 +44,7 @@ export function settleRun({
   const sidePoints = sideQuestsCompleted.reduce((sum, s) => sum + s.points, 0);
   const deathPenaltyPoints = extracted ? 0 : DEATH_REVIVE_FEE;
   const gross = mainRewardPoints + sidePoints + combatAndLootPoints + echoRewardPoints + zeroKillRewardPoints;
-  const netPointsDelta = gross * debtMultiplier - deathPenaltyPoints;
+  const netPointsDelta = gross - deathPenaltyPoints;
   const points = save.points + netPointsDelta;
 
   const reincarnationReset = !extracted && revival.shortfall > 0;
@@ -81,7 +79,6 @@ export function settleRun({
     anomalyName: ANOMALIES[expedition.anomalyIndex]!.name,
     dungeonId: dungeon.id,
     dungeonName: dungeon.name,
-    mainQuestCompleted: extracted,
     mainRewardPoints,
     zeroKillRewardPoints,
     sideQuestsCompleted,
@@ -90,7 +87,6 @@ export function settleRun({
     combatAndLootPoints,
     safeBoxOverflow: incoming.slice(slots),
     deathPenaltyPoints,
-    debtMultiplier,
     netPointsDelta,
     newTraumas: [...player.newTraumasThisRun],
     kills: quest.kills,

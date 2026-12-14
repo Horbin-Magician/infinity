@@ -115,7 +115,6 @@ export function RunResultScreen() {
               </div>
             ))}
             {!!r.echoRewardPoints && <><dt>回声追迹　D 级支线 ×1</dt><dd>+{r.echoRewardPoints}</dd></>}
-            {r.debtMultiplier > 1 && <><dt>偿债加成</dt><dd>×{r.debtMultiplier}</dd></>}
             {r.reincarnationReset ? <><dt>复活所需</dt><dd>{r.deathPenaltyPoints} 点</dd></>
               : !success && <><dt>紧急复活</dt><dd className="warn">−{r.deathPenaltyPoints}</dd></>}
           </dl>

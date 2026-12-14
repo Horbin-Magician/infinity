@@ -14,7 +14,6 @@ export const SAVE_STORAGE_KEY = 'project_infinity_save_v1';
 export interface KeyValueStorage {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
-  removeItem(key: string): void;
 }
 
 export function createDefaultSave(reincarnatorName = '轮回者-07'): SaveDataV1 {
@@ -62,8 +61,7 @@ function validLoadout(
     equipped.every(id => id === null || owned.includes(id));
 }
 
-// Keep foreign-key checks at the file boundary. The schema can migrate old
-// fields without importing the content registry used to build the schema.
+// Check references to the live content registry at the file boundary.
 export function parseSaveJson(raw: string): SaveParseResult {
   let parsed: unknown;
   try {
@@ -74,7 +72,7 @@ export function parseSaveJson(raw: string): SaveParseResult {
 
   const validated = SaveDataV1Schema.safeParse(parsed);
   if (!validated.success) {
-    return { ok: false, error: '存档格式或版本不兼容，请选择《无限》的 v1 存档。' };
+    return { ok: false, error: '存档格式不符或内容不完整，请选择当前版本导出的存档。' };
   }
   const save = validated.data;
   const { difficulty, dungeonId } = save.cycle;
@@ -129,13 +127,20 @@ export class SaveManager {
     return this.storage !== null && !this.unreadableSave;
   }
 
+  get hasUnreadableSave(): boolean {
+    return this.unreadableSave;
+  }
+
   hasSave(): boolean {
     return this.canPersist() && this.read() !== null;
   }
 
   load(): SaveDataV1 {
     const raw = this.read();
-    if (raw === null) return createDefaultSave();
+    if (raw === null) {
+      this.unreadableSave = false;
+      return createDefaultSave();
+    }
     const parsed = parseSaveJson(raw);
     // Don't overwrite an unreadable file just because the player entered the
     // hub. Only explicit reset or a validated import may replace that file.

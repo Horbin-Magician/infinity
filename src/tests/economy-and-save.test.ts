@@ -14,20 +14,8 @@ import {
   unlockGeneLockTier2,
   withdrawOrSellSafeBoxItem,
 } from '@/core/systems/EconomySystem';
-import { createDefaultSave, SAVE_STORAGE_KEY, SaveManager, type KeyValueStorage } from '@/core/save/SaveManager';
-
-class MemoryStorage implements KeyValueStorage {
-  private map = new Map<string, string>();
-  getItem(key: string): string | null {
-    return this.map.get(key) ?? null;
-  }
-  setItem(key: string, value: string): void {
-    this.map.set(key, value);
-  }
-  removeItem(key: string): void {
-    this.map.delete(key);
-  }
-}
+import { createDefaultSave, SAVE_STORAGE_KEY, SaveManager } from '@/core/save/SaveManager';
+import { memoryStorage } from './memoryStorage';
 
 describe('Economy & Dual Currency System', () => {
   it('breaks down higher-rank side quests into lower ranks (1 C = 3 D)', () => {
@@ -80,7 +68,7 @@ describe('Economy & Dual Currency System', () => {
   });
 
   it('persists, exports, and validates SaveDataV1 via SaveManager', () => {
-    const storage = new MemoryStorage();
+    const storage = memoryStorage();
     const mgr = new SaveManager(storage);
     expect(mgr.hasSave()).toBe(false);
 
@@ -101,33 +89,22 @@ describe('Economy & Dual Currency System', () => {
     expect(goodImport.ok).toBe(true);
   });
 
-  it('migrates legacy equipment on load and import without losing inventory', () => {
-    const storage = new MemoryStorage();
+  it('protects unsupported inventory files against automatic overwrite', () => {
+    const raw = JSON.stringify({
+      ...createDefaultSave(), points: 4321,
+      equippedPassiveItemIds: undefined, ownedPassiveItemIds: undefined,
+      ownedChipIds: ['blood_capacitor'], equippedChipIds: ['blood_capacitor', null],
+    });
+    const storage = memoryStorage(raw);
     const mgr = new SaveManager(storage);
-    const { equippedPassiveItemIds, ownedPassiveItemIds, ...base } = createDefaultSave();
-    const legacy = {
-      ...base,
-      points: 4321,
-      ownedChipIds: ['occult_enchant_module', 'blood_capacitor'],
-      equippedChipIds: ['occult_enchant_module', 'blood_capacitor'],
-    };
-    storage.setItem(SAVE_STORAGE_KEY, JSON.stringify(legacy));
-    const loaded = mgr.load();
-    expect(loaded.points).toBe(4321);
-    expect(loaded.ownedPassiveItemIds).toEqual(legacy.ownedChipIds);
-    expect(loaded.equippedPassiveItemIds).toEqual(legacy.equippedChipIds);
-    expect(loaded.equippedConsumables).toEqual(base.equippedConsumables);
-    expect(mgr.importJson(JSON.stringify(legacy)).ok).toBe(true);
-    const exported = JSON.parse(mgr.exportJson(mgr.load()));
-    expect(exported.equippedPassiveItemIds).toEqual(legacy.equippedChipIds);
-    expect(exported).not.toHaveProperty('equippedChipIds');
-    expect(exported).not.toHaveProperty('ownedChipIds');
-
-    // Current inventory wins when both old and new fields are present.
-    const current = { ...legacy, equippedPassiveItemIds, ownedPassiveItemIds };
-    expect(mgr.importJson(JSON.stringify(current)).ok).toBe(true);
+    const temporary = mgr.load();
+    expect(mgr.canPersist()).toBe(false);
+    expect(mgr.importJson(raw).ok).toBe(false);
+    mgr.save(temporary);
+    expect(storage.getItem(SAVE_STORAGE_KEY)).toBe(raw);
+    expect(mgr.importJson(mgr.exportJson(temporary)).ok).toBe(true);
+    expect(mgr.canPersist()).toBe(true);
     expect(mgr.load().equippedPassiveItemIds).toEqual([null, null]);
-    expect(mgr.load().ownedPassiveItemIds).toEqual([]);
   });
 
   it('buys/equips passive items, hires advisor, unlocks Tier-2 Gene Lock, and operates SafeBox', () => {

@@ -23,21 +23,6 @@ function interact(w: GameWorld, id: string) {
 }
 
 describe('Expedition progression and settlement', () => {
-  it('migrates old saves without losing currency, equipment or progress', () => {
-    const old = {
-      ...createDefaultSave(),
-      points: 3210,
-      expeditionRecord: undefined,
-    };
-    const result = new SaveManager(null).importJson(JSON.stringify(old));
-    expect(result.ok).toBe(true);
-    if (result.ok) {
-      expect(result.save.points).toBe(3210);
-      expect(result.save.equippedWeaponIds).toEqual(old.equippedWeaponIds);
-      expect(result.save.expeditionRecord.extractions).toBe(0);
-    }
-  });
-
   it('continues combat and timers immediately after completing an objective', () => {
     const w = world();
     w.player!.invulnTimer = 999;
@@ -59,25 +44,20 @@ describe('Expedition progression and settlement', () => {
     expect(w.quest!.mainObjectiveProgress).toBe(1);
   });
 
-  it('imports retired threat and relic fields without resetting existing progress', () => {
-    const old = {
+  it('keeps extraction history separate from mission rewards', () => {
+    const progress = {
       ...createDefaultSave(),
       points: 3210,
       runCount: 12,
-      expeditionRecord: {
-        extractions: 8,
-        bestTier: 5,
-        relicPoints: 5000,
-        discoveredRelicIds: ['heart'],
-      },
+      expeditionRecord: { extractions: 8 },
     };
-    const result = new SaveManager(null).importJson(JSON.stringify(old));
+    const result = new SaveManager(null).importJson(JSON.stringify(progress));
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.save.points).toBe(3210);
     expect(result.save.runCount).toBe(12);
     expect(result.save.expeditionRecord).toEqual({ extractions: 8 });
-    expect(result.save.equippedWeaponIds).toEqual(old.equippedWeaponIds);
+    expect(result.save.equippedWeaponIds).toEqual(progress.equippedWeaponIds);
     const w = new GameWorld({ storage: null, seed: 42 });
     w.save = result.save;
     startFixture(w, 'abyss_hive');
@@ -115,18 +95,14 @@ describe('Expedition progression and settlement', () => {
     }
   );
 
-  it('allows legacy debt to be repaid with retained rewards', () => {
+  it('uses retained rewards to pay an exact revival fee without going negative', () => {
     const w = world();
-    w.save.points = -1000;
+    w.save.points = 430;
+    w.quest!.pointsEarnedInRun = 200;
     w.finishRun('died');
-    expect(w.lastRunResult!.reincarnationReset).toBe(true);
-    expect(w.save.points).toBe(500);
-    const repaid = world();
-    repaid.save.points = -10;
-    repaid.quest!.pointsEarnedInRun = 2000;
-    repaid.finishRun('died');
-    expect(repaid.lastRunResult!.reincarnationReset).toBe(false);
-    expect(repaid.save.points).toBe(190);
+    expect(w.lastRunResult!.reincarnationReset).toBe(false);
+    expect(w.save.points).toBe(0);
+    expect(new SaveManager(null).importJson(w.exportSaveJson()).ok).toBe(true);
   });
 
   it('pauses completely and blocks held combat input through the slow-motion watch', () => {

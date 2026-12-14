@@ -286,7 +286,6 @@ export interface RunResult {
   outcome: 'extracted' | 'died' | 'timeout' | 'abandoned';
   dungeonId: string;
   dungeonName: string;
-  mainQuestCompleted: boolean;
   mainRewardPoints: number;
   echo: EchoState | null;
   echoRewardPoints: number;
@@ -302,7 +301,6 @@ export interface RunResult {
     count: number;
   }>;
   deathPenaltyPoints: number;
-  debtMultiplier: number;
   netPointsDelta: number;
   newTraumas: TraumaId[];
   kills: number;

@@ -349,24 +349,16 @@ export const DungeonDefSchema = z.object({
 });
 export type DungeonDef = z.infer<typeof DungeonDefSchema>;
 
-export const EquippedConsumableSlotSchema = z
+const EquippedConsumableSlotSchema = z
   .object({
     id: z.string(),
     count: z.number().int().min(1),
   })
   .nullable();
 
-// Accept the former chip fields when loading version-1 saves. New saves only
-// serialize the unified item system's fields.
-export const SaveDataV1Schema = z.preprocess((input) => {
-  if (typeof input !== 'object' || input === null || Array.isArray(input)) return input;
-  const legacy = input as Record<string, unknown>;
-  return {
-    ...legacy,
-    equippedPassiveItemIds: legacy.equippedPassiveItemIds ?? legacy.equippedChipIds,
-    ownedPassiveItemIds: legacy.ownedPassiveItemIds ?? legacy.ownedChipIds,
-  };
-}, z.object({
+// Current v1 writes all persistent fields. Reject incomplete imports instead of
+// silently replacing missing inventory or progress with starter values.
+export const SaveDataV1Schema = z.object({
   version: z.literal(1),
   updatedAt: z.string(),
   reincarnatorName: z.string().min(1),
@@ -375,12 +367,10 @@ export const SaveDataV1Schema = z.preprocess((input) => {
     number: z.number().int().positive(),
     difficulty: z.number().int().positive(),
     dungeonId: z.string().min(1).nullable(),
-  }).default({ number: 1, difficulty: 1, dungeonId: null }),
-  expeditionRecord: z
-    .object({
-      extractions: z.number().int().min(0).default(0),
-    })
-    .default({ extractions: 0 }),
+  }),
+  expeditionRecord: z.object({
+    extractions: z.number().int().nonnegative(),
+  }),
   dungeonRecords: z.record(z.object({
     extractions: z.number().int().positive(),
     bestTimeSec: z.number().int().nonnegative(),
@@ -389,20 +379,20 @@ export const SaveDataV1Schema = z.preprocess((input) => {
     echoTape: z.array(z.string()).length(3).optional(),
     // Distinct endings in recency order. The last one carries into the next briefing.
     routes: z.array(z.enum(ROUTES)).max(ROUTES.length).refine(ids => new Set(ids).size === ids.length).optional(),
-  })).default({}),
-  points: z.number().int(),
+  })),
+  points: z.number().int().nonnegative(),
   sideQuests: SideQuestCurrencySchema,
-  equippedTechniqueId: z.string().nullable().default(null),
-  ownedTechniqueIds: z.array(z.string()).default([]),
-  contracts: z.array(z.enum(['courier', 'canteen'])).default([]),
+  equippedTechniqueId: z.string().nullable(),
+  ownedTechniqueIds: z.array(z.string()),
+  contracts: z.array(z.enum(['courier', 'canteen'])),
   equippedBloodlineId: z.string(),
   unlockedBloodlineIds: z.array(z.string()).min(1),
   equippedWeaponIds: z.tuple([z.string(), z.string().nullable()]),
   ownedWeaponIds: z.array(z.string()).min(1),
-  equippedPassiveItemIds: z.tuple([z.string().nullable(), z.string().nullable()]).default([null, null]),
-  ownedPassiveItemIds: z.array(z.string()).default([]),
-  advisorHired: z.boolean().default(false),
-  geneLockTier: z.union([z.literal(1), z.literal(2)]).default(1),
+  equippedPassiveItemIds: z.tuple([z.string().nullable(), z.string().nullable()]),
+  ownedPassiveItemIds: z.array(z.string()),
+  advisorHired: z.boolean(),
+  geneLockTier: z.union([z.literal(1), z.literal(2)]),
   equippedConsumables: z.tuple([
     EquippedConsumableSlotSchema,
     EquippedConsumableSlotSchema,
@@ -412,7 +402,7 @@ export const SaveDataV1Schema = z.preprocess((input) => {
   safeBoxItemIds: z.array(z.string()),
   activeTraumas: z.array(TraumaIdSchema),
   completedSideQuestIds: z.array(z.string()),
-}));
+});
 export type SaveDataV1 = z.infer<typeof SaveDataV1Schema>;
 
 /**

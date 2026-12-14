@@ -28,9 +28,8 @@ function setup(lineage = 'mortal', technique: string | null = null, weapon = 'pa
   return { w, p, e, tick, shot };
 }
 
-it('migrates v1 and rejects unowned, unknown or invalid selections', () => {
-  const old = { ...createDefaultSave(), ownedTechniqueIds: undefined, equippedTechniqueId: undefined, contracts: undefined };
-  const read = (extra = {}) => parseSaveJson(JSON.stringify({ ...old, ...extra }));
+it('rejects unowned, unknown or invalid selections', () => {
+  const read = (extra = {}) => parseSaveJson(JSON.stringify({ ...createDefaultSave(), ...extra }));
   expect(read()).toMatchObject({ ok: true, save: { ownedTechniqueIds: [], equippedTechniqueId: null, contracts: [] } });
   expect(read({ equippedTechniqueId: 'recess' }).ok).toBe(false);
   expect(read({ ownedTechniqueIds: ['fake'] }).ok).toBe(false);

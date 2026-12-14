@@ -1,17 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import { GameWorld } from '@/core/GameWorld';
-import { createDefaultSave, parseSaveJson, type KeyValueStorage } from '@/core/save/SaveManager';
+import { createDefaultSave, parseSaveJson } from '@/core/save/SaveManager';
 import * as cycle from '@/core/systems/CycleSystem';
 import { getDungeon } from '@/data';
-
-function storage(): KeyValueStorage {
-  let data: string | null = null;
-  return {
-    getItem: () => data,
-    setItem: (_, value) => { data = value; },
-    removeItem: () => { data = null; },
-  };
-}
+import { memoryStorage } from './memoryStorage';
 
 function reachManor() {
   const world = new GameWorld({ storage: null, seed: 42 });
@@ -37,7 +29,7 @@ describe('Linear cycles', () => {
   });
 
   it('draws only at preparation, persists the draw and prevents launches from the receipt', () => {
-    const files = storage();
+    const files = memoryStorage();
     const draw = vi.spyOn(cycle, 'drawWorld');
     try {
       const first = new GameWorld({ storage: files });
@@ -122,16 +114,13 @@ describe('Linear cycles', () => {
     expect(world.save.points).toBeGreaterThan(before);
   });
 
-  it('starts legacy imports at difficulty 1 and validates saved destinations', () => {
+  it('preserves the current destination and rejects missing or mismatched worlds', () => {
     const world = reachManor();
     world.finishRun('extracted');
     world.returnToHub();
-    const legacy = { ...world.save, cycle: undefined, unlockedDungeonIds: ['zero_express'], runCount: 19 };
-    expect(world.importSaveJson(JSON.stringify(legacy))).toBe(true);
-    expect(world.save.cycle).toEqual({ number: 1, difficulty: 1, dungeonId: 'abyss_hive' });
-    expect(world.save.points).toBe(legacy.points);
-    expect(world.save.dungeonRecords).toEqual(legacy.dungeonRecords);
-    for (const invalid of [{ difficulty: 4, dungeonId: null }, { dungeonId: 'missing' }, { dungeonId: 'zero_express' }]) {
+    expect(world.importSaveJson(world.exportSaveJson())).toBe(true);
+    expect(world.save.cycle).toEqual({ number: 1, difficulty: 3, dungeonId: 'zero_express' });
+    for (const invalid of [{ difficulty: 4, dungeonId: null }, { dungeonId: 'missing' }, { dungeonId: 'abyss_hive' }]) {
       const raw = JSON.stringify({ ...world.save, cycle: { ...world.save.cycle, ...invalid } });
       expect(parseSaveJson(raw).ok).toBe(false);
     }
