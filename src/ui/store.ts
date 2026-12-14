@@ -1,7 +1,6 @@
 import { create } from 'zustand';
 import { GameWorld } from '@/core/GameWorld';
 import type { WorldSnapshot } from '@/core/types';
-import type { TraumaId } from '@/data/schemas';
 import { AudioManager } from '@/render/AudioManager';
 import { DEFAULT_MOTION, readMotionPreferences, type MotionPreferences } from '@/render/motionPreferences';
 
@@ -32,7 +31,29 @@ function getSound(): Sound {
   return { muted: false, volume: 1 };
 }
 
-interface GameUIStore extends Sound {
+function exchangeActions(feedback: (ok: boolean, tone: 'buy' | 'equip') => void) {
+  const bind = <Args extends unknown[]>(command: (...args: Args) => boolean, tone: 'buy' | 'equip' = 'buy') =>
+    (...args: Args) => feedback(command(...args), tone);
+  return {
+    chooseTechnique: bind(gameWorld.commandChooseTechnique),
+    signContract: bind(gameWorld.commandSignContract),
+    buyBloodline: bind(gameWorld.commandBuyBloodline),
+    equipBloodline: bind(gameWorld.commandEquipBloodline, 'equip'),
+    buyWeapon: bind(gameWorld.commandBuyWeapon),
+    equipWeapon: bind(gameWorld.commandEquipWeapon, 'equip'),
+    buyConsumable: bind(gameWorld.commandBuyConsumable),
+    buyPassiveItem: bind(gameWorld.commandBuyPassiveItem),
+    equipPassiveItem: bind(gameWorld.commandEquipPassiveItem, 'equip'),
+    hireAdvisor: bind(gameWorld.commandHireAdvisor),
+    unlockGeneLockTier2: bind(gameWorld.commandUnlockGeneLockTier2),
+    storeToSafeBox: bind(gameWorld.commandStoreToSafeBox, 'equip'),
+    withdrawOrSellSafeBox: bind(gameWorld.commandWithdrawOrSellSafeBox),
+    repairTrauma: bind(gameWorld.commandRepairTrauma),
+    repairAllTraumas: bind(gameWorld.commandRepairAllTraumas),
+  };
+}
+
+interface GameUIStore extends Sound, ReturnType<typeof exchangeActions> {
   motion: MotionPreferences;
   setMotion: (changes: Partial<MotionPreferences>) => void;
   snapshot: WorldSnapshot;
@@ -45,21 +66,6 @@ interface GameUIStore extends Sound {
   startDungeon: () => void;
   toggleWatch: (force?: boolean) => void;
   closeNoteModal: () => void;
-  chooseTechnique: (id: string | null) => void;
-  signContract: (id: string) => void;
-  buyBloodline: (id: string) => void;
-  equipBloodline: (id: string) => void;
-  buyWeapon: (id: string) => void;
-  equipWeapon: (id: string, slot: 0 | 1) => void;
-  buyPassiveItem: (id: string) => void;
-  equipPassiveItem: (id: string | null, slot: 0 | 1) => void;
-  buyConsumable: (id: string) => void;
-  hireAdvisor: () => void;
-  unlockGeneLockTier2: () => void;
-  storeToSafeBox: (slotIndex: 0 | 1 | 2 | 3) => void;
-  withdrawOrSellSafeBox: (safeBoxIndex: number) => void;
-  repairTrauma: (id: TraumaId) => void;
-  repairAllTraumas: () => void;
   exportSave: () => string;
   importSave: (json: string) => boolean;
   abortRun: () => void;
@@ -127,21 +133,7 @@ export const useGameStore = create<GameUIStore>((set, get) => {
       gameWorld.closeNoteModal();
       syncSnapshot();
     },
-    chooseTechnique: id => feedback(gameWorld.commandChooseTechnique(id)),
-    signContract: id => feedback(gameWorld.commandSignContract(id)),
-    buyBloodline: id => feedback(gameWorld.commandBuyBloodline(id)),
-    equipBloodline: id => feedback(gameWorld.commandEquipBloodline(id), 'equip'),
-    buyWeapon: id => feedback(gameWorld.commandBuyWeapon(id)),
-    equipWeapon: (id, slot) => feedback(gameWorld.commandEquipWeapon(id, slot), 'equip'),
-    buyConsumable: id => feedback(gameWorld.commandBuyConsumable(id)),
-    buyPassiveItem: id => feedback(gameWorld.commandBuyPassiveItem(id)),
-    equipPassiveItem: (id, slot) => feedback(gameWorld.commandEquipPassiveItem(id, slot), 'equip'),
-    hireAdvisor: () => feedback(gameWorld.commandHireAdvisor()),
-    unlockGeneLockTier2: () => feedback(gameWorld.commandUnlockGeneLockTier2()),
-    storeToSafeBox: slot => feedback(gameWorld.commandStoreToSafeBox(slot), 'equip'),
-    withdrawOrSellSafeBox: index => feedback(gameWorld.commandWithdrawOrSellSafeBox(index)),
-    repairTrauma: id => feedback(gameWorld.commandRepairTrauma(id)),
-    repairAllTraumas: () => feedback(gameWorld.commandRepairAllTraumas()),
+    ...exchangeActions(feedback),
     exportSave: () => gameWorld.exportSaveJson(),
     importSave: json => feedback(gameWorld.importSaveJson(json), 'confirm'),
     abortRun: () => {

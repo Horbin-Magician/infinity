@@ -19,7 +19,6 @@ import {
   type EnemySpawn,
   type RouteId,
   type SaveDataV1,
-  type TraumaId,
 } from '@/data/index';
 import { EventBus } from './EventBus';
 import { clearOneShotInputs, createEmptyInput, type InputState } from './InputState';
@@ -212,80 +211,40 @@ export class GameWorld {
 
   // --- Main God's Space Economy Commands ---
 
-  private applyTransaction(
-    result: EconomyActionResult,
+  // Bind once, but read the latest save on each command, including after an import.
+  private transaction<Args extends unknown[]>(
+    action: (save: SaveDataV1, ...args: Args) => EconomyActionResult,
     feedback: 'success' | 'info' | 'repair' = 'success'
-  ): boolean {
-    if (result.ok) {
-      this.save = this.saveManager.save(result.save);
-      if (feedback === 'repair') this.events.emit('god_pillar', { kind: 'repair' });
-    }
-    this.events.emit('toast', {
-      level: !result.ok ? 'warning' : feedback === 'info' ? 'info' : 'success',
-      text: result.message,
-    });
-    return result.ok;
+  ) {
+    return (...args: Args): boolean => {
+      const result = action(this.save, ...args);
+      if (result.ok) {
+        this.save = this.saveManager.save(result.save);
+        if (feedback === 'repair') this.events.emit('god_pillar', { kind: 'repair' });
+      }
+      this.events.emit('toast', {
+        level: !result.ok ? 'warning' : feedback === 'info' ? 'info' : 'success',
+        text: result.message,
+      });
+      return result.ok;
+    };
   }
 
-  commandChooseTechnique(id: string | null): boolean {
-    return this.applyTransaction(chooseTechnique(this.save, id));
-  }
-
-  commandSignContract(id: string): boolean {
-    return this.applyTransaction(signContract(this.save, id));
-  }
-
-  commandBuyBloodline(bloodlineId: string): boolean {
-    return this.applyTransaction(buyBloodline(this.save, bloodlineId));
-  }
-
-  commandEquipBloodline(bloodlineId: string): boolean {
-    return this.applyTransaction(equipBloodline(this.save, bloodlineId), 'info');
-  }
-
-  commandBuyWeapon(weaponId: string): boolean {
-    return this.applyTransaction(buyWeapon(this.save, weaponId));
-  }
-
-  commandEquipWeapon(weaponId: string, slot: 0 | 1): boolean {
-    return this.applyTransaction(equipWeapon(this.save, weaponId, slot), 'info');
-  }
-
-  commandBuyConsumable(consumableId: string): boolean {
-    return this.applyTransaction(buyConsumable(this.save, consumableId));
-  }
-
-  commandBuyPassiveItem(passiveItemId: string): boolean {
-    return this.applyTransaction(buyPassiveItem(this.save, passiveItemId));
-  }
-
-  commandEquipPassiveItem(passiveItemId: string | null, slot: 0 | 1): boolean {
-    return this.applyTransaction(equipPassiveItem(this.save, passiveItemId, slot), 'info');
-  }
-
-  commandHireAdvisor(): boolean {
-    return this.applyTransaction(hireAdvisor(this.save));
-  }
-
-  commandUnlockGeneLockTier2(): boolean {
-    return this.applyTransaction(unlockGeneLockTier2(this.save), 'repair');
-  }
-
-  commandStoreToSafeBox(slotIndex: 0 | 1 | 2 | 3): boolean {
-    return this.applyTransaction(storeConsumableToSafeBox(this.save, slotIndex), 'info');
-  }
-
-  commandWithdrawOrSellSafeBox(safeBoxIndex: number): boolean {
-    return this.applyTransaction(withdrawOrSellSafeBoxItem(this.save, safeBoxIndex));
-  }
-
-  commandRepairTrauma(traumaId: TraumaId): boolean {
-    return this.applyTransaction(repairTrauma(this.save, traumaId), 'repair');
-  }
-
-  commandRepairAllTraumas(): boolean {
-    return this.applyTransaction(repairAllTraumas(this.save), 'repair');
-  }
+  readonly commandChooseTechnique = this.transaction(chooseTechnique);
+  readonly commandSignContract = this.transaction(signContract);
+  readonly commandBuyBloodline = this.transaction(buyBloodline);
+  readonly commandEquipBloodline = this.transaction(equipBloodline, 'info');
+  readonly commandBuyWeapon = this.transaction(buyWeapon);
+  readonly commandEquipWeapon = this.transaction(equipWeapon, 'info');
+  readonly commandBuyConsumable = this.transaction(buyConsumable);
+  readonly commandBuyPassiveItem = this.transaction(buyPassiveItem);
+  readonly commandEquipPassiveItem = this.transaction(equipPassiveItem, 'info');
+  readonly commandHireAdvisor = this.transaction(hireAdvisor);
+  readonly commandUnlockGeneLockTier2 = this.transaction(unlockGeneLockTier2, 'repair');
+  readonly commandStoreToSafeBox = this.transaction(storeConsumableToSafeBox, 'info');
+  readonly commandWithdrawOrSellSafeBox = this.transaction(withdrawOrSellSafeBoxItem);
+  readonly commandRepairTrauma = this.transaction(repairTrauma, 'repair');
+  readonly commandRepairAllTraumas = this.transaction(repairAllTraumas, 'repair');
 
   exportSaveJson(): string {
     return this.saveManager.exportJson(this.save);

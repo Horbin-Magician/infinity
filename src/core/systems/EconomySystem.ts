@@ -29,92 +29,44 @@ export function trophyPrice(entry: string): number {
   return Object.hasOwn(RELIC_SELL_VALUES, entry) ? RELIC_SELL_VALUES[entry]! : 300;
 }
 
-const RANK_INDEX: Record<SideQuestRank, number> = {
-  D: 0,
-  C: 1,
-  B: 2,
-  A: 3,
-  S: 4,
-};
-
-/**
- * Compute equivalent count of target rank available when higher ranks can be
- * broken down at 1 higher = 3 lower (e.g. 1 C = 3 D, 1 B = 9 D).
- */
-export function getAvailableRankEquivalent(
-  wallet: SideQuestCurrency,
-  rank: SideQuestRank
-): number {
-  const targetIdx = RANK_INDEX[rank];
+// Each higher rank can be split into three of the rank below it.
+export function getAvailableRankEquivalent(wallet: SideQuestCurrency, rank: SideQuestRank): number {
+  const target = SIDE_QUEST_RANKS.indexOf(rank);
   let total = 0;
-  for (let i = targetIdx; i < SIDE_QUEST_RANKS.length; i++) {
-    const r = SIDE_QUEST_RANKS[i]!;
-    total += wallet[r] * Math.pow(3, i - targetIdx);
+  for (let i = SIDE_QUEST_RANKS.length - 1; i >= target; i--) {
+    total = total * 3 + wallet[SIDE_QUEST_RANKS[i]!];
   }
   return total;
 }
 
-/**
- * Spend `count` of `rank` from wallet, breaking down higher ranks if needed.
- * Returns a new SideQuestCurrency object or null if insufficient.
- */
 export function spendSideQuestCurrency(
   wallet: SideQuestCurrency,
   rank: SideQuestRank,
   count: number
 ): SideQuestCurrency | null {
-  if (count <= 0) return { ...wallet };
-  if (getAvailableRankEquivalent(wallet, rank) < count) return null;
-
-  const next: SideQuestCurrency = { ...wallet };
-  const targetIdx = RANK_INDEX[rank];
-
-  // Break down higher ranks step by step until next[rank] >= count
-  while (next[rank] < count) {
-    let broken = false;
-    for (let i = targetIdx + 1; i < SIDE_QUEST_RANKS.length; i++) {
-      const highRank = SIDE_QUEST_RANKS[i]!;
-      const lowerRank = SIDE_QUEST_RANKS[i - 1]!;
-      if (next[highRank] > 0) {
-        next[highRank] -= 1;
-        next[lowerRank] += 3;
-        broken = true;
-        break;
-      }
+  const next = { ...wallet };
+  if (count <= 0) return next;
+  // Borrow only the shortfall. Each rank is visited at most once, even for
+  // a large purchase. Change remains at the rank where it was produced.
+  for (let i = SIDE_QUEST_RANKS.indexOf(rank); i < SIDE_QUEST_RANKS.length; i++) {
+    const current = SIDE_QUEST_RANKS[i]!;
+    const shortfall = count - next[current];
+    if (shortfall <= 0) {
+      next[current] -= count;
+      return next;
     }
-    if (!broken) return null;
+    count = Math.ceil(shortfall / 3);
+    next[current] = count * 3 - shortfall;
   }
-
-  next[rank] -= count;
-  return next;
+  return null;
 }
 
-export function canAffordCost(save: SaveDataV1, cost: GodCost): boolean {
-  if (save.points < cost.points) return false;
-  if (cost.sideQuest) {
-    const avail = getAvailableRankEquivalent(save.sideQuests, cost.sideQuest.rank);
-    if (avail < cost.sideQuest.count) return false;
-  }
-  return true;
-}
-
-export function payCost(save: SaveDataV1, cost: GodCost): SaveDataV1 | null {
-  if (!canAffordCost(save, cost)) return null;
-  let nextSideQuests = { ...save.sideQuests };
-  if (cost.sideQuest) {
-    const spent = spendSideQuestCurrency(
-      nextSideQuests,
-      cost.sideQuest.rank,
-      cost.sideQuest.count
-    );
-    if (!spent) return null;
-    nextSideQuests = spent;
-  }
-  return {
-    ...save,
-    points: save.points - cost.points,
-    sideQuests: nextSideQuests,
-  };
+function payCost(save: SaveDataV1, cost: GodCost): SaveDataV1 | null {
+  if (save.points < cost.points) return null;
+  const sideQuests = cost.sideQuest
+    ? spendSideQuestCurrency(save.sideQuests, cost.sideQuest.rank, cost.sideQuest.count)
+    : save.sideQuests;
+  return sideQuests ? { ...save, points: save.points - cost.points, sideQuests } : null;
 }
 
 export interface EconomyActionResult {

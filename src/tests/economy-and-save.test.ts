@@ -29,6 +29,14 @@ describe('Economy & Dual Currency System', () => {
     expect(insufficient).toBeNull();
   });
 
+  it('preserves exact change across multiple ranks and leaves the original wallet untouched', () => {
+    const wallet = Object.freeze({ D: 2, C: 1, B: 0, A: 0, S: 2 });
+    expect(spendSideQuestCurrency(wallet, 'D', 13)).toEqual({ D: 1, C: 0, B: 2, A: 2, S: 1 });
+    expect(spendSideQuestCurrency(wallet, 'C', 55)).toEqual({ D: 2, C: 0, B: 0, A: 0, S: 0 });
+    expect(spendSideQuestCurrency(wallet, 'C', 56)).toBeNull();
+    expect(getAvailableRankEquivalent(wallet, 'D')).toBe(167);
+  });
+
   it('allows buying bloodline with broken-down C-rank side quest and equips it', () => {
     let save = createDefaultSave();
     save.points = 1500;

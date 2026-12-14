@@ -58,6 +58,28 @@ describe('Import integrity', () => {
     expect(new GameWorld({ storage }).save).toEqual(world.save);
   });
 
+  it('runs bound exchange commands against the latest import and persists only successful changes', () => {
+    const storage = memoryStorage();
+    const world = new GameWorld({ storage, seed: 42 });
+    const { commandBuyWeapon, commandEquipWeapon, commandRepairTrauma } = world;
+    const repairs: string[] = [];
+    world.events.on('god_pillar', e => repairs.push(e.kind));
+    world.enterHub();
+    const save = { ...createDefaultSave('小满'), points: 3000, activeTraumas: ['fracture'] };
+    expect(world.importSaveJson(JSON.stringify(save))).toBe(true);
+    expect(commandBuyWeapon('shotgun_pump')).toBe(true);
+    expect(commandEquipWeapon('shotgun_pump', 0)).toBe(true);
+    expect(commandRepairTrauma('fracture')).toBe(true);
+    const stored = storage.getItem(SAVE_STORAGE_KEY);
+    expect(commandRepairTrauma('fracture')).toBe(false);
+    expect(storage.getItem(SAVE_STORAGE_KEY)).toBe(stored);
+    expect(repairs).toEqual(['repair']);
+    expect(new GameWorld({ storage }).save).toEqual(world.save);
+    expect(world.save.reincarnatorName).toBe('小满');
+    expect(world.save.equippedWeaponIds[0]).toBe('shotgun_pump');
+    expect(world.save.activeTraumas).toEqual([]);
+  });
+
   it.each(['getItem', 'setItem'] as const)('keeps playing and exporting if %s fails', method => {
     const storage = memoryStorage();
     storage[method] = () => { throw new Error('Storage unavailable'); };
