@@ -1,3 +1,4 @@
+import { addConsumable, consumeOne } from './Inventory';
 import {
   BLOODLINE_MAP, TECHNIQUE_MAP, CONTRACTS,
   PASSIVE_ITEM_MAP,
@@ -185,26 +186,11 @@ export function buyConsumable(save: SaveDataV1, consumableId: string): EconomyAc
   const def = CONSUMABLE_MAP.get(consumableId);
   if (!def) return { ok: false, save, message: '未知道具' };
 
-  const slots = save.equippedConsumables.map((s) => (s ? { ...s } : null)) as SaveDataV1['equippedConsumables'];
-
-  // Try stacking into existing slot first
-  let targetIdx = slots.findIndex((s) => s !== null && s.id === consumableId && s.count < def.maxStack);
-  if (targetIdx === -1) {
-    targetIdx = slots.findIndex((s) => s === null);
-  }
-  if (targetIdx === -1) {
-    return { ok: false, save, message: '道具快捷栏已满或该物品已达堆叠上限' };
-  }
+  const slots = addConsumable(save.equippedConsumables, def);
+  if (!slots) return { ok: false, save, message: '道具快捷栏已满或该物品已达堆叠上限' };
 
   const paid = payCost(save, def.cost);
   if (!paid) return { ok: false, save, message: '奖励点或支线剧情不足' };
-
-  const existing = slots[targetIdx];
-  if (existing) {
-    existing.count += 1;
-  } else {
-    slots[targetIdx] = { id: consumableId, count: 1 };
-  }
 
   return {
     ok: true,
@@ -341,18 +327,11 @@ export function storeConsumableToSafeBox(
     return { ok: false, save, message: `主神储物戒已满（上限 ${SAFE_BOX_CAPACITY} 格）` };
   }
   const def = CONSUMABLE_MAP.get(slot.id);
-  const nextConsumables = save.equippedConsumables.map((s) =>
-    s ? { ...s } : null
-  ) as SaveDataV1['equippedConsumables'];
-  const target = nextConsumables[slotIndex]!;
-  target.count -= 1;
-  if (target.count <= 0) nextConsumables[slotIndex] = null;
-
   return {
     ok: true,
     save: {
       ...save,
-      equippedConsumables: nextConsumables,
+      equippedConsumables: consumeOne(save.equippedConsumables, slotIndex),
       safeBoxItemIds: [...save.safeBoxItemIds, `item:${slot.id}`],
     },
     message: `已将【${def?.name ?? slot.id}】存入主神储物戒（死亡不掉落）`,
@@ -374,21 +353,8 @@ export function withdrawOrSellSafeBoxItem(
     if (!def) {
       return { ok: false, save, message: '未知储物戒物品' };
     }
-    const slots = save.equippedConsumables.map((s) =>
-      s ? { ...s } : null
-    ) as SaveDataV1['equippedConsumables'];
-    let targetIdx = slots.findIndex(
-      (s) => s !== null && s.id === consumableId && s.count < def.maxStack
-    );
-    if (targetIdx === -1) {
-      targetIdx = slots.findIndex((s) => s === null);
-    }
-    if (targetIdx === -1) {
-      return { ok: false, save, message: '道具快捷栏已满，无法取出' };
-    }
-    const existing = slots[targetIdx];
-    if (existing) existing.count += 1;
-    else slots[targetIdx] = { id: consumableId, count: 1 };
+    const slots = addConsumable(save.equippedConsumables, def);
+    if (!slots) return { ok: false, save, message: '道具快捷栏已满，无法取出' };
 
     return {
       ok: true,

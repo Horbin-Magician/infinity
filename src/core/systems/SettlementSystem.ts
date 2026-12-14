@@ -114,9 +114,7 @@ export function settleRun({
     dungeonRecords,
     points,
     sideQuests: extracted ? mergeSideQuests(save.sideQuests, earned) : save.sideQuests,
-    equippedConsumables: player.consumables.map((slot) =>
-      slot && slot.count > 0 ? { ...slot } : null
-    ) as SaveDataV1['equippedConsumables'],
+    equippedConsumables: [...player.consumables],
     activeTraumas: [...new Set([...save.activeTraumas, ...player.newTraumasThisRun])],
     completedSideQuestIds: [...new Set([...save.completedSideQuestIds, ...sideQuestsCompleted.map(s => s.id)])],
     safeBoxItemIds,

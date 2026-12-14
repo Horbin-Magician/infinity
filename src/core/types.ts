@@ -1,3 +1,4 @@
+import type { ConsumableSlots } from './systems/Inventory';
 import type {
   InteractableKind,
   RouteId,
@@ -12,11 +13,6 @@ export interface WeaponRuntimeState {
   weaponId: string;
   ammoInMag: number;
   reserveAmmo: number;
-}
-
-export interface ConsumableSlotRuntime {
-  id: string;
-  count: number;
 }
 
 export interface PlayerState {
@@ -58,12 +54,7 @@ export interface PlayerState {
   reloadDuration: number;
   perfectReloadUsed: boolean;
 
-  consumables: [
-    ConsumableSlotRuntime | null,
-    ConsumableSlotRuntime | null,
-    ConsumableSlotRuntime | null,
-    ConsumableSlotRuntime | null,
-  ];
+  consumables: ConsumableSlots;
   useItemTimer: number;
   useItemSlot: number | null;
 

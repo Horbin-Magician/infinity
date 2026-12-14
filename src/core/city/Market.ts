@@ -1,3 +1,4 @@
+import { addConsumable } from '../systems/Inventory';
 import { getConsumable, getWeapon } from '@/data';
 import type { ShopKind } from '@/data/dungeons/city';
 import type { PlayerState } from '../types';
@@ -24,12 +25,9 @@ export type Goods = {
 };
 
 export function grantItem(p: PlayerState, id: string) {
-  const def = getConsumable(id);
-  const stack = p.consumables.find(s => s?.id === id && s.count < def.maxStack);
-  if (stack) { stack.count++; return; }
-  const free = p.consumables.findIndex(s => !s);
-  if (free < 0) return '快捷栏已满';
-  p.consumables[free] = { id, count: 1 };
+  const slots = addConsumable(p.consumables, getConsumable(id));
+  if (!slots) return '快捷栏已满';
+  p.consumables = slots;
 }
 
 export function resupply(p: PlayerState, amount: number) {

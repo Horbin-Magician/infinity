@@ -44,7 +44,7 @@ function snapshotPlayer(p: PlayerState, enemies: EnemyEntity[]) {
         : 0,
     inPerfectReloadWindow: isInPerfectReloadWindow(p),
     perfectReloadUsed: p.perfectReloadUsed,
-    consumables: p.consumables.map(s => s ? { ...s } : null) as PlayerState['consumables'],
+    consumables: p.consumables,
     useItemProgress: useTime > 0 ? 1 - p.useItemTimer / useTime : 0,
     geneCharge: Math.round(p.geneCharge),
     geneLockTier: p.geneLockTier,

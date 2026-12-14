@@ -34,7 +34,7 @@ describe('branch conditions', () => {
   it('retries at the paid difficulty once with the route unlocked and no refund or double charge', () => {
     const { w, p, q, visit } = isolated('abyss_hive');
     expect(w.retryDungeon()).toBe(false);
-    p.consumables[0]!.count = 1;
+    p.consumables = [{ id: 'med_spray', count: 1 }, null, null, null];
     w.trackRoute('hunt');
     visit('hive_challenge');
     w.finishRun('died');

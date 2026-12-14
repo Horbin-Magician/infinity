@@ -1,17 +1,17 @@
-import { getBloodline, getEnemy, TECHNIQUE_MAP, type ConsumableDef } from '@/data';
+import { getBloodline, getConsumable, getEnemy, TECHNIQUE_MAP } from '@/data';
 import type { InputState } from '../InputState';
 import { dist } from '../math/vec2';
 import type { EnemyEntity, PlayerState } from '../types';
 import type { RunContext } from '../RunContext';
 import { applyDamageToEnemy, heal, stun } from './DamageSystem';
 import { hasPassiveItemEffect } from './PassiveItemEffects';
+import { consumeOne } from './Inventory';
 import { addGeneCharge } from './GeneLockSystem';
 
 type Point = { x: number; z: number };
 
 function warn(ctx: RunContext, text: string) {
   ctx.events.emit('toast', { level: 'warning', text });
-  return false;
 }
 
 function shield(p: PlayerState, amount: number, seconds: number) {
@@ -194,12 +194,98 @@ export function updateAbilities(ctx: RunContext, input: InputState) {
   events.emit('toast', { level: 'success', text: def.activeSkillName + (p.eyeOfHeavenTimer ? ' · 透视 6 秒' : ' · 已发动') });
 }
 
-// Return false to keep the item when the effect cannot be applied.
-export function useSpecialSupply(ctx: RunContext, input: InputState, def: ConsumableDef): boolean {
+function throwTarget(p: PlayerState, input: InputState) {
+  const distance = Math.min(7.5, dist(p.x, p.z, input.aimX, input.aimZ));
+  return { x: p.x + Math.cos(p.facingAngle) * distance, z: p.z + Math.sin(p.facingAngle) * distance };
+}
+
+function finishHealing(ctx: RunContext, index: number) {
   const { player: p, events } = ctx;
+  const slot = p.consumables[index];
+  if (!slot) return;
+  const def = getConsumable(slot.id);
+  if (def.effectType !== 'heal') return;
+  const restored = Math.min(p.maxHp - p.hp, def.effectValue);
+  const cleared = Math.min(p.viralToxin, 50);
+  p.hp += restored;
+  p.viralToxin -= cleared;
+  p.consumables = consumeOne(p.consumables, index);
+  events.emit('heal', { x: p.x, z: p.z, amount: restored });
+  const effects = [];
+  if (restored > 0) effects.push(`生命 +${restored}`);
+  if (cleared > 0) effects.push(`病毒 -${Math.ceil(cleared)}`);
+  events.emit('toast', { level: 'success', text: effects.join(' · ') || '止血完成' });
+}
+
+// Channelled healing spends the item on completion. Immediate effects only
+// spend a charge after their preconditions have passed.
+export function updateConsumables(ctx: RunContext, input: InputState, dt: number) {
+  const { player: p, events } = ctx;
+  if (p.useItemSlot !== null) {
+    const index = p.useItemSlot;
+    p.useItemTimer = Math.max(0, p.useItemTimer - dt);
+    if (p.useItemTimer > 0) return;
+    p.useItemSlot = null;
+    finishHealing(ctx, index);
+  }
+
+  const index = input.consumableSlotPressed;
+  if (index === null) return;
+  const slot = p.consumables[index];
+  if (!slot) return;
+  const def = getConsumable(slot.id);
   const { effectValue: value } = def;
-  let message = def.name;
+  let message: string | null = def.name;
   switch (def.effectType) {
+    case 'substitute_death':
+      events.emit('toast', { level: 'info', text: '【替死纸人】为被动道具，携带在快捷栏中即自动生效。' });
+      return;
+    case 'heal':
+      if (p.hp >= p.maxHp && p.viralToxin <= 0) {
+        events.emit('toast', { level: 'info', text: '生命值已满，无需使用止血喷雾' });
+        return;
+      }
+      p.useItemTimer = def.useTime;
+      p.useItemSlot = index;
+      return;
+    case 'grenade': {
+      const target = throwTarget(p, input);
+      ctx.grenades.push({
+        id: ctx.nextEntityId(), x: p.x, z: p.z, startX: p.x, startZ: p.z,
+        targetX: target.x, targetZ: target.z, fuseTimer: def.duration, maxFuse: def.duration,
+        damage: value, radius: def.radius,
+      });
+      events.emit('toast', { level: 'warning', text: '高爆破片手雷已投出！' });
+      message = null;
+      break;
+    }
+    case 'flare': {
+      const target = throwTarget(p, input);
+      const at = ctx.nav.resolveCircleCollision(target.x, target.z, .25);
+      ctx.flares.push({ id: ctx.nextEntityId(), ...at, radius: def.radius, remainingSec: def.duration });
+      events.emit('flare_deployed', { ...at, radius: def.radius });
+      message = null;
+      break;
+    }
+    case 'seal_ghost': {
+      const at = throwTarget(p, input);
+      let hits = 0;
+      for (const enemy of ctx.enemies) {
+        if (enemy.hp <= 0 || dist(at.x, at.z, enemy.x, enemy.z) > def.radius + enemy.radius) continue;
+        stun(enemy, def.duration);
+        applyDamageToEnemy(ctx, enemy, 25, 'occult', 0, 0, false);
+        hits++;
+      }
+      events.emit('seal_cast', { ...at, radius: def.radius });
+      message = hits ? `镇魂定身符命中 ${hits} 个目标（定身 ${def.duration}s）！` : '镇魂符已掷出';
+      break;
+    }
+    case 'shield':
+      p.shield = value;
+      p.shieldTimer = def.duration;
+      events.emit('toast', { level: 'info', text: `光学护盾展开：+${value} 临时护盾（持续 ${def.duration}s）` });
+      message = null;
+      break;
     case 'restore_spirit':
       if (p.spirit >= p.maxSpirit) return warn(ctx, '灵力已满');
       p.spirit = Math.min(p.maxSpirit, p.spirit + value);
@@ -214,15 +300,15 @@ export function useSpecialSupply(ctx: RunContext, input: InputState, def: Consum
       break;
     case 'coffee':
       p.stamina = p.maxStamina;
-      p.hasteTimer = Math.max(p.hasteTimer, def.duration!);
+      p.hasteTimer = Math.max(p.hasteTimer, def.duration);
       break;
     case 'charge':
       if (p.geneActiveTimer || p.geneCharge >= 100) return warn(ctx, '目前无法充能');
       p.geneCharge = Math.min(100, p.geneCharge + value);
       break;
     case 'ice':
-      pulse(ctx, p, def.radius!, e => {
-        e.slowTimer = Math.max(e.slowTimer, def.duration!);
+      pulse(ctx, p, def.radius, e => {
+        e.slowTimer = Math.max(e.slowTimer, def.duration);
         applyDamageToEnemy(ctx, e, value, 'occult', 0, 0, false);
       });
       break;
@@ -231,7 +317,7 @@ export function useSpecialSupply(ctx: RunContext, input: InputState, def: Consum
       ctx.alertEnemiesAt(at.x, at.z, value);
       events.emit('sound_ripple', { ...at, radius: value, source: 'player', intensity: 1 });
       events.emit('novelty', { cue: 'duck' });
-      pulse(ctx, at, def.radius!, e => stun(e, def.duration!));
+      pulse(ctx, at, def.radius, e => stun(e, def.duration));
       message = '嘎！浴鸭申请加入调查。';
       break;
     }
@@ -257,15 +343,14 @@ export function useSpecialSupply(ctx: RunContext, input: InputState, def: Consum
       message += ' · 本局收益 −100';
       break;
     case 'sweep': {
-      const count = clearShots(ctx, def.radius!, false);
+      const count = clearShots(ctx, def.radius, false);
       if (!count) return warn(ctx, '附近没有可清除的飞弹');
       p.spirit = Math.min(p.maxSpirit, p.spirit + value * count);
       message += ` · 清除 ${count} 枚`;
-      events.emit('seal_cast', { x: p.x, z: p.z, radius: def.radius! });
+      events.emit('seal_cast', { x: p.x, z: p.z, radius: def.radius });
       break;
     }
-    default: return false;
   }
-  events.emit('toast', { level: 'success', text: message });
-  return true;
+  p.consumables = consumeOne(p.consumables, index);
+  if (message) events.emit('toast', { level: 'success', text: message });
 }

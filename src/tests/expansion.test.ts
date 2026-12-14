@@ -103,7 +103,7 @@ it.each(VALIDATED_CONSUMABLES.slice(6))('applies one $name and persists its rema
   p.spirit = 5;
   p.sanity = 5;
   p.viralToxin = 50;
-  p.consumables[3] = { id: item.id, count: 2 };
+  p.consumables = [null, null, null, { id: item.id, count: 2 }];
   w.quest!.pointsEarnedInRun = 100;
   if (item.id === 'broom') shot();
   tick({ consumableSlotPressed: 3 });
@@ -129,12 +129,12 @@ it.each(VALIDATED_CONSUMABLES.slice(6))('applies one $name and persists its rema
 it('keeps failed supplies and skills, including mutually exclusive time effects', () => {
   const { p, tick } = setup('mortal', 'mirror');
   for (const id of ['broom', 'dew', 'earbuds', 'antidote', 'hotpot', 'iou']) {
-    p.consumables[3] = { id, count: 1 };
+    p.consumables = [null, null, null, { id, count: 1 }];
     tick({ techniquePressed: true, consumableSlotPressed: 3 });
     expect(p.techniqueCooldown).toBe(0);
     expect(p.consumables[3]).toEqual({ id, count: 1 });
   }
-  p.consumables[3] = { id: 'hourglass', count: 1 };
+  p.consumables = [null, null, null, { id: 'hourglass', count: 1 }];
   p.geneCharge = 100;
   tick({ geneLockPressed: true, consumableSlotPressed: 3 });
   expect(p.stasisTimer).toBe(0);
@@ -218,7 +218,7 @@ it('stacks roll call with the bell and awards critical hit earnings', () => {
 it('borrows a cat life once before spending a substitute', () => {
   const { p, e, tick } = setup('cat');
   p.hp = 1;
-  p.consumables[3] = { id: 'paper_substitute', count: 1 };
+  p.consumables = [null, null, null, { id: 'paper_substitute', count: 1 }];
   for (let i = 0; i < 2; i++) {
     p.invulnTimer = 0;
     e.state = 'windup';

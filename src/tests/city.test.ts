@@ -186,7 +186,8 @@ describe('the streets before the hive', () => {
     const clinic = point('shop', 1);
     use(clinic);
     expect(w.buyInCity(0)).toMatch(/已满/);
-    p.consumables.fill({ id:'duck', count:1 });
+    const duck = { id: 'duck', count: 1 };
+    p.consumables = [duck, duck, duck, duck];
     expect(w.buyInCity(1)).toMatch(/已满/);
     expect(city.wallet.tickets).toBe(5);
     p.hp -= 25;
@@ -210,10 +211,11 @@ describe('the streets before the hive', () => {
     expect(hidden(42)).toHaveLength(9);
     use(point('lost', 0));
     expect(w.activeNoteModal?.lostWard).toBe(0);
-    p.consumables.fill({ id:'duck', count:1 });
+    const duck = { id: 'duck', count: 1 };
+    p.consumables = [duck, duck, duck, duck];
     expect(city.resolveFind(0, true)).toBe('快捷栏已满');
     expect(city.stats.finds).toBe(0);
-    p.consumables[2] = null;
+    p.consumables = [duck, duck, null, duck];
     expect(city.resolveFind(0, true)).toBeNull();
     expect(p.consumables[2]).toEqual({ id: LOST_PROPERTY[0].item, count: 1 });
     expect(city.resolveFind(0, true)).toBeTruthy();

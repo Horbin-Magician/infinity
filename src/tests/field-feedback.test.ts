@@ -11,6 +11,44 @@ function isolatedWorld() {
   return world;
 }
 
+it('shares the belt between snapshots until use and keeps the original save intact through the last charge', () => {
+  const world = isolatedWorld();
+  const before = world.getSnapshot().player!.consumables;
+  expect(world.getSnapshot().player!.consumables).toBe(before);
+  const use = () => world.tick(.02, { ...createEmptyInput(), consumableSlotPressed: 1 });
+  use();
+  const after = world.getSnapshot().player!.consumables;
+  use();
+  expect(world.player!.consumables[1]).toBeNull();
+  expect(after[1]!.count).toBe(1);
+  expect(before[1]!.count).toBe(2);
+  expect(world.save.equippedConsumables[1]!.count).toBe(2);
+  expect(world.flares).toHaveLength(2);
+  world.finishRun('extracted');
+  expect(world.save.equippedConsumables[1]).toBeNull();
+});
+
+it('pauses a channelled item without spending it or accepting another charge until completion', () => {
+  const world = isolatedWorld();
+  const p = world.player!;
+  p.hp -= 40;
+  const step = () => world.tick(.05, createEmptyInput());
+  world.tick(.05, { ...createEmptyInput(), consumableSlotPressed: 0 });
+  for (let i = 0; i < 12; i++) step();
+  expect(world.getSnapshot().player!.useItemProgress).toBeCloseTo(.5);
+  world.togglePause(true);
+  for (let i = 0; i < 30; i++) step();
+  expect(world.getSnapshot().player!.useItemProgress).toBeCloseTo(.5);
+  expect(p.consumables[0]?.count).toBe(2);
+  world.togglePause(false);
+  world.tick(.05, { ...createEmptyInput(), consumableSlotPressed: 1 });
+  expect(world.flares).toHaveLength(0);
+  for (let i = 0; i < 12; i++) step();
+  expect(p.consumables[0]?.count).toBe(1);
+  expect(p.hp).toBe(p.maxHp);
+  expect(world.getSnapshot().player!.useItemProgress).toBe(0);
+});
+
 it('reports actual healing rather than the theoretical maximum', () => {
   const world = isolatedWorld();
   const player = world.player!;

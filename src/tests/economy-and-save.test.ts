@@ -18,6 +18,23 @@ import { createDefaultSave, SAVE_STORAGE_KEY, SaveManager } from '@/core/save/Sa
 import { memoryStorage } from './memoryStorage';
 
 describe('Economy & Dual Currency System', () => {
+  it('fills a partial stack first and refuses purchases and withdrawals when the last slot fills', () => {
+    const save = createDefaultSave();
+    save.equippedConsumables = [null, { id: 'med_spray', count: 2 }, { id: 'dew', count: 1 }, { id: 'duck', count: 1 }];
+    save.safeBoxItemIds = ['item:med_spray', 'item:antidote'];
+    const purchase = buyConsumable(save, 'med_spray');
+    expect(purchase.ok).toBe(true);
+    expect(purchase.save.equippedConsumables[0]).toBeNull();
+    expect(purchase.save.equippedConsumables[1]?.count).toBe(3);
+    expect(save.equippedConsumables[1]?.count).toBe(2);
+    const full = withdrawOrSellSafeBoxItem(purchase.save, 0);
+    expect(full.ok).toBe(true);
+    expect(full.save.equippedConsumables[0]).toEqual({ id: 'med_spray', count: 1 });
+    expect(buyConsumable(full.save, 'antidote')).toMatchObject({ ok: false, save: full.save });
+    expect(withdrawOrSellSafeBoxItem(full.save, 0)).toMatchObject({ ok: false, save: full.save });
+    expect(full.save.safeBoxItemIds).toEqual(['item:antidote']);
+  });
+
   it('breaks down higher-rank side quests into lower ranks (1 C = 3 D)', () => {
     const wallet = { D: 0, C: 1, B: 0, A: 0, S: 0 };
     expect(getAvailableRankEquivalent(wallet, 'D')).toBe(3);

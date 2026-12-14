@@ -1,9 +1,9 @@
-import { getConsumable, getWeapon } from '@/data';
+import { getWeapon } from '@/data';
 import type { InputState } from '../InputState';
 import { angleDiff, dist, pointToSegmentDistance } from '../math/vec2';
 import type { RunContext } from '../RunContext';
 import type { EnemyEntity, GrenadeEntity, PlayerState, WeaponRuntimeState } from '../types';
-import { updateAbilities, useSpecialSupply } from './AbilitySystem';
+import { updateAbilities, updateConsumables } from './AbilitySystem';
 import { applyDamageToEnemy, applyDamageToPlayer, heal, stun } from './DamageSystem';
 import { addGeneCharge } from './GeneLockSystem';
 import { hasPassiveItemEffect } from './PassiveItemEffects';
@@ -80,37 +80,7 @@ export function updateCombat(
     events.emit('reload', { weaponId: weapon.id, state: 'start' });
   }
 
-  // Channeling consumable (e.g. med_spray)
-  if (player.useItemTimer > 0 && player.useItemSlot !== null) {
-    player.useItemTimer = Math.max(0, player.useItemTimer - playerDt);
-    if (player.useItemTimer === 0) {
-      const slot = player.consumables[player.useItemSlot];
-      if (slot && slot.count > 0) {
-        const cDef = getConsumable(slot.id);
-        if (cDef.effectType === 'heal') {
-          const restored = Math.min(player.maxHp - player.hp, cDef.effectValue);
-          const cleared = Math.min(player.viralToxin, 50);
-          player.hp += restored;
-          player.viralToxin -= cleared;
-          events.emit('heal', { x: player.x, z: player.z, amount: restored });
-          const effects = [];
-          if (restored > 0) effects.push(`生命 +${restored}`);
-          if (cleared > 0) effects.push(`病毒 -${Math.ceil(cleared)}`);
-          events.emit('toast', { level: 'success', text: effects.join(' · ') || '止血完成' });
-        }
-        slot.count -= 1;
-        if (slot.count <= 0) {
-          player.consumables[player.useItemSlot] = null;
-        }
-      }
-      player.useItemSlot = null;
-    }
-  }
-
-  // Trigger consumable slot (1-4)
-  if (input.consumableSlotPressed !== null && player.useItemTimer <= 0) {
-    useConsumableSlot(ctx, input.consumableSlotPressed, input);
-  }
+  updateConsumables(ctx, input, playerDt);
 
   // Firing / Melee Attack
   const wantsFire = input.firePressed || input.fireDown || queued;
@@ -417,103 +387,6 @@ function performMeleeAttack(ctx: RunContext, weapon: ReturnType<typeof getWeapon
     });
     ctx.alertEnemiesAt(player.x, player.z, weapon.noiseRadius);
   }
-}
-
-function useConsumableSlot(ctx: RunContext, slotIndex: 0 | 1 | 2 | 3, input: InputState): void {
-  const { player, events } = ctx;
-  const slot = player.consumables[slotIndex];
-  if (!slot || slot.count <= 0) return;
-
-  const def = getConsumable(slot.id);
-
-  if (def.effectType === 'substitute_death') {
-    events.emit('toast', {
-      level: 'info',
-      text: '【替死纸人】为被动道具，携带在快捷栏中即自动生效。',
-    });
-    return;
-  }
-
-  if (def.effectType === 'heal') {
-    if (player.hp >= player.maxHp && player.viralToxin <= 0) {
-      events.emit('toast', { level: 'info', text: '生命值已满，无需使用止血喷雾' });
-      return;
-    }
-    player.useItemTimer = def.useTime;
-    player.useItemSlot = slotIndex;
-    return;
-  }
-
-  const throwDist = Math.min(7.5, dist(player.x, player.z, input.aimX, input.aimZ));
-  const targetX = player.x + Math.cos(player.facingAngle) * throwDist;
-  const targetZ = player.z + Math.sin(player.facingAngle) * throwDist;
-
-  switch (def.effectType) {
-    case 'grenade': {
-      const fuse = def.duration ?? 1.4;
-      ctx.grenades.push({
-        id: ctx.nextEntityId(),
-        x: player.x,
-        z: player.z,
-        startX: player.x,
-        startZ: player.z,
-        targetX,
-        targetZ,
-        fuseTimer: fuse,
-        maxFuse: fuse,
-        damage: def.effectValue,
-        radius: def.radius ?? 3.8,
-      });
-      events.emit('toast', { level: 'warning', text: '高爆破片手雷已投出！' });
-      break;
-    }
-    case 'flare': {
-      const resolved = ctx.nav.resolveCircleCollision(targetX, targetZ, 0.25);
-      ctx.flares.push({
-        id: ctx.nextEntityId(),
-        x: resolved.x,
-        z: resolved.z,
-        radius: def.radius ?? 8,
-        remainingSec: def.duration ?? 25,
-      });
-      events.emit('flare_deployed', { x: resolved.x, z: resolved.z, radius: def.radius ?? 8 });
-      break;
-    }
-    case 'seal_ghost': {
-      const stunRadius = def.radius ?? 4.5;
-      const stunDur = def.duration ?? 3.5;
-      let hitCount = 0;
-      for (const enemy of ctx.enemies) {
-        if (enemy.hp <= 0) continue;
-        if (dist(targetX, targetZ, enemy.x, enemy.z) <= stunRadius + enemy.radius) {
-          enemy.stunTimer = Math.max(enemy.stunTimer, stunDur);
-          enemy.state = 'stunned';
-          enemy.windupTimer = 0;
-          applyDamageToEnemy(ctx, enemy, 25, 'occult', 0, 0, false);
-          hitCount++;
-        }
-      }
-      events.emit('seal_cast', { x: targetX, z: targetZ, radius: stunRadius });
-      events.emit('toast', {
-        level: 'success',
-        text: hitCount > 0 ? `镇魂定身符命中 ${hitCount} 个目标（定身 ${stunDur}s）！` : '镇魂符已掷出',
-      });
-      break;
-    }
-    case 'shield': {
-      player.shield = def.effectValue;
-      player.shieldTimer = def.duration ?? 12;
-      events.emit('toast', {
-        level: 'info',
-        text: `光学护盾展开：+${def.effectValue} 临时护盾（持续 ${def.duration ?? 12}s）`,
-      });
-      break;
-    }
-    default:
-      if (!useSpecialSupply(ctx, input, def)) return;
-  }
-  slot.count--;
-  if (slot.count <= 0) player.consumables[slotIndex] = null;
 }
 
 function detonateGrenade(ctx: RunContext, g: GrenadeEntity): void {

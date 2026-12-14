@@ -73,9 +73,7 @@ export function createPlayer(save: SaveDataV1, spawnPos: Vec2): PlayerState {
     reloadTimer: 0,
     reloadDuration: 0,
     perfectReloadUsed: false,
-    consumables: save.equippedConsumables.map((s) =>
-      s ? { id: s.id, count: s.count } : null
-    ) as PlayerState['consumables'],
+    consumables: save.equippedConsumables,
     useItemTimer: 0,
     useItemSlot: null,
     techniqueId: save.equippedTechniqueId,

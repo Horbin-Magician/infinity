@@ -1,3 +1,4 @@
+import { consumeOne } from './Inventory';
 import { getBloodline, getDamageMultiplier, getEnemy, TRAUMA_MAP, type DamageType, type TraumaId } from '@/data';
 import type { EventBus } from '../EventBus';
 import { dist } from '../math/vec2';
@@ -258,9 +259,7 @@ export function applyDamageToPlayer(
       (slot) => slot !== null && slot.id === 'paper_substitute' && slot.count > 0
     );
     if (subIdx !== -1) {
-      const slot = player.consumables[subIdx]!;
-      slot.count -= 1;
-      if (slot.count <= 0) player.consumables[subIdx] = null;
+      player.consumables = consumeOne(player.consumables, subIdx);
       player.invulnTimer = 2.0;
       player.hp = Math.max(player.hp, Math.round(player.maxHp * 0.25));
       ctx.events.emit('toast', {

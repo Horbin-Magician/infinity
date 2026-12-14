@@ -1,3 +1,4 @@
+import { availableSlot } from '@/core/systems/Inventory';
 import { Play, X, ZoomIn, Search } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import {
@@ -130,7 +131,7 @@ export function HubExchangeTab({ save, initial, preview, previewId }: {
         })}
         {category === 'supplies' && VALIDATED_CONSUMABLES.filter(matches).map(item => {
           const held = save.equippedConsumables.reduce((n, slot) => n + (slot?.id === item.id ? slot.count : 0), 0);
-          const space = save.equippedConsumables.some(slot => !slot || (slot.id === item.id && slot.count < item.maxStack));
+          const space = availableSlot(save.equippedConsumables, item) >= 0;
           return (
             <Product key={item.id} item={item} stats={`已携带 ${held}　每格上限 ${item.maxStack}`}>
               <Purchase save={save} cost={item.cost} onBuy={() => store.buyConsumable(item.id)} full={!space} />
