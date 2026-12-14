@@ -16,7 +16,8 @@ npm run dev
 打开终端显示的本地地址（默认 http://localhost:5173）。请使用支持 WebGL 2 的桌面浏览器，建议窗口至少 1280 × 720。
 
 ```sh
-npm test          # 游戏规则、经济、存档与远征回归测试
+npm test         # 游戏规则、经济、存档与远征回归测试
+npm run bench    # 固定地图的寻路、视线、模拟与角色创建基准
 npm run build    # TypeScript 检查 + 生产构建，输出到 dist/
 npm run preview  # 本地运行生产构建
 ```

@@ -1,163 +1,74 @@
-# 《无限》纯 AI 工作流技术架构与开发规范
+# 《无限》技术架构与开发规范
 
-> **核心原则**：整个项目必须 **100% 纯代码与纯文本数据驱动**、**逻辑与渲染严格解耦**、**强类型编译零模糊**、**支持无头单元测试与自动化视觉自检**，让 AI 能够端到端完成编码、构筑数据、调试与验证。
+项目使用严格模式 TypeScript、React 19、Zustand、Three.js、Web Audio、Zod 和 Vite。生产构建输出到 `dist/`，可由静态服务器直接托管。游戏状态由模拟层维护，界面和渲染器各自按需要的频率读取。
 
----
+## 运行入口
 
-## 1. 技术栈选型（方案 A）
+1. [App](../src/App.tsx) 先显示标题、指南和设置。首次离开标题时加载 [PlayScreens](../src/ui/PlayScreens.tsx) 及其样式。主神空间、远征和结算共用这份界面代码。
+2. [useGameRuntime](../src/ui/useGameRuntime.ts) 在主神空间和远征时加载 `ThreeViewport` 并调度动画帧。标题和结算不运行帧循环。离开远征会清掉本局场景，保留可复用的渲染器和角色模板。
+3. [gameControls](../src/ui/gameControls.ts) 将键鼠写入 `InputState`，在失焦、暂停、打开腕表或切换界面时清空按键。无头测试可以直接构造输入。
+4. [GameWorld](../src/core/GameWorld.ts) 推进模拟，渲染器读取实时实体。界面通过 [store](../src/ui/store.ts) 获取 [快照](../src/core/snapshot.ts)，通常约每 50 毫秒更新一次。换手、格挡、瞄准和打开对话框等变化立即同步。音乐沿用快照里的首领与任务状态。
 
-| 层级 | 选型 | 选型理由（纯 AI 工作流视角） |
-| :--- | :--- | :--- |
-| **语言与构建** | **TypeScript 5 (strict) + Vite** | 强类型检查是 AI 写大型游戏逻辑的最强护栏；Vite 毫秒级热更新，零编辑器启动等待 |
-| **3D 渲染引擎** | **Three.js（原生 TS 模块封装）** | 生态最成熟、AI 对 Three.js API 掌握度接近 100%；避免 R3F 混入 React 渲染循环导致的 60fps 抖动 |
-| **UI 与 HUD 层** | **React 19 + Tailwind CSS** | 无限流包含大量重度 UI（主神兑换树、腕表、规则纸条、背包、结算单），HTML/CSS 开发效率与质感碾压传统游戏引擎 |
-| **状态桥接** | **Zustand（轻量只读快照）** | Engine 层以 60fps 独立运行，仅在数值变化或低频（10~20Hz）向 UI 推送快照，杜绝 React 拖慢帧率 |
-| **物理与寻路** | **自研轻量 2.5D 碰撞（圆形/AABB + 空间哈希）+ 网格 A* 寻路** | 俯视角 3D 地图本质是 2D 导航平面 + 高度层；纯 TS 实现 100% 确定性、零 WASM 异步加载坑、可直接跑无头单测 |
-| **数据校验** | **Zod** | 对所有血统、武器、副本、存档 JSON 做运行时与类型双重校验，防止 AI 批量扩充内容时写错字段 |
-| **音频系统** | **Howler.js 或 Web Audio API 封装** | 支持空间 3D 衰减音效、程序化合成占位音效（MVP 阶段无需外部音频文件即可发声） |
-| **自动化测试** | **Vitest + Playwright** | Vitest 跑无头战斗/经济/规则模拟测试；Playwright 拉起真实页面截图，让 AI“看到画面”自主查错 |
-| **PC 桌面打包** | **Tauri 2** | 开发期纯浏览器快速迭代；发布期一键封装为标准 PC 单机客户端（本地安全存档、无边框全屏、Steamworks 扩展） |
+## 模拟层
 
----
+`src/core/` 不依赖 React、DOM 或 Three.js。测试使用 `new GameWorld({ storage: null, seed: 42 })` 创建可复现的独立世界。游戏系统接收 [RunContext](../src/core/RunContext.ts) 中的当前区域引用，切换区域后重新取得上下文。长期进度由 `GameWorld` 统一提交。
 
-## 2. 核心架构原则：渲染与模拟严格解耦
+| 模块 | 职责 |
+| --- | --- |
+| [RunSetup](../src/core/systems/RunSetup.ts) 和 [EncounterSystem](../src/core/systems/EncounterSystem.ts) | 从存档生成玩家和任务，按种子、房间与触发条件生成敌人 |
+| [MovementSystem](../src/core/systems/MovementSystem.ts) 和 [GeneLockSystem](../src/core/systems/GeneLockSystem.ts) | 移动、碰撞、闪避、姿态和时间缩放 |
+| [CombatSystem](../src/core/systems/CombatSystem.ts)、[AbilitySystem](../src/core/systems/AbilitySystem.ts) 和 [DamageSystem](../src/core/systems/DamageSystem.ts) | 处理操作与技能，统一计算命中效果、伤害、治疗、创伤和死亡 |
+| [EnemyAISystem](../src/core/systems/EnemyAISystem.ts) 和 [RuleSystem](../src/core/systems/RuleSystem.ts) | 感知、追踪、预警和位面规则 |
+| [InteractionSystem](../src/core/systems/InteractionSystem.ts) 和 [QuestSystem](../src/core/systems/QuestSystem.ts) | 生成交互点，按距离与视线选择目标，处理任务进度和撤离 |
+| [CitySystem](../src/core/city/CitySystem.ts) 和 [HiveLockdown](../src/core/systems/HiveLockdown.ts) | 管理临湾市委托和街区变化，将通话记录带入蜂巢地下 |
+| [Inventory](../src/core/systems/Inventory.ts) | 统一商店、储物戒、城市补给与战斗的堆叠规则。快捷栏只在内容变化时替换，快照可以共享先前的只读数据 |
+| [EconomySystem](../src/core/systems/EconomySystem.ts) 和 [SettlementSystem](../src/core/systems/SettlementSystem.ts) | 处理交易、复活和轮回进度，按同一次结算生成收据和下一份存档 |
 
-这是纯 AI 开发 3D 游戏最关键的架构边界：
+`GameWorld.tick` 接受以秒为单位的帧间隔，限制在 0 到 0.05 秒。系统按各自的时间比例使用 `worldDt`、`playerDt` 或真实帧间隔。腕表将两种时间缩至 15%，暂停和阅读文献会冻结倒计时及通知。致死事件会中止本帧后续系统，避免结算后追加命中或奖励。
 
-```text
-┌────────────────────────────────────────────────────────────────────┐
-│                       React + Tailwind UI 层                        │
-│  主神空间面板 / 主神腕表(Tab) / 规则弹窗 / 血条弹药HUD / 结算页面     │
-└───────────────────────────────▲────────────────────────────────────┘
-                                │ 订阅只读 UI Snapshot / 派发 PlayerCommand
-┌───────────────────────────────┴────────────────────────────────────┐
-│                  GameCore（纯 TS 无头模拟层 - 无 DOM/WebGL 依赖）     │
-│  • FixedStep Loop (支持 timeScale: 0.15 腕表慢放 / 0.5 基因锁)       │
-│  • EntityManager (Player, Enemy, Projectile, Pickup, Interactable) │
-│  • CombatSystem (伤害计算、伤害类型抗性矩阵、基因锁、创伤状态)         │
-│  • RuleEngine (副本世界规则状态机：断电、声波吸引、红烛静止检定)       │
-│  • QuestSystem (主线倒计时、隐藏支线触发器、撤离判定)                  │
-│  • DungeonBuilder (房间网格拼接 + 碰撞网格 + A* 寻路图生成)           │
-│  • Economy & SaveManager (奖励点/支线货币、安全箱、本地 JSON 存档)    │
-└───────────────────────────────▲────────────────────────────────────┘
-                                │ 读取 Entity 状态 / 监听视觉音效事件
-┌───────────────────────────────┴────────────────────────────────────┐
-│                   Render & Audio 表现层（Three.js + WebAudio）       │
-│  • SceneManager (3D 相机平滑跟随、屏幕震动、后处理滤镜)               │
-│  • VisionRenderer (手电 SpotLight + 2D 射线/Shader 战争迷雾遮罩)     │
-│  • MeshFactory (占位程序化几何体 <-> .glb 外部模型无缝热替换)         │
-│  • VFXSystem (枪口火光、弹道拖尾、声波涟漪、符箓特效、主神光柱)        │
-└────────────────────────────────────────────────────────────────────┘
+### 导航与视线
+
+[GridNav](../src/core/nav/GridNav.ts) 维护 XZ 平面的碰撞、门、探索状态和视线。射线按网格边界前进。开关门或拆墙会改变 `topologyRevision`，首次探索新格才会改变 `explorationRevision`。导航和迷雾按这些变化更新。
+
+[GridSearch](../src/core/nav/GridSearch.ts) 为每张地图按需分配一组可复用数组。八方向 A* 使用带索引的最小堆和八方向距离估算，禁止穿过被墙阻挡的对角线。导航优先选择可通行路线，必要时才把关闭的门视为可开启，提示玩家开门。规划不会改变实际门状态。
+
+### 数据与存档
+
+内容配置位于 [src/data](../src/data/)。定义新内容时同步维护 [Zod 约束](../src/data/schemas.ts)、数据条目及引用完整性测试。[SaveManager](../src/core/save/SaveManager.ts) 在读取和导入时校验存档结构、位面难度、装备归属和道具数量。当前格式沿用 `project_infinity_save_v1`，不再迁移旧字段。存储不可用或原档无法读取时保留内存进度。确认重置或导入有效存档前，不自动覆盖无法读取的原文。
+
+## 渲染和资源寿命
+
+- [ThreeViewport](../src/render/ThreeViewport.ts) 管理渲染器、相机、场景切换与灯光。暂停时只在首次绘制、窗口变化或模型加载等需要更新时重绘。
+- [MeshRegistry](../src/render/MeshRegistry.ts) 为一个视口缓存清单和 GLB 模板。主神空间请求旅人，进入地图后按角色清单加载所需敌人。下载期间显示程序模型，替换时保留当前装备与预警。模型结构见[制作与验收指南](09-MODEL-PIPELINE.md)。
+- [InteriorScene](../src/render/InteriorScene.ts) 负责室内实例化批次、机关、照明效果与迷雾。[CityScene](../src/render/CityScene.ts) 管理街区、路网与城市事件。静态节点在建场时取得引用。
+- [FieldEntities](../src/render/FieldEntities.ts) 仅为首次进入视野的敌人创建实例，复用仍存活的模型，移除过期实体和死亡动画。共用的几何体及贴图由持有它们的模板或注册表释放。场景资源随根节点统一清理。
+- [EventBus](../src/core/EventBus.ts) 将模拟事件交给声音、特效和界面。新监听器要在解绑或卸载时移除。
+
+## 验证
+
+```sh
+npm run typecheck
+npm test
+npm run build
+npm run bench -- --no-file-parallelism
 ```
 
-### 为什么要坚持“GameCore 零 Three.js 依赖”？
-1. **AI 可以用 Vitest 秒级验证游戏逻辑**：例如直接写测试“装备血族+霰弹枪打民俗鬼怪，验证物理 70% 减伤是否生效”、“红烛熄灭期间玩家移动是否触发规则惩罚”、“死亡后安全箱物品是否保留”。
-2. **代码边界清晰，防屎山**：AI 修改 UI 样式不会弄坏 3D 相机，修改 Three.js 灯光不会弄坏战斗数值。
-3. **易于替换美术资源**：表现层只根据 `entity.visualKey` 查表渲染模型，从方块占位升级到精细 `.glb` 模型时，核心逻辑代码**一行都不用改**。
+基准包含固定种子 42 的临湾市导航、360 条视线、240 帧模拟与 20 Hz 快照，以及角色创建、切装和释放。它们只测无头 CPU 耗时。比较时在同一台机器上串行运行，可用 `--outputJson` 保存结果，再用 `--compare` 读取。
 
----
+实际画面请运行 `npm run dev:review`，打开[固定场景](http://127.0.0.1:5174/review/index.html?state=art&theme=zero_express&pose=walk&weapon=peachwood_sword&effect=shield&count=16)。保持相同窗口尺寸和设备像素比，预热 60 帧后读取 240 个样本，记录平均帧间隔、P95、绘制次数和资源计数。连续重置并跨图返回，检查模型、遮挡、预警、释放和暂停。角色修改还需运行 `npm run model:check` 与 `npm run cast:check`。
 
-## 3. 推荐目录结构
+### 2026-12-14 性能复测
 
-```text
-infinity/
-├── docs/                           # 设计文档、架构文档与数值规范
-├── public/
-│   └── assets/                     # 外部资源（.glb 模型、图标、音效；MVP期允许为空）
-├── src/
-│   ├── data/                       # 【纯数据驱动层】AI 可批量生成和扩充内容
-│   │   ├── schemas.ts              # Zod Schema 与 TypeScript 类型定义
-│   │   ├── bloodlines.ts           # 血统配置表
-│   │   ├── weapons.ts              # 武器与法器配置表
-│   │   ├── consumables.ts          # 底牌消耗品配置表
-│   │   ├── enemies.ts              # 怪物与 Boss 配置表
-│   │   ├── rules.ts                # 世界规则与词条配置表
-│   │   └── dungeons/               # 副本与房间模块模板
-│   │       ├── hive.ts             # 副本一：《深渊蜂巢》
-│   │       └── manor.ts            # 副本二：《槐阴囍宅》
-│   ├── core/                       # 【无头游戏逻辑层】零 DOM / 零 Three.js 依赖
-│   │   ├── GameWorld.ts            # 世界状态容器与固定步长 Tick
-│   │   ├── InputState.ts           # 键鼠输入抽象（支持自动化回放/测试注入）
-│   │   ├── EventBus.ts             # 类型安全事件总线（开火、声波、触发支线等）
-│   │   ├── math/                   # 2D/3D 向量、射线检测、碰撞工具
-│   │   ├── nav/                    # 网格地图与 A* 寻路器
-│   │   ├── systems/                # 独立系统模块
-│   │   │   ├── MovementSystem.ts
-│   │   │   ├── CombatSystem.ts
-│   │   │   ├── GeneLockSystem.ts
-│   │   │   ├── EnemyAISystem.ts
-│   │   │   ├── RuleSystem.ts
-│   │   │   ├── QuestSystem.ts
-│   │   │   └── EconomySystem.ts
-│   │   └── save/                   # 存档序列化与版本迁移
-│   ├── render/                     # 【Three.js 3D 表现层】
-│   │   ├── ThreeViewport.ts        # WebGLRenderer、俯视角相机、抗锯齿与后处理
-│   │   ├── FogOfWarPass.ts         # 手电视野锥 + 战争迷雾遮罩渲染
-│   │   ├── MeshRegistry.ts         # 程序化占位模型 / .glb 资源加载与缓存
-│   │   ├── VFXManager.ts           # 粒子、枪焰、声波涟漪、主神回归光柱
-│   │   └── AudioManager.ts         # WebAudio 程序化音效与音频资产播放
-│   ├── ui/                         # 【React + Tailwind UI 层】
-│   │   ├── store.ts                # Zustand 状态桥接
-│   │   ├── hud/                    # 局内 HUD、基因锁条、规则警示条
-│   │   ├── watch/                  # Tab 慢动作主神腕表（任务/规则/背包/弹药）
-│   │   ├── hub/                    # 主神空间交互界面（兑换树/修复/出征）
-│   │   └── screens/                # 标题页、结算页、死亡/偿债页
-│   ├── tests/                      # Vitest 单元测试与数值模拟脚本
-│   └── main.tsx                    # 应用入口
-├── e2e/                            # Playwright 自动化启动与视觉截屏脚本
-├── package.json
-└── tsconfig.json
-```
+基线为 `707fc27`。在同一台 arm64 Mac 上使用 Node 26.13.1、Vitest 3.2.7 和相同依赖，将[地图与模拟基准](../src/tests/runtime.bench.ts)和[角色基准](../src/tests/actors.bench.ts)复制到基线副本，两版交替串行运行三轮。表中为每轮平均耗时的中位数，单位为毫秒。角色基准在计时前解码模型，不包含下载和 GPU 绘制。
 
----
+| CPU 工作量 | 基线 | 优化后 | 耗时降幅 |
+| --- | ---: | ---: | ---: |
+| 临湾市出生点至九个电话亭的路径 | 1.3649 | 0.1732 | 87.3% |
+| 360 条最远 15 米的视线射线 | 0.0950 | 0.0173 | 81.7% |
+| 开局、240 帧移动模拟及 80 次界面快照 | 2.1991 | 1.1700 | 46.8% |
+| 创建并释放加载期间的程序替身 | 14.2079 | 4.7371 | 66.7% |
+| 创建旅人、换手两次并释放 | 11.6669 | 2.1690 | 81.4% |
 
-## 4. 关键技术难点实现方案（3D 俯视角专属）
+两版均用 Vite 6.4.6 生产构建。标题页直接请求的 JS 和 CSS 合计从 687,265 字节降至 537,312 字节，含 React，未压缩，减少 21.8%。全部 JS 和 CSS 从 1,617,990 字节降至 1,581,399 字节。首次进入主神空间只下载旅人，约 3.70 MB 的敌人模型分到各地图按需请求。
 
-### 4.1 手电视野锥与战争迷雾（低成本拉满氛围）
-* **视觉层**：
-  1. 玩家手持 `THREE.SpotLight`（开启 `castShadow = true`，低分辨率软阴影即可获得极佳恐怖感），方向实时对准鼠标射线在地面 `y = 0` 的交点。
-  2. 叠加一层**2D 射线可见性多边形（Visibility Polygon）**或离屏 Canvas 遮罩贴图投影到地面：视野锥内全亮，已探索但不在视野内的区域为暗灰静态轮廓，未探索区域为纯黑。
-* **逻辑层**：
-  * 怪物实体根据“是否在玩家视野锥内且射线不被墙体阻挡”计算 `visibleToPlayer`。不可见时隐藏其 3D Mesh，但当怪物发声（移动/攻击/嘶吼）时向 `EventBus` 发送 `SoundRippleEvent`，由 `VFXManager` 在对应位置绘制扩散圆环。
-
-### 4.2 俯视角精准瞄准与射弹
-* 鼠标屏幕坐标通过 `THREE.Raycaster` 与角色胸口高度平面（`y = 1.0`）求交，得到精确的 3D 瞄准点 `aimPoint`。
-* 俯视角下的子弹与近战判定统一采用 **2D 平面（XZ 轴）射线/胶囊体检测**，彻底避免因透视偏差导致“看着打中却从头顶飞过”的糟糕手感。
-
-### 4.3 时间缩放（腕表慢动作 + 基因锁子弹时间）
-* `GameWorld.tick(rawDt)` 维护两套时间步长：
-  * `worldDt = rawDt * worldTimeScale`（驱动怪物、子弹、规则倒计时、环境动画）
-  * `playerDt = rawDt * playerTimeScale`（开启基因锁时 `worldTimeScale = 0.5`，`playerTimeScale = 1.3`，瞬间做出极爽的子弹时间差异手感；按住 Tab 主神腕表时两者同降至 `0.15`）
-
-### 4.4 模块化副本拼装（防美术爆炸）
-* 每个房间定义为一个固定网格尺寸的模板（例如 `12x12` 格子，每格 `1m x 1m`，记录墙体、门位、刷怪点、物资点、机关点）。
-* 副本生成器按拓扑规则拼接 `6~10` 个房间，自动生成：
-  1. 合并的 `InstancedMesh` 墙体/地板几何体（单次 DrawCall，极度流畅）。
-  2. 2D 碰撞网格与 A* 寻路网格。
-  3. 动态光照主题（生化副本用冷青点光源+闪烁红灯；古宅副本用暖红灯笼+幽绿雾效）。
-
----
-
-## 5. 纯 AI 开发工作流规范（AI Workflow Playbook）
-
-为了让 AI 能够持续、高质量地推进项目而不崩盘，制定以下 5 条工程铁律：
-
-1. **先 Schema 后内容**：任何新血统、武器、怪物、规则都必须先更新 `src/data/schemas.ts`，再填充数据文件，杜绝拼写错误和脏数据。
-2. **先程序化占位，后资产替换**：
-   * MVP 阶段所有角色、怪物、道具均由 `MeshRegistry` 用风格化组合几何体（带区分色彩、朝向指示、发光眼部/武器轮廓）和 WebAudio 合成音效驱动，确保**零美术阻塞即可跑通全部玩法**。
-   * 后期使用 Tripo3D / Meshy 生成 `.glb` 模型放入 `public/assets/models/`，只需在 `MeshRegistry` 注册同 key 即可无缝覆盖。
-3. **每次改动必须过三道自动化门禁**：
-   * `npm run typecheck`（TypeScript 零报错）
-   * `npm run test`（Vitest 核心逻辑与数据 Schema 校验全绿）
-   * `npm run build`（生产构建无误）
-4. **AI 视觉自检闭环**：关键里程碑（如新增副本、重构 HUD、调整手电灯光）通过 Playwright 启动开发服、注入测试指令进入场景并自动截图，由 AI 读图检查 UI 遮挡、亮度对比度与 3D 渲染异常。
-5. **单文件职责可控**：单个逻辑文件尽量控制在 250~400 行以内，方便 AI 全量阅读上下文与精准修改，严禁把所有系统堆进一个巨型 `Game.ts`。
-
----
-
-## 6. PC 桌面客户端打包路径（开发后期）
-
-* **Phase 1 ~ Phase 2**：纯 `Vite + 浏览器` 开发与试玩（本地存档存 `localStorage` + 支持导入导出 JSON），迭代速度最快。
-* **Phase 3（打包发布）**：
-  * 接入 **Tauri 2**（极简 Rust 壳，安装包仅 ~15MB，通过 Tauri FS API 将存档写入用户文档目录，支持全屏无边框与原生退出）。
-  * 如未来需要上架 Steam 并接入成就/云存档，可在 Tauri 后端直接接入 `steamworks-rs`。
+无头 Chrome 中的零号列车固定场景使用 1280 × 800、设备像素比 1 和 16 名敌人。两版各测三次，每轮平均帧间隔均为 16.7 毫秒，P95 为 16.7 至 16.8 毫秒，每帧 119 次绘制。第二、三次进入均为 125 个几何体和 36 张纹理。这组数据没有显示帧率提升。
