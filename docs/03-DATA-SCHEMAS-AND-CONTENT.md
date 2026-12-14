@@ -2,7 +2,7 @@
 
 > 当前版本的兑换清单、奇术与配装见[主神兑换手册](10-LOADOUTS.md)。三关地图、路线和敌人数值见[三关路线与整备指南](11-ROUTES.md)。以下保留首发设计，实际数值以 `src/data/` 为准。
 
-> 本文档既是游戏数值设计的基准表，也是 `src/data/schemas.ts` 及各数据文件的直接实现蓝图。所有 ID 统一使用 `snake_case`。
+> 当前结构见[内容与存档校验](../src/data/schemas.ts)。支线报酬在位面的任务定义中维护，敌人只提供击杀点数。道具按效果校验作用范围和持续时间。
 
 ---
 
@@ -214,7 +214,7 @@ export interface SaveDataV1 {
     difficulty: number;
     dungeonId: string | null;           // null 表示等待返回主神空间抽取
   };
-  points: number;                       // 旧档可能仍有欠款
+  points: number;                       // 当前格式要求非负整数
   sideQuests: SideQuestCurrency;        // { D, C, B, A, S }
   equippedTechniqueId: string | null;
   ownedTechniqueIds: string[];

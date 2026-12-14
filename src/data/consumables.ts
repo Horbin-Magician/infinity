@@ -10,7 +10,6 @@ export const CONSUMABLES: ConsumableDef[] = [
     useTime: 1.2,
     effectType: 'heal',
     effectValue: 60,
-    visualKey: 'item_med',
     description: '1.2 秒快速喷涂，立即回复 60 HP 并清除持续毒伤/流血积累。',
   },
   {
@@ -24,7 +23,6 @@ export const CONSUMABLES: ConsumableDef[] = [
     effectValue: 140,
     radius: 3.8,
     duration: 1.4,
-    visualKey: 'item_grenade',
     description: '朝准星投掷，1.4 秒后引爆，3.8m 半径造成 140 火焰+穿甲混合高额伤害。',
   },
   {
@@ -38,7 +36,6 @@ export const CONSUMABLES: ConsumableDef[] = [
     effectValue: 8,
     radius: 8,
     duration: 25,
-    visualKey: 'item_flare',
     description: '投掷后照亮 8m 半径持续 25 秒，临时驱散局部战争迷雾并暴露潜行敌人。',
   },
   {
@@ -52,7 +49,6 @@ export const CONSUMABLES: ConsumableDef[] = [
     effectValue: 3.5,
     radius: 4.5,
     duration: 3.5,
-    visualKey: 'item_talisman',
     description: '瞬发甩出符箓，定身范围内生化与灵异目标 3.5 秒并打断蓄力冲锋。',
   },
   {
@@ -65,7 +61,6 @@ export const CONSUMABLES: ConsumableDef[] = [
     effectType: 'substitute_death',
     effectValue: 2.0,
     duration: 2.0,
-    visualKey: 'item_paper_doll',
     description: '【被动道具】携带于快捷栏时，受到致命伤或触发即死规则杀自动碎裂抵伤并无敌 2 秒。',
   },
   {
@@ -78,55 +73,54 @@ export const CONSUMABLES: ConsumableDef[] = [
     effectType: 'shield',
     effectValue: 100,
     duration: 12,
-    visualKey: 'item_shield',
     description: '瞬发展开 100 点临时能量护盾，持续 12 秒，正面硬抗暴君重击。',
   },
   {
     id: 'dew', name: '月露', branch: 'occult', maxStack: 4, cost: { points: 90 }, useTime: 0,
-    effectType: 'restore_spirit', effectValue: 50, visualKey: 'dew', description: '饮下月光凝成的露水，立即恢复 50 灵力。',
+    effectType: 'restore_spirit', effectValue: 50, description: '饮下月光凝成的露水，立即恢复 50 灵力。',
   },
   {
     id: 'earbuds', name: '单曲循环耳塞', branch: 'tech', maxStack: 3, cost: { points: 100 }, useTime: 0,
-    effectType: 'restore_sanity', effectValue: 50, visualKey: 'earbuds', description: '恢复 50 理智。歌名叫《我在主神空间等你》。',
+    effectType: 'restore_sanity', effectValue: 50, description: '恢复 50 理智。歌名叫《我在主神空间等你》。',
   },
   {
     id: 'antidote', name: '白蛇胆', branch: 'bloodline', maxStack: 3, cost: { points: 120 }, useTime: 0,
-    effectType: 'purify', effectValue: 100, visualKey: 'antidote', description: '清空当前尸毒积累。已经形成的创伤仍需回空间修复。',
+    effectType: 'purify', effectValue: 100, description: '清空当前尸毒积累。已经形成的创伤仍需回空间修复。',
   },
   {
     id: 'espresso', name: '加班特浓', branch: 'neutral', maxStack: 3, cost: { points: 110 }, useTime: 0,
-    effectType: 'coffee', effectValue: 100, duration: 7, visualKey: 'espresso', description: '回满体力，7 秒内移速提高 35%。杯底写着「明早九点开会」。',
+    effectType: 'coffee', effectValue: 100, duration: 7, description: '回满体力，7 秒内移速提高 35%。杯底写着「明早九点开会」。',
   },
   {
     id: 'spark_cell', name: '潜能蓄电池', branch: 'tech', maxStack: 2, cost: { points: 280 }, useTime: 0,
-    effectType: 'charge', effectValue: 35, visualKey: 'spark_cell', description: '补充 35 点基因锁潜能，爆发期间不可使用。',
+    effectType: 'charge', effectValue: 35, description: '补充 35 点基因锁潜能，爆发期间不可使用。',
   },
   {
     id: 'snow_globe', name: '十二月雪景球', branch: 'occult', maxStack: 3, cost: { points: 180 }, useTime: 0,
-    effectType: 'ice', effectValue: 30, radius: 6, duration: 6, visualKey: 'snow_globe', description: '寒潮扫过身边 6 米，造成 30 灵异伤害，并让敌人减速 6 秒。',
+    effectType: 'ice', effectValue: 30, radius: 6, duration: 6, description: '寒潮扫过身边 6 米，造成 30 灵异伤害，并让敌人减速 6 秒。',
   },
   {
     id: 'duck', name: '尖叫浴鸭', branch: 'neutral', maxStack: 4, cost: { points: 60 }, useTime: 0,
-    effectType: 'air_horn', effectValue: 18, radius: 3, duration: 2, visualKey: 'duck', description: '在准星处嘎一声，吸引 18 米内听到声音的闲逛敌人前来调查，并震晕落点 3 米内的敌人 2 秒。',
+    effectType: 'air_horn', effectValue: 18, radius: 3, duration: 2, description: '在准星处嘎一声，吸引 18 米内听到声音的闲逛敌人前来调查，并震晕落点 3 米内的敌人 2 秒。',
   },
   {
     id: 'hourglass', name: '失重沙漏', branch: 'tech', maxStack: 2, cost: { points: 320 }, useTime: 0,
-    effectType: 'stasis', effectValue: 4, visualKey: 'hourglass', description: '世界以四分之一速度运行 4 秒。与基因锁爆发互斥。',
+    effectType: 'stasis', effectValue: 4, description: '世界以四分之一速度运行 4 秒。与基因锁爆发互斥。',
   },
   {
     id: 'hotpot', name: '自热阴阳锅', branch: 'neutral', maxStack: 2, cost: { points: 240 }, useTime: 0,
-    effectType: 'feast', effectValue: 32, visualKey: 'hotpot', description: '生命、理智和灵力各恢复 32 点。清汤给人，红汤给鬼。',
+    effectType: 'feast', effectValue: 32, description: '生命、理智和灵力各恢复 32 点。清汤给人，红汤给鬼。',
   },
   {
     id: 'rain_ticket', name: '雨巷车票', branch: 'occult', maxStack: 2, cost: { points: 180 }, useTime: 0,
-    effectType: 'blink', effectValue: 1.8, visualKey: 'rain_ticket', description: '立刻重置闪避冷却，并获得 1.8 秒无敌。无法规避强制规则惩罚。',
+    effectType: 'blink', effectValue: 1.8, description: '立刻重置闪避冷却，并获得 1.8 秒无敌。无法规避强制规则惩罚。',
   },
   {
     id: 'iou', name: '主神白条', branch: 'neutral', maxStack: 2, cost: { points: 50 }, useTime: 0,
-    effectType: 'bargain', effectValue: 65, visualKey: 'iou', description: '从本局战斗与搜刮收益扣除 100 点，换回 65 生命。概不赊账。',
+    effectType: 'bargain', effectValue: 65, description: '从本局战斗与搜刮收益扣除 100 点，换回 65 生命。概不赊账。',
   },
   {
     id: 'broom', name: '扫晴娘', branch: 'occult', maxStack: 3, cost: { points: 140 }, useTime: 0,
-    effectType: 'sweep', effectValue: 20, radius: 10, visualKey: 'broom', description: '清除身边 10 米内的敌方飞弹，每清除一枚恢复 20 灵力。',
+    effectType: 'sweep', effectValue: 20, radius: 10, description: '清除身边 10 米内的敌方飞弹，每清除一枚恢复 20 灵力。',
   },
 ];

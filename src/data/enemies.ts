@@ -4,7 +4,6 @@ export const ENEMIES: EnemyDef[] = [
   {
     id: 'zombie_normal',
     name: '感染研究员',
-    faction: 'bio',
     tier: 'normal',
     maxHp: 66,
     moveSpeed: 2.6,
@@ -32,7 +31,6 @@ export const ENEMIES: EnemyDef[] = [
   {
     id: 'zombie_stalker',
     name: '暗影爬行者',
-    faction: 'bio',
     tier: 'normal',
     maxHp: 55,
     moveSpeed: 4.5,
@@ -60,7 +58,6 @@ export const ENEMIES: EnemyDef[] = [
   {
     id: 'tyrant_zero',
     name: '暴君·零号',
-    faction: 'bio',
     tier: 'boss',
     maxHp: 700,
     moveSpeed: 3.3,
@@ -79,7 +76,6 @@ export const ENEMIES: EnemyDef[] = [
     attackCooldown: 1.35,
     radius: 0.68,
     rewardPoints: 200,
-    dropSideQuest: { rank: 'C', count: 1 },
     aiBehavior: 'tyrant',
     silentSteps: false,
     sanityDrainPerSec: 0,
@@ -89,7 +85,6 @@ export const ENEMIES: EnemyDef[] = [
   {
     id: 'paper_wraith',
     name: '纸人阴侍',
-    faction: 'occult',
     tier: 'normal',
     maxHp: 90,
     moveSpeed: 3.2,
@@ -117,7 +112,6 @@ export const ENEMIES: EnemyDef[] = [
   {
     id: 'ghost_bride',
     name: '冥婚新娘',
-    faction: 'occult',
     tier: 'boss',
     maxHp: 860,
     moveSpeed: 3.6,
@@ -136,7 +130,6 @@ export const ENEMIES: EnemyDef[] = [
     attackCooldown: 1.25,
     radius: 0.55,
     rewardPoints: 250,
-    dropSideQuest: { rank: 'C', count: 1 },
     aiBehavior: 'bride_boss',
     silentSteps: true,
     sanityDrainPerSec: 6,
@@ -146,7 +139,6 @@ export const ENEMIES: EnemyDef[] = [
   {
     id: 'steam_automaton',
     name: '蒸汽发条警卫',
-    faction: 'bio',
     tier: 'normal',
     maxHp: 100,
     moveSpeed: 3.1,
@@ -174,7 +166,6 @@ export const ENEMIES: EnemyDef[] = [
   {
     id: 'rival_wolf_k',
     name: '敌对轮回者 · 孤狼 K',
-    faction: 'rival_reincarnator',
     tier: 'boss',
     maxHp: 820,
     moveSpeed: 4.3,
@@ -193,7 +184,6 @@ export const ENEMIES: EnemyDef[] = [
     attackCooldown: 1.35,
     radius: 0.42,
     rewardPoints: 320,
-    dropSideQuest: { rank: 'B', count: 1 },
     aiBehavior: 'rival_gunner',
     silentSteps: false,
     sanityDrainPerSec: 0,

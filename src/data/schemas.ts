@@ -1,17 +1,16 @@
 import { z } from 'zod';
 
 export const SystemBranchSchema = z.enum(['tech', 'bloodline', 'occult', 'neutral']);
-export type SystemBranch = z.infer<typeof SystemBranchSchema>;
 
-export const DamageTypeSchema = z.enum(['physical', 'piercing', 'fire', 'occult', 'mental']);
+const DamageTypeSchema = z.enum(['physical', 'piercing', 'fire', 'occult', 'mental']);
 export type DamageType = z.infer<typeof DamageTypeSchema>;
 
-export const SideQuestRankSchema = z.enum(['D', 'C', 'B', 'A', 'S']);
+export const SIDE_QUEST_RANKS = ['D', 'C', 'B', 'A', 'S'] as const;
+const SideQuestRankSchema = z.enum(SIDE_QUEST_RANKS);
 export type SideQuestRank = z.infer<typeof SideQuestRankSchema>;
 
-export const SIDE_QUEST_RANKS: readonly SideQuestRank[] = ['D', 'C', 'B', 'A', 'S'] as const;
 
-export const SideQuestCurrencySchema = z.object({
+const SideQuestCurrencySchema = z.object({
   D: z.number().int().min(0),
   C: z.number().int().min(0),
   B: z.number().int().min(0),
@@ -31,7 +30,7 @@ export const GodCostSchema = z.object({
 });
 export type GodCost = z.infer<typeof GodCostSchema>;
 
-export const EffectTagSchema = z.enum([
+const EffectTagSchema = z.enum([
   'bio_toxin_immune',
   'melee_damage_25',
   'gene_charge_20',
@@ -42,13 +41,11 @@ export const EffectTagSchema = z.enum([
   'eye_of_heaven',
   'stone_skin', 'fleet', 'embers', 'mind_guard', 'scavenger', 'nine_lives',
 ]);
-export type EffectTag = z.infer<typeof EffectTagSchema>;
 
 export const BloodlineDefSchema = z.object({
   id: z.string().regex(/^[a-z0-9_]+$/),
   name: z.string().min(1),
   branch: SystemBranchSchema,
-  tier: z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3)]),
   cost: GodCostSchema,
   maxHpBonus: z.number(),
   moveSpeedMult: z.number().positive(),
@@ -70,7 +67,7 @@ export const WeaponDefSchema = z.object({
   slotType: z.enum(['ranged', 'melee', 'talisman']),
   damageType: DamageTypeSchema,
   baseDamage: z.number().positive(),
-  pellets: z.number().int().min(1).default(1),
+  pellets: z.number().int().min(1),
   fireRate: z.number().positive(),
   range: z.number().positive(),
   magazineSize: z.number().int().min(0),
@@ -79,17 +76,15 @@ export const WeaponDefSchema = z.object({
   noiseRadius: z.number().min(0),
   spreadDeg: z.number().min(0),
   meleeArcDeg: z.number().min(0).optional(),
-  knockback: z.number().min(0).default(1.2),
+  knockback: z.number().min(0),
   cost: GodCostSchema,
-  specialTags: z.array(z.string()),
-  visualKey: z.string(),
   description: z.string(),
 }).refine(w => w.slotType !== 'talisman' || (!!w.spiritCost && w.magazineSize === 0), {
   message: '符器必须消耗灵力且不使用弹匣',
 });
 export type WeaponDef = z.infer<typeof WeaponDefSchema>;
 
-export const PassiveItemEffectTagSchema = z.enum([
+const PassiveItemEffectTagSchema = z.enum([
   'weapon_occult_35',
   'melee_shield_charge',
   'noise_reduce_45',
@@ -112,32 +107,39 @@ export const PassiveItemDefSchema = z.object({
 });
 export type PassiveItemDef = z.infer<typeof PassiveItemDefSchema>;
 
-export const ConsumableDefSchema = z.object({
+const consumable = z.object({
   id: z.string().regex(/^[a-z0-9_]+$/),
   name: z.string().min(1),
   branch: SystemBranchSchema,
   maxStack: z.number().int().min(1),
   cost: GodCostSchema,
-  useTime: z.number().min(0),
-  effectType: z.enum(['heal', 'grenade', 'flare', 'seal_ghost', 'substitute_death', 'shield',
-    'restore_spirit', 'restore_sanity', 'purify', 'coffee', 'charge', 'ice', 'air_horn',
-    'stasis', 'feast', 'blink', 'bargain', 'sweep']),
+  useTime: z.literal(0),
   effectValue: z.number().positive(),
-  radius: z.number().min(0).optional(),
-  duration: z.number().min(0).optional(),
-  visualKey: z.string(),
   description: z.string(),
-}).refine(item => !['ice', 'air_horn', 'sweep'].includes(item.effectType) || !!item.radius, {
-  message: '范围道具必须设置作用半径',
-}).refine(item => !['ice', 'air_horn', 'coffee'].includes(item.effectType) || !!item.duration, {
-  message: '限时效果必须设置持续时间',
 });
+
+// Narrowing effectType also guarantees the required timing and area fields.
+export const ConsumableDefSchema = z.discriminatedUnion('effectType', [
+  consumable.extend({ effectType: z.literal('heal'), useTime: z.number().positive() }),
+  consumable.extend({
+    effectType: z.enum(['grenade', 'flare', 'seal_ghost', 'ice', 'air_horn']),
+    radius: z.number().positive(),
+    duration: z.number().positive(),
+  }),
+  consumable.extend({
+    effectType: z.enum(['substitute_death', 'shield', 'coffee']),
+    duration: z.number().positive(),
+  }),
+  consumable.extend({ effectType: z.literal('sweep'), radius: z.number().positive() }),
+  consumable.extend({
+    effectType: z.enum(['restore_spirit', 'restore_sanity', 'purify', 'charge', 'stasis', 'feast', 'blink', 'bargain']),
+  }),
+]);
 export type ConsumableDef = z.infer<typeof ConsumableDefSchema>;
 
 export const EnemyDefSchema = z.object({
   id: z.string().regex(/^[a-z0-9_]+$/),
   name: z.string().min(1),
-  faction: z.enum(['bio', 'occult', 'rival_reincarnator']),
   tier: z.enum(['normal', 'elite', 'boss']),
   maxHp: z.number().positive(),
   moveSpeed: z.number().positive(),
@@ -156,21 +158,15 @@ export const EnemyDefSchema = z.object({
   attackCooldown: z.number().positive(),
   radius: z.number().positive(),
   rewardPoints: z.number().int().min(0),
-  dropSideQuest: z
-    .object({
-      rank: SideQuestRankSchema,
-      count: z.number().int().min(1),
-    })
-    .optional(),
   aiBehavior: z.enum(['shambler', 'stalker', 'tyrant', 'phantom', 'bride_boss', 'rival_gunner']),
-  silentSteps: z.boolean().default(false),
-  sanityDrainPerSec: z.number().min(0).default(0),
+  silentSteps: z.boolean(),
+  sanityDrainPerSec: z.number().min(0),
   visualKey: z.string(),
   description: z.string(),
 });
 export type EnemyDef = z.infer<typeof EnemyDefSchema>;
 
-export const TraumaIdSchema = z.enum(['fracture', 'bio_infection', 'yin_curse']);
+const TraumaIdSchema = z.enum(['fracture', 'bio_infection', 'yin_curse']);
 export type TraumaId = z.infer<typeof TraumaIdSchema>;
 
 export const TraumaDefSchema = z.object({
@@ -181,7 +177,7 @@ export const TraumaDefSchema = z.object({
 });
 export type TraumaState = z.infer<typeof TraumaDefSchema>;
 
-export const RuleIdSchema = z.enum([
+const RuleIdSchema = z.enum([
   'power_outage',
   'acoustic_horde',
   'viral_air',
@@ -223,7 +219,7 @@ export const InteractableKindSchema = z.enum([
 ]);
 export type InteractableKind = z.infer<typeof InteractableKindSchema>;
 
-export const InteractablePlacementSchema = z.object({
+const InteractablePlacementSchema = z.object({
   id: z.string(),
   kind: InteractableKindSchema,
   label: z.string(),
@@ -238,19 +234,18 @@ export const InteractablePlacementSchema = z.object({
   lootAmmo: z.number().int().min(0).optional(),
   lootHeal: z.number().int().positive().optional(),
 });
-export type InteractablePlacement = z.infer<typeof InteractablePlacementSchema>;
 
-export const EnemySpawnSchema = z.object({
+const EnemySpawnSchema = z.object({
   id: z.string(),
   enemyId: z.string(),
   gridX: z.number().int().min(0),
   gridZ: z.number().int().min(0),
   roomName: z.string(),
-  spawnTrigger: z.enum(['initial', 'extraction', 'challenge', 'side_quest']).default('initial'),
+  spawnTrigger: z.enum(['initial', 'extraction', 'challenge', 'side_quest']),
 });
 export type EnemySpawn = z.infer<typeof EnemySpawnSchema>;
 
-export const RoomLabelSchema = z.object({
+const RoomLabelSchema = z.object({
   name: z.string(),
   mapLabel: z.string().optional(),
   x: z.number(),
@@ -259,7 +254,7 @@ export const RoomLabelSchema = z.object({
   h: z.number(),
 });
 
-export const SideQuestDefSchema = z.object({
+const SideQuestDefSchema = z.object({
   id: z.string(),
   name: z.string(),
   description: z.string(),
@@ -283,7 +278,6 @@ export const DungeonDefSchema = z.object({
   id: z.string().regex(/^[a-z0-9_]+$/),
   name: z.string().min(1),
   subtitle: z.string(),
-  genreTag: z.string(),
   difficulty: z.number().int().positive(),
   briefingTeaser: z.string(),
   continuation: z.object({
@@ -301,7 +295,6 @@ export const DungeonDefSchema = z.object({
     floorAccent: z.string(),
     wallColor: z.number().int(),
     accentLightColor: z.number().int(),
-    dangerLightColor: z.number().int(),
   }),
   tileSize: z.number().positive(),
   timeLimitSec: z.number().positive(),

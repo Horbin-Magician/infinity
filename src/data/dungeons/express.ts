@@ -4,7 +4,6 @@ export const EXPRESS_DUNGEON: DungeonDef = {
   id: 'zero_express',
   name: '零号列车',
   subtitle: '失控跨位面蒸汽快车 · 轮回团战',
-  genreTag: '蒸汽朋克 · 敌对轮回者入侵',
   difficulty: 3,
   briefingTeaser: '零号列车即将驶入裂隙。孤狼 K 坚称返程票只能救一个人。货舱的黑匣子还留着调度员最后一次广播。',
   continuation: {
@@ -22,7 +21,6 @@ export const EXPRESS_DUNGEON: DungeonDef = {
     floorAccent: '#382a1e',
     wallColor: 0x4b3828,
     accentLightColor: 0xf59e0b,
-    dangerLightColor: 0xef4444,
   },
   tileSize: 1.5,
   timeLimitSec: 360,

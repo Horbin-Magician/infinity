@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  getWeapon, getBloodline, getDungeon, getEnemy, getConsumable,
   TECHNIQUES, CONTRACTS, ENEMY_MAP,
-  getDamageMultiplier,
+  getDamageMultiplier, ConsumableDefSchema,
   VALIDATED_BLOODLINES,
   VALIDATED_PASSIVE_ITEMS,
   VALIDATED_CONSUMABLES,
@@ -14,6 +15,23 @@ import {
 import { GridNav } from '@/core/nav/GridNav';
 
 describe('Data Schemas & Content Integrity', () => {
+  it('rejects unknown content IDs instead of selecting the first entry', () => {
+    for (const get of [getWeapon, getBloodline, getDungeon, getEnemy, getConsumable]) {
+      expect(() => get('missing_id')).toThrow(/missing_id/);
+    }
+  });
+
+  it.each([
+    ['med_spray', { useTime: 0 }],
+    ['flare_stick', { radius: undefined }],
+    ['frag_grenade', { duration: 0 }],
+    ['energy_shield', { duration: undefined }],
+    ['duck', { radius: -1 }],
+    ['broom', { radius: undefined }],
+  ] as const)('requires valid timing and area data for %s', (id, invalid) => {
+    expect(ConsumableDefSchema.safeParse({ ...getConsumable(id), ...invalid }).success).toBe(false);
+  });
+
   it('loads and validates all core content registries', () => {
     expect(VALIDATED_BLOODLINES.length).toBe(10);
     expect(VALIDATED_PASSIVE_ITEMS.length).toBe(18);

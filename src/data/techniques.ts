@@ -6,7 +6,7 @@ const TechniqueSchema = z.object({
   name: z.string(), branch: SystemBranchSchema, cost: GodCostSchema,
   cooldown: z.number().positive(), description: z.string(),
 });
-export type Technique = z.infer<typeof TechniqueSchema>;
+type Technique = z.infer<typeof TechniqueSchema>;
 
 export const TECHNIQUES: readonly Technique[] = TechniqueSchema.array().parse([
   { id: 'recess', name: '下课铃', branch: 'neutral', cost: { points: 280 }, cooldown: 19,

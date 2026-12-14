@@ -4,7 +4,6 @@ export const MANOR_DUNGEON: DungeonDef = {
   id: 'huaiyin_manor',
   name: '槐阴囍宅',
   subtitle: '中式民俗 · 规则怪谈古宅',
-  genreTag: '中式民俗 · 规则怪谈',
   difficulty: 2,
   briefingTeaser: '槐阴的迎亲队每夜都来接七号。轿里有个姑娘托你替她找回名字。门房却说，三枚铜钱就能把她永远锁在井下。',
   continuation: {
@@ -22,7 +21,6 @@ export const MANOR_DUNGEON: DungeonDef = {
     floorAccent: '#2b1d1e',
     wallColor: 0x3a2826,
     accentLightColor: 0xdc2626,
-    dangerLightColor: 0x10b981,
   },
   tileSize: 1.5,
   timeLimitSec: 390,
