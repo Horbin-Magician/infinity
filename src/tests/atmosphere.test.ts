@@ -5,7 +5,7 @@ import { GameWorld } from '@/core/GameWorld';
 import { VALIDATED_DUNGEONS } from '@/data';
 import { EchoBeacon, FieldSignals, placeDoor } from '@/render/DungeonAtmosphere';
 import { SCAN_RADIUS } from '@/core/systems/RouteSystem';
-import { buildGodSpaceDiorama, animateGodSpaceDiorama } from '@/render/models/godSpace';
+import { buildGodSpaceDiorama } from '@/render/models/godSpace';
 import { disposeModel } from '@/render/models/materials';
 import { PlayerCutaway } from '@/render/PlayerCutaway';
 import { buildInteractableMesh } from '@/render/models/interactables';
@@ -69,20 +69,20 @@ describe('Scene feedback', () => {
   });
 
   it('keeps a stationary eclipse and scarf pose with reduced motion', () => {
-    const scene = buildGodSpaceDiorama(new THREE.Group());
+    const { root: scene, update } = buildGodSpaceDiorama(new THREE.Group());
     const cloth = scene.getObjectByName('silk') as THREE.Mesh;
     const points = scene.getObjectByName('god_motes') as THREE.Points;
     const vertex = (mesh: THREE.Mesh | THREE.Points) => [
       ...mesh.geometry.getAttribute('position').array,
     ];
-    animateGodSpaceDiorama(scene, 0, 0);
+    update(0, 0);
     const initial = vertex(cloth);
     const motes = vertex(points);
     expect(initial.every(Number.isFinite)).toBe(true);
-    animateGodSpaceDiorama(scene, 0, 0);
+    update(0, 0);
     expect(vertex(cloth)).toEqual(initial);
     expect(vertex(points)).toEqual(motes);
-    animateGodSpaceDiorama(scene, 0.5, 0.5);
+    update(0.5, 0.5);
     expect(vertex(cloth)).not.toEqual(initial);
     expect(vertex(points)).not.toEqual(motes);
     expect(scene.getObjectByName('god_dial')!.rotation.z).toBeGreaterThan(0);

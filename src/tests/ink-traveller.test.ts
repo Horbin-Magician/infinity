@@ -9,6 +9,7 @@ import { GridNav } from '@/core/nav/GridNav';
 import { strideFrequency } from '@/core/stride';
 import { updatePlayerMovement } from '@/core/systems/MovementSystem';
 import { VALIDATED_PASSIVE_ITEMS, VALIDATED_WEAPONS } from '@/data';
+import { buildGodSpaceDiorama } from '@/render/models/godSpace';
 import { MeshRegistry } from '@/render/MeshRegistry';
 import { ImportedActor, type ActorTemplate } from '@/render/models/ImportedActor';
 import { disposeModel } from '@/render/models/materials';
@@ -348,8 +349,8 @@ it('plants boots under changing headings and holds the exact last frame across p
 
 it('keeps different gear, wrist effects and passives on live hub and field actors after an asynchronous swap', async () => {
   const registry = new MeshRegistry();
-  const hub = registry.createGodSpaceDiorama();
-  const hero = hub.getObjectByName('hub_player') as THREE.Group;
+  const { root: hub, hero, update } = buildGodSpaceDiorama(registry.createPlayerMesh('showcase'));
+  expect(hero.getObjectByName('player_ring')).toBeUndefined();
   const field = registry.createPlayerMesh();
   registry.syncPlayerWeaponVisual(field, 'peachwood_sword');
   vi.stubGlobal('window', {});
@@ -357,14 +358,16 @@ it('keeps different gear, wrist effects and passives on live hub and field actor
     ok: true, json: async () => ({ models: { player: manifest.models.player } }),
   } as Response);
   vi.spyOn(GLTFLoader.prototype, 'loadAsync').mockResolvedValue(template as never);
-  await registry.preloadManifest();
+  await registry.preload(['player']);
   expect(registry.errors).toEqual([]);
   const world = new GameWorld({ storage: null, seed: 42 });
   startFixture(world, 'abyss_hive');
   const p = world.player!;
   p.shield = 10;
   p.geneActiveTimer = 1;
-  registry.animateGodSpace(hub, 1, .016);
+  update(1, .016);
+  expect(hero.getObjectByName('flashlight_beam')).toBeUndefined();
+  expect(hero.getObjectByName('energy_shield')).toBeUndefined();
   registry.animatePlayer(hero, null, 1);
   const enabled = ['energy_shield', 'gene_aura', 'dodge_meter', 'flashlight_beam', 'weapon_model_peachwood_sword'];
   for (const item of VALIDATED_PASSIVE_ITEMS) {

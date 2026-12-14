@@ -88,7 +88,7 @@ export class FieldEntities {
       if (!view) {
         const def = getEnemy(enemy.defId);
         view = this.enemies.add(enemy.id, {
-          mesh: this.registry.createEnemyMesh(def.visualKey, 'batched'),
+          mesh: this.registry.createEnemyMesh(def.visualKey),
           span: def.tier === 'boss' ? .42 : .28,
         });
       }

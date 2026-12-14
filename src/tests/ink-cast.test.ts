@@ -335,7 +335,7 @@ if (chosen.includes('rival'))
   });
 
 if (chosen.includes('zombie'))
-  it('keeps an existing windup and HP bar, shares footprints, and retires the registry once', async () => {
+  it('keeps an existing windup, shares footprints, and retires the registry once', async () => {
     const registry = new MeshRegistry(),
       t = await template('zombie');
     vi.stubGlobal('window', {});
@@ -348,25 +348,19 @@ if (chosen.includes('zombie'))
         },
       }),
     } as Response);
-    vi.spyOn(GLTFLoader.prototype, 'loadAsync').mockResolvedValue(
-      t as Awaited<ReturnType<GLTFLoader['loadAsync']>>
-    );
+    vi.spyOn(GLTFLoader.prototype, 'loadAsync').mockResolvedValue(t);
     try {
       const one = registry.createEnemyMesh('enemy_zombie'),
         removed = registry.createEnemyMesh('enemy_zombie');
-      const hp = one.getObjectByName('hp_bg')!;
-      hp.visible = true;
-      hp.getObjectByName('hp_fill')!.scale.x = 0.32;
       const ring = new THREE.Mesh(new THREE.RingGeometry(), new THREE.MeshBasicMaterial());
       ring.name = 'windup';
       one.add(ring);
       const ringRelease = vi.spyOn(ring.material, 'dispose');
-      const loading = registry.preloadManifest();
+      const loading = registry.preload(['enemy_zombie']);
       new ActorDeath(removed);
       await loading;
       expect(registry.errors).toHaveLength(0);
-      expect(one.getObjectByName('hp_bg')).toBe(hp);
-      expect(one.getObjectByName('hp_fill')!.scale.x).toBe(0.32);
+      expect(one.getObjectByName('hp_bg')).toBeUndefined();
       expect(one.getObjectByName('windup')).toBe(ring);
       expect(ringRelease).not.toHaveBeenCalled();
       expect(one.userData.importedActor.cast).toBeDefined();

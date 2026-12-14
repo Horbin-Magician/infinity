@@ -45,23 +45,23 @@ export class ContactShadows {
   }
 }
 
-export function addPlayerEffects(group: THREE.Group): void {
+export function addPlayerEffects(group: THREE.Group) {
   const aura = makeDial('GENE');
   aura.scale.setScalar(1.08);
   const guard = makeDial('GUARD');
   guard.scale.setScalar(.94);
-  group.add(aura, guard, makeShield());
+  const shield = makeShield();
+  group.add(aura, guard, shield);
+  return (player: PlayerState | null, elapsed: number) => {
+    setPower(aura, player?.geneActiveTimer ?? 0, elapsed);
+    setPower(shield, (player?.shield ?? 0) / 60, elapsed);
+    setPower(guard, player?.isBlocking ? (player.parryWindowTimer > 0 ? 1 : .08) : 0, elapsed);
+  };
 }
 
-export function updatePlayerEffects(group: THREE.Group, player: PlayerState | null, elapsed: number): void {
-  for (const name of ['gene_aura', 'energy_shield', 'guard_arc']) {
-    const fx = group.getObjectByName(name) as THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> | undefined;
-    if (!fx) continue;
-    const power = !player ? 0 : name === 'gene_aura' ? player.geneActiveTimer :
-      name === 'energy_shield' ? player.shield / 60 : player.isBlocking ? (player.parryWindowTimer > 0 ? 1 : .08) : 0;
-    fx.visible = power > 0;
-    if (!fx.visible) continue;
-    fx.material.uniforms.phase!.value = elapsed;
-    fx.material.uniforms.strength!.value = Math.min(1, power);
-  }
+function setPower(fx: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>, power: number, elapsed: number) {
+  fx.visible = power > 0;
+  if (!fx.visible) return;
+  fx.material.uniforms.phase!.value = elapsed;
+  fx.material.uniforms.strength!.value = Math.min(1, power);
 }

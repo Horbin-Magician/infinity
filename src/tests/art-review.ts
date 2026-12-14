@@ -15,8 +15,7 @@ export function mountArtReview(): void {
   const world = new GameWorld({ storage: null, seed: 42 });
   const host = document.getElementById('root')!;
   host.style.cssText = 'position:fixed;inset:0';
-  const viewport = new ThreeViewport(host);
-  viewport.bindWorld(world);
+  const viewport = new ThreeViewport(host, world);
   const panel = document.createElement('div');
   panel.style.cssText =
     'position:fixed;top:12px;left:12px;z-index:50;background:#101820eb;padding:12px;color:#dce5df;font:12px monospace;display:flex;gap:8px;flex-wrap:wrap;max-width:calc(100% - 24px)';
@@ -109,7 +108,7 @@ export function mountArtReview(): void {
     run = 0;
   function resetScene() {
     world.enterHub();
-    viewport.render(world, 0); // Exercise the same viewport and disposal path across dungeon visits.
+    viewport.render(0); // Exercise the same viewport and disposal path across dungeon visits.
     startFixture(world, theme.value);
     world.paused = false;
     const nav = world.nav!,
@@ -254,7 +253,7 @@ export function mountArtReview(): void {
       }
     }
     if (stepping) world.paused = false;
-    viewport.render(world, dt);
+    viewport.render(dt);
     if (stepping) {
       world.paused = true;
       stepping = false;

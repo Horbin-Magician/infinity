@@ -74,7 +74,7 @@ it('keeps bars off the traveller, separates nearby anchors and bounds the shared
 
 it('keeps individual meshes out of the batched dungeon path', () => {
   const registry = new MeshRegistry();
-  const group = registry.createEnemyMesh('enemy_zombie', 'batched');
+  const group = registry.createEnemyMesh('enemy_zombie');
   expect(group.getObjectByName('hp_bg')).toBeUndefined();
   disposeModel(group);
   registry.dispose();

@@ -3,14 +3,16 @@ import * as THREE from 'three';
 import { bevelBox, plate, detail, tube, batchDetails } from './craft';
 import { enableShadows } from './materials';
 
-export type KnownWeaponId =
-  | RelicId
-  | 'pistol_9mm'
-  | 'shotgun_pump'
-  | 'fire_axe'
-  | 'vibro_blade'
-  | 'cinnabar_revolver'
-  | 'peachwood_sword';
+const builders = {
+  pistol_9mm: buildPistol9mm,
+  shotgun_pump: buildShotgunPump,
+  fire_axe: buildFireAxe,
+  vibro_blade: buildVibroBlade,
+  cinnabar_revolver: buildCinnabarRevolver,
+  peachwood_sword: buildPeachwoodSword,
+};
+
+export type KnownWeaponId = keyof typeof builders | RelicId;
 
 function buildPistol9mm(): THREE.Group {
   const g = new THREE.Group();
@@ -343,58 +345,41 @@ function buildPeachwoodSword(): THREE.Group {
   return g;
 }
 
-/**
- * Creates a container group holding all distinct weapon models so weapon switching
- * is instant with zero GC / geometry allocation at runtime.
- */
-export function createWeaponMount(): THREE.Group {
-  const mount = new THREE.Group();
-  mount.name = 'player_weapon';
-
-  const builders: Record<Exclude<KnownWeaponId, RelicId>, () => THREE.Group> = {
-    pistol_9mm: buildPistol9mm,
-    shotgun_pump: buildShotgunPump,
-    fire_axe: buildFireAxe,
-    vibro_blade: buildVibroBlade,
-    cinnabar_revolver: buildCinnabarRevolver,
-    peachwood_sword: buildPeachwoodSword,
-  };
-
-  for (const [id, fn] of Object.entries(builders)) {
-    const wep = fn();
-    enrichWeapon(wep, id);
-    wep.name = `weapon_model_${id}`;
-    wep.visible = id === 'pistol_9mm';
-    mount.add(wep);
-  }
-
-  for (const id of relicIds) {
-    const model = buildRelic(id);
-    model.name = 'weapon_model_' + id;
-    model.visible = false;
-    mount.add(model);
-  }
-  mount.userData.activeWeaponId = 'pistol_9mm';
-  return mount;
+export function buildWeaponModel(id: string): THREE.Group {
+  const relic = relicIds.find(key => key === id);
+  if (!relic && !Object.hasOwn(builders, id)) throw new Error('Unknown prop: ' + id);
+  const prop = relic ? buildRelic(relic) : builders[id as keyof typeof builders]();
+  if (!relic) enrichWeapon(prop, id);
+  prop.name = 'weapon_model_' + id;
+  return prop;
 }
 
-export function setActiveWeaponModel(playerGroup: THREE.Group, weaponId: string): void {
-  const mount = playerGroup.getObjectByName('player_weapon');
-  if (!mount) return;
-  if (mount.userData.activeWeaponId === weaponId) return;
+/** Build the two field slots once, and additional preview props only on demand. */
+export class WeaponMount extends THREE.Group {
+  private active?: THREE.Group;
 
-  const targetName = `weapon_model_${weaponId}`;
-  let matched = false;
-  for (const child of mount.children) {
-    const isTarget = child.name === targetName;
-    child.visible = isTarget;
-    if (isTarget) matched = true;
+  constructor(private readonly fit?: (prop: THREE.Group, id: KnownWeaponId) => void) {
+    super();
+    this.name = 'player_weapon';
   }
-  if (!matched) {
-    const fallback = mount.getObjectByName('weapon_model_pistol_9mm');
-    if (fallback) fallback.visible = true;
+
+  prepare(id: string): THREE.Group {
+    const existing = this.children.find(child => child.name === 'weapon_model_' + id);
+    if (existing) return existing as THREE.Group;
+    const prop = buildWeaponModel(id);
+    this.fit?.(prop, id as KnownWeaponId);
+    prop.visible = false;
+    this.add(prop);
+    return prop;
   }
-  mount.userData.activeWeaponId = weaponId;
+
+  select(id: string): THREE.Group {
+    const prop = this.prepare(id);
+    if (this.active) this.active.visible = false;
+    this.active = prop;
+    prop.visible = true;
+    return prop;
+  }
 }
 
 /** Functional silhouette details survive beveling and distinguish the six loadouts. */

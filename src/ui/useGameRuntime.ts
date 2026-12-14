@@ -17,7 +17,7 @@ export function useGameRuntime() {
   useEffect(() => {
     // Leaving a dungeon disposes its meshes once. Keep the renderer and
     // loaded actor templates warm for the next journey.
-    if (phase === 'result') viewport.current?.render(world, 0);
+    if (phase === 'result') viewport.current?.render(0);
   }, [phase]);
   useEffect(() => () => {
     viewport.current?.dispose();
@@ -33,11 +33,7 @@ export function useGameRuntime() {
     const start = async () => {
       const { ThreeViewport } = await import('@/render/ThreeViewport');
       if (disposed || !container.current) return;
-      if (!viewport.current) {
-        viewport.current = new ThreeViewport(container.current);
-        viewport.current.bindWorld(world);
-      }
-      const scene = viewport.current;
+      const scene = viewport.current ??= new ThreeViewport(container.current, world);
       let last = performance.now();
       let elapsed = 0;
       const frame = (now: number) => {
@@ -59,7 +55,7 @@ export function useGameRuntime() {
         } else if (world.phase === 'hub' && snapshot.toasts.length && world.advanceToasts(dt)) {
           syncSnapshot();
         }
-        scene.render(world, dt, travellerView.current, motion);
+        scene.render(dt, travellerView.current, motion);
         // Brief guard windows and swaps should reach the reticle on the
         // input frame. The rest of the HUD keeps its normal update budget.
         const stanceChanged = moving && world.player && snapshot.player && (

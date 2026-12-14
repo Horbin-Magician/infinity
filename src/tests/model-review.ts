@@ -5,11 +5,11 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { buildInteractableMesh } from '@/render/models/interactables';
 import { MeshRegistry } from '@/render/MeshRegistry';
 import { createProceduralEnvMap } from '@/render/models/materials';
-import { createWeaponMount } from '@/render/models/weapons';
+import { buildWeaponModel } from '@/render/models/weapons';
 import { InteractableKindSchema } from '@/data/schemas';
 import { buildArchitecture } from '@/render/models/architecture';
 import { GameWorld } from '@/core/GameWorld';
-import { VALIDATED_WEAPONS, getWeapon } from '@/data';
+import { VALIDATED_ENEMIES, VALIDATED_WEAPONS } from '@/data';
 import type { ImportedActor } from '@/render/models/ImportedActor';
 import { ActorDeath } from '@/render/models/ActorDeath';
 import { GridNav } from '@/core/nav/GridNav';
@@ -65,11 +65,11 @@ const controls = new OrbitControls(camera, renderer.domElement);
 controls.target.set(0, 0.5, 0);
 controls.update();
 const registry = new MeshRegistry();
-await registry.preloadManifest();
 
 const items: Array<[string, THREE.Object3D]> = [];
 if (set === 'characters') {
-  items.push(['轮回者', registry.createPlayerMesh()]);
+  await registry.preload(['player', ...VALIDATED_ENEMIES.map(e => e.visualKey)]);
+  items.push(['轮回者', registry.createPlayerMesh('showcase')]);
   for (const [name, id] of [
     ['感染研究员', 'zombie'],
     ['暗影爬行者', 'stalker'],
@@ -81,8 +81,8 @@ if (set === 'characters') {
   ])
     items.push([name!, registry.createEnemyMesh(`enemy_${id}`)]);
 } else if (set === 'weapons') {
-  for (const child of [...createWeaponMount().children]) {
-    child.visible = true;
+  for (const weapon of VALIDATED_WEAPONS) {
+    const child = buildWeaponModel(weapon.id);
     const stand = new THREE.Group();
     const bounds = new THREE.Box3().setFromObject(child);
     const size = bounds.getSize(new THREE.Vector3());
@@ -90,7 +90,7 @@ if (set === 'characters') {
     child.scale.setScalar(scale);
     child.position.copy(bounds.getCenter(new THREE.Vector3())).multiplyScalar(-scale);
     stand.add(child);
-    items.push([getWeapon(child.name.replace('weapon_model_', '')).name, stand]);
+    items.push([weapon.name, stand]);
   }
 } else if (set === 'architecture') {
   for (const [name, theme] of [
@@ -285,10 +285,6 @@ items.forEach(([name, model], i) => {
     model.position.y = 1;
     model.rotation.set(-.28, -.22, .26);
   }
-  const ring = model.getObjectByName('player_ring');
-  if (ring) ring.visible = false;
-  const beam = model.getObjectByName('flashlight_beam');
-  if (beam) beam.visible = false;
   const platform = new THREE.Group();
   platforms.push(platform);
   scene.add(platform);

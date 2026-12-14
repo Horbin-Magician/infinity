@@ -30,13 +30,13 @@ export class InkTraveller {
   private alternate = false;
   private dashing = false;
 
-  constructor(private readonly actor: ImportedActor, body: THREE.SkinnedMesh) {
+  constructor(private readonly actor: ImportedActor, body: THREE.SkinnedMesh, weaponId: string) {
     fitTravellerSkin(actor.model, body, this.strideTint);
     this.hips = actor.model.getObjectByName('Hips')!;
     this.head = actor.model.getObjectByName('Head')!;
     this.torso = actor.model.getObjectByName('Torso')!;
     if (body.morphTargetDictionary?.Blink === 0) this.eyes = body.morphTargetInfluences;
-    this.gear = new TravellerGear(actor.model);
+    this.gear = new TravellerGear(actor.model, weaponId);
     this.stride = new TravellerStride(actor.model, actor.actions);
     this.pose = body.skeleton.bones.map(joint => ({ joint, rotation: joint.quaternion.clone() }));
     actor.play('Idle_Gun', 0);

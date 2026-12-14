@@ -66,7 +66,7 @@ export function createProceduralEnvTarget(renderer: THREE.WebGLRenderer): THREE.
   return rt;
 }
 
-export interface DungeonSurfaceTextures {
+interface DungeonSurfaceTextures {
   floorMap: THREE.CanvasTexture;
   floorBump: THREE.CanvasTexture;
   wallMap: THREE.CanvasTexture;
@@ -529,39 +529,43 @@ export function enableShadows(obj: THREE.Object3D, cast = true, receive = true):
   });
 }
 
-/** Release scene-owned procedural resources; GLB templates and shared halos outlive a run. */
-export function disposeModel(root: THREE.Object3D): void {
+// Actors release their own mixer and skeleton via releaseModel. Shared geometry
+// outlives each instance and belongs to its template or dedicated effect owner.
+export function disposeModel(root: THREE.Object3D, owner: 'instance' | 'template' = 'instance'): void {
   const geometries = new Set<THREE.BufferGeometry>();
   const materials = new Set<THREE.Material>();
   const textures = new Set<THREE.Texture>();
-  const shadows = new Set<THREE.LightShadow>();
-  const visit = (obj: THREE.Object3D) => {
-    if (obj.name.startsWith('glb_') && !obj.parent?.userData.importedActor) return;
+  const skeletons = new Set<THREE.Skeleton>();
+
+  const collect = (material: THREE.Material) => {
+    if (materials.has(material)) return;
+    materials.add(material);
+    for (const value of Object.values(material)) {
+      if (value instanceof THREE.Texture && !value.userData.shared) textures.add(value);
+    }
+  };
+
+  root.traverse(obj => {
     if (typeof obj.userData.releaseModel === 'function') {
       obj.userData.releaseModel();
       delete obj.userData.releaseModel;
     }
-    if (obj instanceof THREE.SpotLight || obj instanceof THREE.DirectionalLight || obj instanceof THREE.PointLight) shadows.add(obj.shadow);
+    if (obj instanceof THREE.SpotLight || obj instanceof THREE.DirectionalLight || obj instanceof THREE.PointLight) {
+      obj.shadow.dispose();
+    }
     if (obj instanceof THREE.InstancedMesh) obj.dispose();
-    const renderable = obj as THREE.Mesh;
+    if (owner === 'template' && obj instanceof THREE.SkinnedMesh) skeletons.add(obj.skeleton);
+    const { geometry, material } = obj as THREE.Mesh;
     // All THREE.Sprite instances share a single internal quad.
-    if (!(obj instanceof THREE.Sprite) && renderable.geometry && !renderable.geometry.userData.shared) {
-      geometries.add(renderable.geometry);
+    if (geometry && !(obj instanceof THREE.Sprite) && (owner === 'template' || !geometry.userData.shared)) {
+      geometries.add(geometry);
     }
-    if (renderable.material) {
-      for (const mat of Array.isArray(renderable.material)
-        ? renderable.material
-        : [renderable.material]) {
-        materials.add(mat);
-        for (const value of Object.values(mat))
-          if (value instanceof THREE.Texture && !value.userData.shared) textures.add(value);
-      }
-    }
-    for (const child of obj.children) visit(child);
-  };
-  visit(root);
-  geometries.forEach((g) => g.dispose());
-  materials.forEach((m) => m.dispose());
-  textures.forEach((t) => t.dispose());
-  shadows.forEach((shadow) => shadow.dispose());
+    if (Array.isArray(material)) material.forEach(collect);
+    else if (material) collect(material);
+  });
+
+  skeletons.forEach(skeleton => skeleton.dispose());
+  geometries.forEach(geometry => geometry.dispose());
+  materials.forEach(material => material.dispose());
+  textures.forEach(texture => texture.dispose());
 }

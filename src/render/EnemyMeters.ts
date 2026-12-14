@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { EnemyEntity, PlayerState } from '@/core/types';
 import { getEnemy } from '@/data';
 
-export function meterHeight(key: string) {
+function meterHeight(key: string) {
   return key === 'enemy_tyrant' || key === 'enemy_bride' ? 2.65 : key === 'enemy_stalker' ? 1.03 : 1.95;
 }
 

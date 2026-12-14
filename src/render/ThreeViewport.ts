@@ -1,3 +1,4 @@
+import { buildGodSpaceDiorama } from './models/godSpace';
 import { CityScene } from './CityScene';
 import { InteriorScene } from './InteriorScene';
 import { DashTrail } from './DashTrail';
@@ -5,12 +6,13 @@ import { FieldCamera } from './FieldCamera';
 import { EnemyMeters } from './EnemyMeters';
 import { DEFAULT_MOTION, REDUCED_MOTION_QUERY, type MotionPreferences } from './motionPreferences';
 import { FieldEntities } from './FieldEntities';
+import type { attachPlayerGameplayAttachments } from './models/player';
 import type { ImportedActor } from './models/ImportedActor';
 import * as THREE from 'three';
 import { dashCooldownFor, DASH_STAMINA_COST } from '@/core/systems/MovementSystem';
 import { ventilation } from '@/core/systems/RouteSystem';
 import type { GameWorld } from '@/core/GameWorld';
-import type { DungeonDef } from '@/data/index';
+import { getEnemy, type DungeonDef } from '@/data/index';
 import { PlayerCutaway } from './PlayerCutaway';
 import { MeshRegistry } from './MeshRegistry';
 import { createProceduralEnvTarget, disposeModel } from './models/materials';
@@ -21,13 +23,12 @@ import { TravellerShowcase, type TravellerView } from './models/TravellerShowcas
 export type { TravellerView };
 
 export class ThreeViewport {
-  private readonly container: HTMLElement;
   private readonly renderer: THREE.WebGLRenderer;
   private readonly multisampled: boolean;
   private readonly camera: THREE.PerspectiveCamera;
   private readonly hubScene = new THREE.Scene();
   private readonly dungeonScene = new THREE.Scene();
-  private readonly registry = new MeshRegistry();
+  private readonly registry = new MeshRegistry(() => { this.frozenFrame = false; });
   private readonly preparedReserves = new WeakSet<THREE.Object3D>();
   private readonly vfx = new VFXManager();
   private readonly hubVfx = new VFXManager('hub');
@@ -37,10 +38,9 @@ export class ThreeViewport {
   private readonly pointer = new THREE.Vector2();
   private hasPointer = false;
   private pointerDirty = false;
-  private world: GameWorld | null = null;
   private arriving: GameWorld['player'] = null;
 
-  private hubDiorama: THREE.Group;
+  private readonly hubDiorama: ReturnType<typeof buildGodSpaceDiorama>;
   private builtDungeon: DungeonDef | null = null;
   private cityScene: CityScene | null = null;
   private dungeonRoot: THREE.Group | null = null;
@@ -78,8 +78,7 @@ export class ThreeViewport {
   private resizeObserver: ResizeObserver;
   private readonly actorEvents: Array<() => void> = [];
 
-  constructor(container: HTMLElement) {
-    this.container = container;
+  constructor(private readonly container: HTMLElement, private readonly world: GameWorld) {
     this.renderer = new THREE.WebGLRenderer({
       antialias: true,
       powerPreference: 'high-performance',
@@ -104,28 +103,23 @@ export class ThreeViewport {
     this.dungeonScene.environment = this.envMap.texture;
     this.dungeonScene.environmentIntensity = 0.55;
 
-    // Preload optional .glb asset manifest (gracefully falls back to procedural meshes)
-    void this.registry.preloadManifest().then(() => {
-      this.frozenFrame = false;
-    });
-
     // Setup Hub Scene (Main God's Space)
     this.hubScene.background = new THREE.Color(0x04070d);
     this.hubScene.fog = new THREE.Fog(0x89a99e, 10, 38);
-    this.hubDiorama = this.registry.createGodSpaceDiorama();
-    this.hubScene.add(this.hubDiorama);
+    this.hubDiorama = buildGodSpaceDiorama(this.registry.createPlayerMesh('showcase', world.save.equippedWeaponIds[0]));
+    this.hubScene.add(this.hubDiorama.root);
     this.hubScene.add(this.hubVfx.root);
 
     this.vfx.setShakeCallback((amt) => this.fieldCamera.impulse(amt));
 
     this.resizeObserver = new ResizeObserver(() => this.handleResize());
     this.resizeObserver.observe(this.container);
+    this.bindEvents();
   }
 
-  bindWorld(world: GameWorld): void {
-    this.world = world;
+  private bindEvents(): void {
+    const { world } = this;
     this.vfx.bindEvents(world.events);
-    this.actorEvents.splice(0).forEach(unsubscribe => unsubscribe());
     const ink = () => (this.playerMesh?.userData.importedActor as ImportedActor | undefined)?.ink;
     this.actorEvents.push(
       world.events.on('fire', e => { if (e.ray === 'primary') ink()?.attack(); }),
@@ -169,15 +163,16 @@ export class ThreeViewport {
   }
 
   computeAimWorldPoint(): { x: number; z: number } | null {
-    const player = this.world?.player;
+    const player = this.world.player;
     if (!player) return null;
-    if (!this.builtDungeon || this.world?.watchOpen) return { x: player.x, z: player.z };
+    if (!this.builtDungeon || this.world.watchOpen) return { x: player.x, z: player.z };
     this.updatePointer();
     return this.fieldCamera.project(this.camera, player);
   }
 
-  render(world: GameWorld, rawDt: number, view?: TravellerView | null,
+  render(rawDt: number, view?: TravellerView | null,
          motion: MotionPreferences = DEFAULT_MOTION): void {
+    const { world } = this;
     const dt = Math.min(rawDt, 0.05);
 
     if (world.phase === 'dungeon' && world.dungeon && world.nav && world.player) {
@@ -234,26 +229,15 @@ export class ThreeViewport {
     const motionDt = reduced ? 0 : dt;
     this.hubElapsed += motionDt;
     this.hubVfx.update(dt, reduced);
-    this.registry.animateGodSpace(this.hubDiorama, this.hubElapsed, motionDt);
+    this.hubDiorama.update(this.hubElapsed, motionDt);
 
-    const hero = this.hubDiorama.getObjectByName('hub_player') as THREE.Group;
+    const { hero, fill } = this.hubDiorama;
     const loadout = world.save.equippedWeaponIds;
     this.registry.syncPlayerWeaponVisual(hero, view?.previewId ?? loadout[view?.slot ?? 0] ?? loadout[0]);
     const ink = (hero.userData.importedActor as ImportedActor | undefined)?.ink;
     if (ink) {
       this.showcase.update(ink, view, world.save.equippedPassiveItemIds, view ? dt : motionDt);
     } else this.registry.animatePlayer(hero, null, this.hubElapsed, motionDt);
-    const anchor = hero.getObjectByName('scarf_anchor');
-    const scarf = this.hubDiorama.getObjectByName('scarf')!;
-    if (anchor && scarf.visible) anchor.getWorldPosition(scarf.position);
-    const collar = scarf.getObjectByName('collar');
-    if (collar) collar.visible = !anchor;
-    // The imported actor can replace its placeholder asynchronously.
-    for (const name of ['flashlight_beam', 'player_ring']) {
-      const node = hero.getObjectByName(name);
-      if (node) node.visible = false;
-    }
-
     // Use the actual hub actor and lighting. No second GL context or model copy.
     const { damp, lerp } = THREE.MathUtils;
     const blend = reduced ? 1 : 1 - Math.exp(-10 * dt);
@@ -263,7 +247,6 @@ export class ThreeViewport {
     // A stable margin across the whole action avoids tracking each swing.
     const raised = view?.pose === 'ready' || view?.pose === 'strike';
     const reach = this.fullReach = lerp(this.fullReach, raised ? 1 : 0, blend);
-    const fill = this.hubDiorama.getObjectByName('god_fill') as THREE.PointLight;
     fill.intensity = lerp(8.6, 13.5, near);
     fill.color.lerpColors(this.coolFill, this.warmFill, near);
     const target = view ? -Math.PI / 2 - .24 + view.angle : Math.PI / 2 + .25;
@@ -291,6 +274,7 @@ export class ThreeViewport {
   private buildDungeonScene(def: DungeonDef, world: GameWorld): void {
     this.clearDungeonScene();
     this.builtDungeon = def;
+    void this.registry.preload(def.spawns.map(spawn => getEnemy(spawn.enemyId).visualKey));
 
     const manor = def.id === 'huaiyin_manor', rail = def.id === 'zero_express';
     this.dungeonScene.background = new THREE.Color(def.theme.fogColor);
@@ -361,7 +345,8 @@ export class ThreeViewport {
 
     // Player mesh and flashlight
     const player = world.player!;
-    this.playerMesh = this.registry.createPlayerMesh();
+    const active = player.weapons[player.activeWeaponSlot] ?? player.weapons[0];
+    this.playerMesh = this.registry.createPlayerMesh('field', active.weaponId);
     root.add(this.playerMesh);
     this.entities = new FieldEntities(root, this.registry, this.playerMesh, this.cutaway.focus, this.multisampled);
     this.scarf = createScarf();
@@ -439,18 +424,9 @@ export class ThreeViewport {
       this.playerMesh.position.set(player.x, 0, player.z);
       this.playerMesh.rotation.y = -player.facingAngle;
 
-      const isMist = player.dashTimer > 0 && player.dashKind === 'blood_mist';
-
-      const visor = this.playerMesh.getObjectByName('player_visor') as THREE.Mesh | undefined;
-      if (visor) {
-        const mat = visor.material as THREE.MeshStandardMaterial;
-        mat.emissive.setHex(
-          geneActive ? 0xfacc15 : player.isBlocking ? 0x22d3ee : isMist ? 0xef4444 : 0x38bdf8
-        );
-      }
-
       const activeWepRt = player.weapons[player.activeWeaponSlot] ?? player.weapons[0];
-      this.registry.syncPlayerWeaponVisual(this.playerMesh, activeWepRt.weaponId);
+      const reserve = player.weapons[player.activeWeaponSlot === 0 ? 1 : 0];
+      this.registry.syncPlayerWeaponVisual(this.playerMesh, activeWepRt.weaponId, reserve?.weaponId);
       this.registry.animatePlayer(
         this.playerMesh,
         player,
@@ -458,44 +434,25 @@ export class ThreeViewport {
         animationDt * world.playerTimeScale
       );
 
-      const meter = this.playerMesh.getObjectByName('dodge_meter') as
-        THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial> | undefined;
-      if (meter) {
-        const enough = player.stamina >= DASH_STAMINA_COST;
-        const progress = 1 - Math.min(1, player.dashCooldown / dashCooldownFor(player.bloodlineId));
-        const steps = meter.geometry.parameters.thetaSegments;
-        meter.geometry.setDrawRange(0, Math.max(1, Math.round(progress * steps)) * 6);
-        meter.material.color.setHex(!enough ? 0x8d7971 : progress < 1 ? 0xf7bb65 : 0x85ddd6);
-      }
+      const { meter, beam }: ReturnType<typeof attachPlayerGameplayAttachments> = this.playerMesh.userData.indicators;
+      const enough = player.stamina >= DASH_STAMINA_COST;
+      const progress = 1 - Math.min(1, player.dashCooldown / dashCooldownFor(player.bloodlineId));
+      const steps = meter.geometry.parameters.thetaSegments;
+      meter.geometry.setDrawRange(0, Math.max(1, Math.round(progress * steps)) * 6);
+      meter.material.color.setHex(!enough ? 0x8d7971 : progress < 1 ? 0xf7bb65 : 0x85ddd6);
 
-      const beam = this.playerMesh.getObjectByName('flashlight_beam') as THREE.Mesh | undefined;
-      if (beam) {
-        const beamMat = beam.material as THREE.MeshBasicMaterial;
-        const reach = redCandleDark ? 0.45 : player.isAiming ? 1.2 : 1;
-        const wall = nav.raycastWall(player.x, player.z, Math.cos(player.facingAngle),
-          Math.sin(player.facingAngle), reach * 6.6 + 0.28);
-        const length = Math.max(0.015, (wall.distance - 0.28) / 6.6);
-        beam.scale.set(length, 1, length * (player.isAiming ? 0.63 : 1));
-        beamMat.color.setHex(geneActive ? 0xfef08a : 0xbae6fd);
-        beamMat.opacity = redCandleDark ? 0.014 : geneActive ? 0.052 : 0.037;
-      }
+      const reach = redCandleDark ? .45 : player.isAiming ? 1.2 : 1;
+      const wall = nav.raycastWall(player.x, player.z, Math.cos(player.facingAngle),
+        Math.sin(player.facingAngle), reach * 6.6 + .28);
+      const length = Math.max(.015, (wall.distance - .28) / 6.6);
+      beam.scale.set(length, 1, length * (player.isAiming ? .63 : 1));
+      beam.material.color.setHex(geneActive ? 0xfef08a : 0xbae6fd);
+      beam.material.opacity = redCandleDark ? .014 : geneActive ? .052 : .037;
     }
 
-    if (this.scarf && this.playerMesh) this.scarf.visible = !this.playerMesh.userData.hasSkinnedScarf;
+    if (this.scarf && this.playerMesh) this.scarf.visible = !this.playerMesh.userData.importedActor;
     if (this.scarf?.visible && this.playerMesh) {
-      // Use the live skeleton when available so the scarf follows crouching and dodges.
-      const anchor = this.playerMesh.getObjectByName('scarf_anchor');
-      const collar = this.scarf.getObjectByName('collar');
-      if (collar) collar.visible = !anchor;
-      const head = this.playerMesh.getObjectByName('Head');
-      if (anchor) {
-        anchor.getWorldPosition(this.scarf.position);
-      } else if (head) {
-        head.getWorldPosition(this.scarf.position);
-        this.scarf.position.y -= 0.025;
-      } else {
-        this.scarf.position.set(player.x, player.isSneaking ? 1.19 : 1.41, player.z);
-      }
+      this.scarf.position.set(player.x, player.isSneaking ? 1.19 : 1.41, player.z);
       this.scarf.rotation.y = Math.PI - player.facingAngle - 0.28;
       const extension = Math.min(1, Math.hypot(player.vx, player.vz) / 4.6);
       this.scarf.scale.x = reduced ? 0.56 : THREE.MathUtils.damp(
@@ -573,7 +530,7 @@ export class ThreeViewport {
     this.actorEvents.splice(0).forEach(unsubscribe => unsubscribe());
     this.resizeObserver.disconnect();
     this.clearDungeonScene();
-    disposeModel(this.hubDiorama);
+    disposeModel(this.hubDiorama.root);
     this.registry.dispose();
     this.envMap.dispose();
     this.vfx.dispose();

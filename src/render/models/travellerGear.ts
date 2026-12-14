@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { getWeapon } from '@/data';
+import { getWeapon, type WeaponDef } from '@/data';
 import type { TravellerMotion } from './TravellerShowcase';
-import { createWeaponMount, setActiveWeaponModel, type KnownWeaponId } from './weapons';
+import { WeaponMount, type KnownWeaponId } from './weapons';
 import { finishObject } from './surfaceFinish';
 import { TravellerArm } from './travellerPose';
 import { SilkPendant } from './SilkPendant';
@@ -24,12 +24,17 @@ const inlays: Record<string, number> = {
   spirit_conduit: 0x78edac, armor_pierce_core: 0x96c5fb,
 };
 
-export type Gesture = 'cast' | 'reach' | 'watch' | 'parry';
+type Gesture = 'cast' | 'reach' | 'watch' | 'parry';
 
 /** The sculpt's gloved palms are asymmetric. Equipment is rigidly parented
  * to the right palm. Only the supporting hand changes jobs during interactions. */
 export class TravellerGear {
-  readonly mount = createWeaponMount();
+  readonly mount = new WeaponMount((prop, id) => {
+    const [x, y, z, scale] = fittings[id];
+    prop.position.set(-x * scale, -y * scale, -z * scale);
+    prop.scale.setScalar(scale);
+    finishObject(prop);
+  });
   private readonly pendant = new SilkPendant();
   private readonly right: TravellerArm;
   private readonly left: TravellerArm;
@@ -56,21 +61,15 @@ export class TravellerGear {
   private swap = 0;
   private use = 0;
   private reload = 0;
-  private weapon = getWeapon('pistol_9mm');
+  private weapon: WeaponDef;
 
-  constructor(model: THREE.Object3D) {
+  constructor(model: THREE.Object3D, weaponId: string) {
+    this.weapon = getWeapon(weaponId);
     this.right = new TravellerArm(model, 'R');
     this.left = new TravellerArm(model, 'L');
     this.torso = model.getObjectByName('Torso')!;
     this.right.tip.add(this.mount);
     this.mount.position.set(.012, -.061, .003);
-    for (const prop of this.mount.children) {
-      const id = prop.name.slice('weapon_model_'.length) as KnownWeaponId;
-      const [x, y, z, scale] = fittings[id];
-      prop.position.set(-x * scale, -y * scale, -z * scale);
-      prop.scale.setScalar(scale);
-    }
-    finishObject(this.mount);
     this.equip(this.weapon.id);
     this.gem.name = 'watch_core';
     this.gem.position.set(.012, .012, .025);
@@ -93,12 +92,12 @@ export class TravellerGear {
       this.recoil = this.reload = this.aim = this.guard = 0;
     }
     this.weapon = next;
-    setActiveWeaponModel(this.mount, next.id);
+    const prop = this.mount.select(next.id);
     this.mount.quaternion.setFromEuler(new THREE.Euler(this.melee ? 0 : Math.PI / 2, -Math.PI / 2, 0))
       .premultiply(this.palmCorrection);
     if (id === 'fan') this.mount.rotateX(.78);
     this.mountRest.copy(this.mount.quaternion);
-    this.pendant.attach(this.mount.getObjectByName('weapon_model_' + id));
+    this.pendant.attach(prop);
   }
 
   passives(ids: readonly (string | null)[]): void {

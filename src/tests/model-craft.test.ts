@@ -9,12 +9,12 @@ import {
 } from '@/render/models/player';
 import { buildInteractableMesh } from '@/render/models/interactables';
 import { createMechanism } from '@/render/models/routeProps';
-import { setActiveWeaponModel } from '@/render/models/weapons';
+import { WeaponMount } from '@/render/models/weapons';
 import { buildRoomDressing, buildWallFixture } from '@/render/models/roomDressing';
 import { buildExtractionLandmark } from '@/render/models/extractionLandmark';
 import { buildArchitecture } from '@/render/models/architecture';
 import { disposeModel } from '@/render/models/materials';
-import { VALIDATED_DUNGEONS, VALIDATED_ENEMIES } from '@/data';
+import { VALIDATED_DUNGEONS, VALIDATED_ENEMIES, VALIDATED_WEAPONS } from '@/data';
 import { ActorDeath } from '@/render/models/ActorDeath';
 import { GridNav } from '@/core/nav/GridNav';
 import { GameWorld } from '@/core/GameWorld';
@@ -109,11 +109,17 @@ describe('Crafted model integration', () => {
     const world = new GameWorld({ storage: null, seed: 42 });
     startFixture(world, 'abyss_hive');
     animatePlayerMesh(hero, world.player, 3.2);
-    const mount = hero.getObjectByName('player_weapon')!;
-    for (const weapon of mount.children) {
-      setActiveWeaponModel(hero, weapon.name.replace('weapon_model_', ''));
-      expect(mount.children.filter((c) => c.visible)).toEqual([weapon]);
+    const mount = hero.getObjectByName('player_weapon') as WeaponMount;
+    expect(mount.children).toHaveLength(1);
+    const reserve = mount.prepare('fire_axe');
+    expect(reserve.visible).toBe(false);
+    expect(mount.children).toHaveLength(2);
+    expect(mount.select('fire_axe')).toBe(reserve);
+    for (const { id } of VALIDATED_WEAPONS) {
+      const weapon = mount.select(id);
+      expect(mount.children.filter(c => c.visible)).toEqual([weapon]);
     }
+    expect(mount.children).toHaveLength(VALIDATED_WEAPONS.length);
     expect(hero.getObjectByName('player_visor')).toBeDefined();
     expect(assertFiniteGeometry(hero)).toBeLessThan(35000);
     disposeModel(hero);
@@ -198,8 +204,9 @@ describe('Crafted model integration', () => {
     });
     root.add(new THREE.Mesh(geo, mat), new THREE.Mesh(geo, mat));
     const template = new THREE.Group();
-    template.name = 'glb_player';
+    root.name = 'glb_player'; // A name alone never exempts owned resources.
     const glbGeo = new THREE.BoxGeometry();
+    glbGeo.userData.shared = true;
     template.add(new THREE.Mesh(glbGeo, mat));
     root.add(template);
     const a = vi.spyOn(geo, 'dispose'),

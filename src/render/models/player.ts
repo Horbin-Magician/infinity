@@ -2,9 +2,11 @@ import * as THREE from 'three';
 import { bevelBox, cloth, plate, tube, detail, batchDetails } from './craft';
 import type { PlayerState } from '@/core/types';
 import { enableShadows } from './materials';
-import { createWeaponMount } from './weapons';
+import { WeaponMount } from './weapons';
 
-export interface PlayerRigRefs {
+interface PlayerRigRefs {
+  visorMat: THREE.MeshStandardMaterial;
+  mount: WeaponMount;
   bodyRoot: THREE.Group;
   leftLeg: THREE.Group;
   rightLeg: THREE.Group;
@@ -22,7 +24,7 @@ export interface PlayerRigRefs {
  * facing +X with full limb pivots, tactical armor plates, Main God Watch,
  * flowing half-cape, volumetric flashlight beam, and weapon mount.
  */
-export function buildProceduralPlayerParts(group: THREE.Group): void {
+export function buildProceduralPlayerParts(group: THREE.Group, weaponId = 'pistol_9mm'): void {
   const bodyRoot = new THREE.Group();
   bodyRoot.name = 'player_body_root';
   group.add(bodyRoot);
@@ -357,7 +359,13 @@ export function buildProceduralPlayerParts(group: THREE.Group): void {
   }
   enableShadows(bodyRoot);
 
+  const mount = new WeaponMount();
+  mount.select(weaponId);
+  mount.position.set(.36, -.16, -.05);
+  rightArm.add(mount);
+
   const refs: PlayerRigRefs = {
+    visorMat, mount,
     bodyRoot,
     leftLeg,
     rightLeg,
@@ -372,17 +380,7 @@ export function buildProceduralPlayerParts(group: THREE.Group): void {
   group.userData.playerRig = refs;
 }
 
-/**
- * Attaches weapon mount, volumetric flashlight cone, and stylized tactical ground ring.
- */
-export function attachPlayerGameplayAttachments(group: THREE.Group): void {
-  const rig = group.userData.playerRig as PlayerRigRefs | undefined;
-  if (rig) {
-    const weaponMount = createWeaponMount();
-    weaponMount.position.set(0.36, -0.16, -0.05);
-    rig.rightArm.add(weaponMount);
-  }
-
+export function attachPlayerGameplayAttachments(group: THREE.Group) {
   // Subtle low-profile volumetric flashlight glow kept strictly below wall height (2.4m)
   const coneGeo = new THREE.ConeGeometry(2.1, 6.4, 24, 1, true);
   coneGeo.rotateZ(Math.PI / 2);
@@ -452,6 +450,7 @@ export function attachPlayerGameplayAttachments(group: THREE.Group): void {
   ringGroup.add(chevron);
 
   group.add(ringGroup);
+  return { beam, meter: outerRing };
 }
 
 /**
@@ -481,6 +480,10 @@ export function animatePlayerMesh(
     return;
   }
 
+  const mist = player.dashTimer > 0 && player.dashKind === 'blood_mist';
+  rig.visorMat.emissive.setHex(
+    player.geneActiveTimer > 0 ? 0xfacc15 : player.isBlocking ? 0x22d3ee : mist ? 0xef4444 : 0x38bdf8
+  );
   const speed = Math.hypot(player.vx, player.vz);
   const movingFactor = Math.min(1, speed / 4.2);
   const stridePhase = elapsed * (player.isSneaking ? 7.5 : 11.5);

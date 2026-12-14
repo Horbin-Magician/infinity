@@ -33,7 +33,7 @@ export class ImportedActor {
   private current = '';
   private dead = false;
 
-  constructor(template: ActorTemplate, readonly visualKey: string) {
+  constructor(template: ActorTemplate, readonly visualKey: string, weaponId = 'pistol_9mm') {
     this.root.name = `glb_${visualKey}`;
     this.model = clone(template.scene);
     const body = actorBody(this.model, visualKey);
@@ -43,7 +43,7 @@ export class ImportedActor {
     this.model.scale.multiplyScalar(template.height / (visualKey === 'player' ? 1.78 : body.userData.boardHeight));
     this.mixer = new THREE.AnimationMixer(this.model);
     for (const clip of template.animations) this.actions.set(clip.name, this.mixer.clipAction(clip));
-    if (visualKey === 'player') this.ink = new InkTraveller(this, body);
+    if (visualKey === 'player') this.ink = new InkTraveller(this, body, weaponId);
     else this.cast = new InkCast(this, body);
   }
 

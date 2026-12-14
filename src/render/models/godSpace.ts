@@ -345,16 +345,16 @@ function addEclipse(scene: THREE.Group, clock: THREE.IUniform<number>) {
   ray.scale.y = 0.26;
   ray.rotation.z = 0.19;
   ray.renderOrder = 1;
+  return dial;
 }
 
-export function buildGodSpaceDiorama(playerMesh: THREE.Group): THREE.Group {
+export function buildGodSpaceDiorama(playerMesh: THREE.Group) {
   const group = new THREE.Group();
   const clock = { value: 0 };
-  group.userData.time = clock;
   const random = createRng(145);
   addHorizon(group, clock);
   addCauseway(group, random);
-  addEclipse(group, clock);
+  const dial = addEclipse(group, clock);
   const scarf = createScarf();
   scarf.position.set(0, 1.88, 4.19);
   scarf.scale.set(1.17, 1.18, 1.1);
@@ -399,22 +399,18 @@ export function buildGodSpaceDiorama(playerMesh: THREE.Group): THREE.Group {
   const sun = new THREE.PointLight(0xff6131, 17, 9, 1.45);
   sun.position.set(0, 2.2, 2.2);
   group.add(rim, rim.target, fill, sun, new THREE.HemisphereLight(0xb8dcd9, 0x152122, 0.72));
-  return group;
-}
-
-export function animateGodSpaceDiorama(scene: THREE.Group, elapsed: number, dt: number): void {
-  scene.userData.time.value = elapsed;
-  const dial = scene.getObjectByName('god_dial')!;
-  dial.rotation.z = elapsed * 0.055;
-  const motes = scene.getObjectByName('god_motes') as THREE.Points;
   const points = motes.geometry.getAttribute('position');
-  if (dt > 0) {
-    for (let i = 0; i < points.count; i++) {
-      points.setY(i, (points.getY(i) + dt * (0.2 + (i % 6) * 0.065)) % 9);
+  function update(elapsed: number, dt: number) {
+    clock.value = elapsed;
+    dial.rotation.z = elapsed * .055;
+    if (dt > 0) {
+      for (let i = 0; i < points.count; i++) {
+        points.setY(i, (points.getY(i) + dt * (.2 + (i % 6) * .065)) % 9);
+      }
+      points.needsUpdate = true;
     }
-    points.needsUpdate = true;
+    scarf.visible = !playerMesh.userData.importedActor;
+    if (scarf.visible) animateScarf(scarf, elapsed);
   }
-  const scarf = scene.getObjectByName('scarf') as THREE.Group;
-  scarf.visible = !scene.getObjectByName('hub_player')?.userData.hasSkinnedScarf;
-  if (scarf.visible) animateScarf(scarf, elapsed);
+  return { root: group, hero: playerMesh, fill, update };
 }
