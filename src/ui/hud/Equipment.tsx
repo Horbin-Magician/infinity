@@ -1,5 +1,5 @@
 import { Dna, HeartPulse, Shield, Wind } from 'lucide-react';
-import type { WorldSnapshot } from '@/core/types';
+import type { WorldSnapshot } from '@/core/snapshot';
 import { GENE_LOCK_DURATION_T1, GENE_LOCK_DURATION_T2 } from '@/core/systems/GeneLockSystem';
 import { TECHNIQUE_MAP, BLOODLINE_MAP, CONSUMABLE_MAP, TRAUMA_MAP, WEAPON_MAP } from '@/data/index';
 import { DAMAGE_TYPE_META, ItemEmblem } from '../components/GamePrimitives';

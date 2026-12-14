@@ -20,6 +20,7 @@ import {
   type RouteId,
   type SaveDataV1,
 } from '@/data/index';
+import { createSnapshot, type Toast, type WorldSnapshot } from './snapshot';
 import { EventBus } from './EventBus';
 import { clearOneShotInputs, createEmptyInput, type InputState } from './InputState';
 import { createRng } from './math/vec2';
@@ -43,18 +44,16 @@ import {
 } from './systems/EconomySystem';
 import { hasPassiveItemEffect } from './systems/PassiveItemEffects';
 import {
-  isInPerfectReloadWindow,
   updateCombat,
   updateEnemyProjectiles,
   type CombatContext,
 } from './systems/CombatSystem';
-import { alertEnemiesInRadius, nearbyThreat, updateEnemies } from './systems/EnemyAISystem';
+import { alertEnemiesInRadius, updateEnemies } from './systems/EnemyAISystem';
 import { getTimeScales, tryActivateGeneLock, updateGeneLock } from './systems/GeneLockSystem';
 import { FIRST_HEARING_PULSE } from './stride';
-import { DASH_STAMINA_COST, parryDuration, updatePlayerMovement } from './systems/MovementSystem';
+import { updatePlayerMovement } from './systems/MovementSystem';
 import {
   createInteractables,
-  findNearbyInteractable,
   performInteract,
   updateQuestTimers,
   type QuestCallbacks,
@@ -79,7 +78,6 @@ import type {
   QuestRuntimeState,
   RunResult,
   WeaponRuntimeState,
-  WorldSnapshot,
 } from './types';
 
 export class GameWorld {
@@ -114,12 +112,7 @@ export class GameWorld {
   worldTimeScale = 1.0;
   playerTimeScale = 1.0;
   private runElapsedSec = 0;
-  private toasts: Array<{
-    id: number;
-    level: 'info' | 'success' | 'warning' | 'danger';
-    text: string;
-    remainingSec: number;
-  }> = [];
+  private toasts: Array<Toast & { remainingSec: number }> = [];
 
   constructor(options?: { storage?: KeyValueStorage | null; seed?: number }) {
     this.saveManager = new SaveManager(options?.storage);
@@ -667,6 +660,17 @@ export class GameWorld {
 
   // --- Main Fixed-Step Tick ---
 
+  // A notification's lifetime is internal. Refresh the hub only on removal.
+  advanceToasts(dt: number): boolean {
+    const count = this.toasts.length;
+    for (let i = this.toasts.length - 1; i >= 0; i--) {
+      const toast = this.toasts[i]!;
+      toast.remainingSec -= dt;
+      if (toast.remainingSec <= 0) this.toasts.splice(i, 1);
+    }
+    return count !== this.toasts.length;
+  }
+
   tick(rawDt: number, input: InputState): void {
     const dt = Math.max(0, Math.min(rawDt, 0.05));
 
@@ -676,12 +680,7 @@ export class GameWorld {
       return;
     }
 
-    for (let i = this.toasts.length - 1; i >= 0; i--) {
-      this.toasts[i]!.remainingSec -= dt;
-      if (this.toasts[i]!.remainingSec <= 0) {
-        this.toasts.splice(i, 1);
-      }
-    }
+    this.advanceToasts(dt);
 
     if (
       this.phase !== 'dungeon' ||
@@ -863,126 +862,7 @@ export class GameWorld {
   }
 
   getSnapshot(): WorldSnapshot {
-    const nearby = this.city ? this.city.nearby() :
-      this.player && this.quest
-        ? findNearbyInteractable(this.player, this.interactables, this.quest, this.nav ?? undefined)
-        : null;
-
-    const bossEntity = this.enemies.find((e) => getEnemy(e.defId).tier === 'boss');
-    const activeBoss = bossEntity
-      ? {
-          name: getEnemy(bossEntity.defId).name,
-          tell: bossEntity.tell && { ...bossEntity.tell },
-          hp: bossEntity.hp,
-          maxHp: bossEntity.maxHp,
-        }
-      : null;
-
-    return {
-      paused: this.paused,
-      expedition: this.expedition ? { ...this.expedition } : null,
-      echo: this.echo ? { ...this.echo, stages: this.echo.stages.map((stage) => ({ ...stage })) } : null,
-      phase: this.phase,
-      save: this.save,
-      watchOpen: this.watchOpen,
-      dungeonId: this.dungeon?.id ?? null,
-      dungeonName: this.dungeon?.name ?? null,
-      currentRoomName: this.getCurrentRoomName(),
-      worldTimeScale: this.worldTimeScale,
-      playerTimeScale: this.playerTimeScale,
-      activeRules: this.rules?.activeRules ?? [],
-      redCandle: this.rules?.redCandle
-        ? { ...this.rules.redCandle }
-        : { phase: 'calm', timer: 0, violatedThisCycle: false },
-      player: this.player
-        ? {
-            hp: Math.ceil(this.player.hp),
-            maxHp: this.player.maxHp,
-            shield: Math.ceil(this.player.shield),
-            stamina: Math.round(this.player.stamina),
-            maxStamina: this.player.maxStamina,
-            spirit: Math.floor(this.player.spirit),
-            maxSpirit: this.player.maxSpirit,
-            sanity: Math.round(this.player.sanity),
-            maxSanity: this.player.maxSanity,
-            viralToxin: Math.round(this.player.viralToxin),
-            isSneaking: this.player.isSneaking,
-            nearbyThreat: nearbyThreat(this.player, this.enemies),
-            dashCooldown: this.player.dashCooldown,
-            dashReady: this.player.dashCooldown <= 0 && this.player.stamina >= DASH_STAMINA_COST,
-            bloodlineId: this.player.bloodlineId,
-            activeWeaponSlot: this.player.activeWeaponSlot,
-            weapons: [
-              { ...this.player.weapons[0] },
-              this.player.weapons[1] ? { ...this.player.weapons[1] } : null,
-            ],
-            reloadProgress:
-              this.player.reloadDuration > 0
-                ? 1 - this.player.reloadTimer / this.player.reloadDuration
-                : 0,
-            inPerfectReloadWindow: isInPerfectReloadWindow(this.player),
-            perfectReloadUsed: this.player.perfectReloadUsed,
-            consumables: this.player.consumables.map((s) =>
-              s ? { ...s } : null
-            ) as PlayerState['consumables'],
-            useItemProgress: this.player.useItemTimer > 0 ? 1 - this.player.useItemTimer / 1.2 : 0,
-            geneCharge: Math.round(this.player.geneCharge),
-            geneLockTier: this.player.geneLockTier,
-            geneActiveSec: Number(this.player.geneActiveTimer.toFixed(1)),
-            geneBacklashSec: Number(this.player.geneBacklashTimer.toFixed(1)),
-            techniqueId: this.player.techniqueId,
-            techniqueCooldown: Math.ceil(this.player.techniqueCooldown),
-            recallSec: Math.ceil(this.player.recall?.remaining ?? 0),
-            hasteSec: Math.ceil(this.player.hasteTimer),
-            stasisSec: Math.ceil(this.player.stasisTimer),
-            activeSkillCooldown: Number(this.player.activeSkillCooldown.toFixed(1)),
-            eyeOfHeavenSec: Number(this.player.eyeOfHeavenTimer.toFixed(1)),
-            advisorHired: this.player.advisorHired,
-            sonarCooldown: Number(this.player.sonarCooldown.toFixed(1)),
-            sonarActiveSec: Number(this.player.sonarActiveTimer.toFixed(1)),
-            isAiming: this.player.isAiming,
-            isBlocking: this.player.isBlocking,
-            parryWindowLeft: this.player.isBlocking ? this.player.parryWindowTimer /
-              parryDuration((this.player.weapons[this.player.activeWeaponSlot] ?? this.player.weapons[0]).weaponId) : 0,
-            passiveItemIds: [...this.player.passiveItemIds],
-            traumas: [...this.player.traumas],
-            newTraumasThisRun: [...this.player.newTraumasThisRun],
-          }
-        : null,
-      quest: this.quest
-        ? {
-            ...this.quest,
-            cityRecord: this.quest.cityRecord && { ...this.quest.cityRecord },
-            lockdown: this.quest.lockdown && {
-              ...this.quest.lockdown, hits: { ...this.quest.lockdown.hits },
-              pulse: this.quest.lockdown.pulse && { ...this.quest.lockdown.pulse },
-            },
-            flags: { ...this.quest.flags },
-            completedSideQuestIds: [...this.quest.completedSideQuestIds],
-            discoveredNotes: [...this.quest.discoveredNotes],
-            bossesKilled: [...this.quest.bossesKilled],
-            sideQuestsEarnedInRun: { ...this.quest.sideQuestsEarnedInRun },
-            pendingSafeBoxLoots: [...this.quest.pendingSafeBoxLoots],
-          }
-        : null,
-      nearbyInteractable: nearby
-        ? {
-            id: nearby.entity.id,
-            label: nearby.entity.label,
-            kind: nearby.entity.kind,
-            locked: nearby.locked,
-            hint: nearby.hint,
-          }
-        : null,
-      activeBoss,
-      activeNoteModal: this.activeNoteModal,
-      lastRunResult: this.lastRunResult,
-      toasts: this.toasts.map((t) => ({
-        id: t.id,
-        level: t.level,
-        text: t.text,
-      })),
-    };
+    return createSnapshot(this, this.toasts);
   }
 
   private clearDungeonRuntime(): void {

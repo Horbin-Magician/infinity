@@ -27,7 +27,7 @@
 
 ## 代码与复验
 
-入口按阶段挂载界面。[运行循环](../src/ui/useGameRuntime.ts)负责按需加载 3D 场景、同步音乐和快照，[键鼠输入](../src/ui/gameControls.ts)处理失焦和切换界面时的按键状态。[追迹系统](../src/core/systems/EchoSystem.ts)独立选择可到达的地标，不消耗敌人生成的随机数。[结算系统](../src/core/systems/SettlementSystem.ts)在同一次计算中生成收据与下一份存档。
+入口按阶段挂载界面。[运行循环](../src/ui/useGameRuntime.ts)按需加载 3D 场景，[状态层](../src/ui/store.ts)同步音乐和快照，[键鼠输入](../src/ui/gameControls.ts)处理失焦和切换界面时的按键状态。[追迹系统](../src/core/systems/EchoSystem.ts)独立选择可到达的地标，不消耗敌人生成的随机数。[结算系统](../src/core/systems/SettlementSystem.ts)在同一次计算中生成收据与下一份存档。
 
 下表保留 0.3.0 发布时的验证记录。旧档导入和偿债用例已由当前格式校验及原档保护用例替代。
 

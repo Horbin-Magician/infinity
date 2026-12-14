@@ -1,7 +1,7 @@
 import type { EventBus } from '@/core/EventBus';
 import type { GamePhase, RunResult } from '@/core/types';
 
-export interface MusicState {
+interface MusicState {
   phase: GamePhase;
   paused?: boolean;
   outcome?: RunResult['outcome'];
@@ -35,28 +35,23 @@ export class AudioManager {
   };
 
   unlock(): void {
-    if (typeof window === 'undefined') return;
+    if (typeof window === 'undefined' || !window.AudioContext) return;
     if (!this.ctx) {
-      const AudioCtx =
-        window.AudioContext ||
-        (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-      if (AudioCtx) {
-        this.ctx = new AudioCtx();
-        this.master = this.ctx.createGain();
-        this.master.gain.value = this.muted ? 0 : this.volume;
-        this.master.connect(this.ctx.destination);
-        // Headroom for simultaneous impacts, notes and room ambience.
-        this.mix = this.ctx.createDynamicsCompressor();
-        this.mix.threshold.value = -13;
-        this.mix.knee.value = 9;
-        this.mix.ratio.value = 5;
-        this.mix.attack.value = 0.004;
-        this.mix.release.value = 0.18;
-        this.mix.connect(this.master);
-        document.addEventListener('visibilitychange', this.applyVolume);
-      }
+      this.ctx = new window.AudioContext();
+      this.master = this.ctx.createGain();
+      this.master.gain.value = this.muted ? 0 : this.volume;
+      this.master.connect(this.ctx.destination);
+      // Headroom for simultaneous impacts, notes and room ambience.
+      this.mix = this.ctx.createDynamicsCompressor();
+      this.mix.threshold.value = -13;
+      this.mix.knee.value = 9;
+      this.mix.ratio.value = 5;
+      this.mix.attack.value = 0.004;
+      this.mix.release.value = 0.18;
+      this.mix.connect(this.master);
+      document.addEventListener('visibilitychange', this.applyVolume);
     }
-    if (this.ctx && this.ctx.state === 'suspended') {
+    if (this.ctx.state === 'suspended') {
       void this.ctx.resume().catch(() => {});
     }
     this.ensureBgmLoop();
@@ -79,10 +74,6 @@ export class AudioManager {
     // Also fade notes already playing when the user mutes or changes tab.
     this.master.gain.setTargetAtTime(target, this.ctx.currentTime, 0.008);
   };
-
-  isMuted(): boolean {
-    return this.muted;
-  }
 
   updateMusicState(next: MusicState): void {
     if (next.phase !== this.musicState.phase || next.dungeonId !== this.musicState.dungeonId || next.street !== this.musicState.street) {

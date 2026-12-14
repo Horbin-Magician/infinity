@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { GameWorld } from '@/core/GameWorld';
-import type { WorldSnapshot } from '@/core/types';
+import type { WorldSnapshot } from '@/core/snapshot';
 import { AudioManager } from '@/render/AudioManager';
 import { DEFAULT_MOTION, readMotionPreferences, type MotionPreferences } from '@/render/motionPreferences';
 
@@ -85,7 +85,24 @@ export const useGameStore = create<GameUIStore>((set, get) => {
       catch { /* Keep in memory when the browser disallows persistence. */ }
     }
   };
-  const syncSnapshot = () => set({ snapshot: gameWorld.getSnapshot() });
+  const syncSnapshot = () => {
+    const snapshot = gameWorld.getSnapshot();
+    const { city } = gameWorld;
+    const { player, quest } = snapshot;
+    const alarm = city?.incident?.type === 'alarm' || (city?.active?.live && city.active.job.work === 'guard');
+    audioManager.updateMusicState({
+      phase: snapshot.phase,
+      paused: snapshot.paused || !!snapshot.activeNoteModal,
+      outcome: snapshot.lastRunResult?.outcome,
+      dungeonId: snapshot.dungeonId,
+      street: !!city,
+      tension: snapshot.activeBoss ? .9 : quest?.extractionActive || quest?.lockdown?.active || quest?.lockdown?.pulse ? .75 :
+        alarm ? .65 : player && player.hp / player.maxHp < .35 ? .45 : 0,
+      redCandleActive: snapshot.redCandle.phase === 'active',
+      geneLockActive: (player?.geneActiveSec ?? 0) > 0,
+    });
+    set({ snapshot });
+  };
   const feedback = (ok: boolean, tone: 'buy' | 'equip' | 'confirm' = 'buy') => {
     audioManager.playUiSound(ok ? tone : 'error');
     syncSnapshot();

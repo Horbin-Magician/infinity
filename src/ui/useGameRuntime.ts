@@ -1,27 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { createEmptyInput } from '@/core/InputState';
 import type { ThreeViewport, TravellerView } from '@/render/ThreeViewport';
-import { ENEMY_MAP } from '@/data';
 import { bindControls } from './gameControls';
-import { audioManager, gameWorld as world, useGameStore } from './store';
-
-function syncMusic() {
-  const hasBoss = world.enemies.some(e => ENEMY_MAP.get(e.defId)?.tier === 'boss');
-  const lock = world.quest?.lockdown;
-  const alarm = world.city?.incident?.type === 'alarm' ||
-    (world.city?.active?.live && world.city.active.job.work === 'guard');
-  audioManager.updateMusicState({
-    phase: world.phase,
-    paused: world.paused || !!world.activeNoteModal,
-    outcome: world.lastRunResult?.outcome,
-    dungeonId: world.dungeon?.id ?? null,
-    street: !!world.city,
-    tension: hasBoss ? .9 : world.quest?.extractionActive || lock?.active || lock?.pulse ? .75 :
-      alarm ? .65 : world.player && world.player.hp / world.player.maxHp < .35 ? .45 : 0,
-    redCandleActive: world.rules?.redCandle.phase === 'active',
-    geneLockActive: (world.player?.geneActiveTimer ?? 0) > 0,
-  });
-}
+import { gameWorld as world, useGameStore } from './store';
 
 export function useGameRuntime() {
   const container = useRef<HTMLDivElement>(null);
@@ -34,7 +15,6 @@ export function useGameRuntime() {
   const live = phase === 'dungeon' || phase === 'hub';
   useEffect(() => bindControls(input.current, () => viewport.current), []);
   useEffect(() => {
-    syncMusic();
     // Leaving a dungeon disposes its meshes once. Keep the renderer and
     // loaded actor templates warm for the next journey.
     if (phase === 'result') viewport.current?.render(world, 0);
@@ -73,10 +53,13 @@ export function useGameRuntime() {
           }
         }
         const { snapshot, syncSnapshot, motion } = useGameStore.getState();
-        const ticking = moving || (world.phase === 'hub' && snapshot.toasts.length > 0);
-        if (ticking) world.tick(dt, controls);
+        if (moving) {
+          world.tick(dt, controls);
+          elapsed += dt;
+        } else if (world.phase === 'hub' && snapshot.toasts.length && world.advanceToasts(dt)) {
+          syncSnapshot();
+        }
         scene.render(world, dt, travellerView.current, motion);
-        elapsed += dt;
         // Brief guard windows and swaps should reach the reticle on the
         // input frame. The rest of the HUD keeps its normal update budget.
         const stanceChanged = moving && world.player && snapshot.player && (
@@ -87,8 +70,7 @@ export function useGameRuntime() {
         );
         if (stanceChanged || elapsed >= 0.05 || world.phase !== snapshot.phase || !!world.activeNoteModal !== !!snapshot.activeNoteModal) {
           elapsed = 0;
-          syncMusic();
-          if (ticking || world.phase !== snapshot.phase) syncSnapshot();
+          syncSnapshot();
         }
         raf = requestAnimationFrame(frame);
       };

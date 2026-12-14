@@ -1,9 +1,6 @@
-import type { ExpeditionState } from './systems/ExpeditionSystem';
 import type {
   InteractableKind,
   RouteId,
-  RuleId,
-  SaveDataV1,
   SideQuestCurrency,
   SideQuestRank,
   TraumaId,
@@ -307,86 +304,4 @@ export interface RunResult {
   durationSec: number;
   reviveShortfall: number;
   reincarnationReset: boolean;
-}
-
-export interface WorldSnapshot {
-  paused: boolean;
-  expedition: ExpeditionState | null;
-  echo: EchoState | null;
-  phase: GamePhase;
-  save: SaveDataV1;
-  watchOpen: boolean;
-  dungeonId: string | null;
-  dungeonName: string | null;
-  currentRoomName: string;
-  worldTimeScale: number;
-  playerTimeScale: number;
-  activeRules: RuleId[];
-  redCandle: RedCandleState;
-  player: {
-    hp: number;
-    maxHp: number;
-    shield: number;
-    stamina: number;
-    maxStamina: number;
-    spirit: number;
-    maxSpirit: number;
-    sanity: number;
-    maxSanity: number;
-    viralToxin: number;
-    isSneaking: boolean;
-    nearbyThreat: 'quiet' | 'search' | 'chase';
-    dashCooldown: number;
-    dashReady: boolean;
-    bloodlineId: string;
-    activeWeaponSlot: 0 | 1;
-    weapons: [WeaponRuntimeState, WeaponRuntimeState | null];
-    reloadProgress: number; // 0..1, 0 when not reloading
-    inPerfectReloadWindow: boolean;
-    perfectReloadUsed: boolean;
-    consumables: [
-      ConsumableSlotRuntime | null,
-      ConsumableSlotRuntime | null,
-      ConsumableSlotRuntime | null,
-      ConsumableSlotRuntime | null,
-    ];
-    useItemProgress: number;
-    geneCharge: number;
-    geneLockTier: 1 | 2;
-    geneActiveSec: number;
-    geneBacklashSec: number;
-    techniqueId: string | null;
-    techniqueCooldown: number;
-    recallSec: number;
-    hasteSec: number;
-    stasisSec: number;
-    activeSkillCooldown: number;
-    eyeOfHeavenSec: number;
-    advisorHired: boolean;
-    sonarCooldown: number;
-    sonarActiveSec: number;
-    isAiming: boolean;
-    isBlocking: boolean;
-    parryWindowLeft: number;
-    passiveItemIds: string[];
-    traumas: TraumaId[];
-    newTraumasThisRun: TraumaId[];
-  } | null;
-  quest: QuestRuntimeState | null;
-  nearbyInteractable: {
-    id: string;
-    label: string;
-    kind: InteractableKind;
-    locked: boolean;
-    hint: string;
-  } | null;
-  activeBoss: {
-    tell?: EnemyEntity['tell'];
-    name: string;
-    hp: number;
-    maxHp: number;
-  } | null;
-  activeNoteModal: LoreNoteEntry | null;
-  lastRunResult: RunResult | null;
-  toasts: Array<{ id: number; level: 'info' | 'success' | 'warning' | 'danger'; text: string }>;
 }

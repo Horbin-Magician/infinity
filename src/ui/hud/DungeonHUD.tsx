@@ -10,8 +10,8 @@ import { BOSS_WARNING } from '@/core/systems/EnemyAISystem';
 import { isSealed, localEffect, routeProgress, trackedRoute } from '@/core/systems/RouteSystem';
 import { PURGE_RADIUS } from '@/core/systems/HiveLockdown';
 import { PERFECT_WINDOW_END, PERFECT_WINDOW_START } from '@/core/systems/CombatSystem';
-import type { WorldSnapshot } from '@/core/types';
-import { getEnemy, RULE_MAP } from '@/data/index';
+import type { WorldSnapshot } from '@/core/snapshot';
+import { RULE_MAP } from '@/data/index';
 import { gameWorld, useGameStore } from '../store';
 import { GodWatchOverlay } from '../watch/GodWatchOverlay';
 import { Equipment, Gauge, Vitals } from './Equipment';
@@ -35,7 +35,7 @@ function useNavigation(snapshot: WorldSnapshot): Navigation {
   }, [arrived, pinId]);
   // On committing to a scan, a chase or a duel, discard the old detour.
   useEffect(() => { pin(null); }, [dungeon, city?.active, quest?.committedRoute, quest?.trackedRoute]);
-  const boss = quest?.committedRoute === 'hunt' && gameWorld.enemies.find(e => getEnemy(e.defId).tier === 'boss');
+  const boss = quest?.committedRoute === 'hunt' ? snapshot.activeBoss : null;
   const bossCell = boss ? nav?.worldToGrid(boss.x, boss.z) : null;
   const cart = city?.active?.cart;
   const cartCell = cart && nav?.worldToGrid(cart.x, cart.z);
@@ -47,7 +47,7 @@ function useNavigation(snapshot: WorldSnapshot): Navigation {
       if (waypoint) options.push(waypoint);
       return options;
     }
-    const goals = quest ? milestones(interactables, echo, quest, boss || undefined) : [];
+    const goals = quest ? milestones(interactables, echo, quest, boss ?? undefined) : [];
     const supply = interactables.find(i => !i.completed && i.id === pinId &&
       (i.kind === 'supply_crate' || i.kind === 'altar' || (i.kind === 'resonator' && !quest?.committedRoute)));
     if (supply && !goals.some(g => g.id === supply.id)) goals.push({ ...supply, type: 'supply' });
