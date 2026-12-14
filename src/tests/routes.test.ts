@@ -316,7 +316,7 @@ function followBranch(w: GameWorld, id: RouteId, avoidCombat = false, entrance: 
     const targets = milestones(w.interactables, w.echo, q, boss);
     const key = targets.map(t => t.id).join();
     if (!route?.path.length || previous !== key || (boss && frame % 10 === 0) || (p.dashTimer && frame % 5 === 0)) {
-      route = planRoute(nav, d, p, targets, q.mainReadyToExtract, null);
+      route = planRoute(nav, p, targets, q.mainReadyToExtract, null);
       if (!route) throw new Error('No route at ' + w.getCurrentRoomName());
       previous = key;
     }

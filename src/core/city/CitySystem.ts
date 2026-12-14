@@ -2,7 +2,7 @@ import { getConsumable, type DungeonDef } from '@/data';
 import { ENTRANCES, PATIENTS, STRUCTURES, WARDS, type Entrance } from '@/data/dungeons/city';
 import { Care, CARE_RADIUS } from './Care';
 import { LOST_PROPERTY, type CityPerk } from '@/data/dungeons/lostProperty';
-import { createRng, type Vec2 } from '../math/vec2';
+import { createRng, distSq, type Vec2 } from '../math/vec2';
 import type { EventBus } from '../EventBus';
 import type { GridNav } from '../nav/GridNav';
 import type { CityRecord, InteractableEntity, LoreNoteEntry, PlayerState, QuestRuntimeState } from '../types';
@@ -33,7 +33,7 @@ const INCIDENTS = {
   blackout: ['白塔停电', '附近爬行者出没，拾取应急灯照出敌人的位置。'],
   trader: ['旧货回收', '趁收购员还在，回收建筑可获得双倍代金券。'],
 } as const;
-export type Incident = keyof typeof INCIDENTS;
+type Incident = keyof typeof INCIDENTS;
 const distance = (a: Vec2, b: Vec2) => Math.hypot(a.x - b.x, a.z - b.z);
 interface CityContext {
   player: PlayerState;
@@ -142,13 +142,13 @@ export class CitySystem {
   nearby() {
     const { player } = this.ctx;
     let best: CityPoint | null = null;
-    let closest = INTERACT_RANGE;
+    let closestSq = INTERACT_RANGE * INTERACT_RANGE;
     for (const p of this.points) {
       if (p.completed || (p.role === 'work' && this.active?.live)) continue;
       if (p.role === 'phone' && p.building.ward === this.active?.ward) continue;
-      const d = distance(player, p);
-      if (d > closest || !this.nav.hasLineOfSight(player.x, player.z, p.x, p.z)) continue;
-      closest = d;
+      const d = distSq(player.x, player.z, p.x, p.z);
+      if (d > closestSq || !this.nav.hasLineOfSight(player.x, player.z, p.x, p.z)) continue;
+      closestSq = d;
       best = p;
     }
     if (!best) return null;

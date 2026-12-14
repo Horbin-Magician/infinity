@@ -125,7 +125,7 @@ export function openHive(w: GameWorld, sneak = false) {
     const { active, pulse } = q.lockdown;
     if (w.activeNoteModal) w.closeNoteModal();
     if (frame % 16 === 0 || !route?.path.length) {
-      route = planRoute(nav, w.dungeon!, p, milestones(w.interactables, w.echo, q), false, active);
+      route = planRoute(nav, p, milestones(w.interactables, w.echo, q), false, active);
     }
     if (!route) throw new Error('No path to the next hive resonator');
     while (route.path[0] && distance(route.path[0]) < .18) route.path.shift();

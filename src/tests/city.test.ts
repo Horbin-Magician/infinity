@@ -100,13 +100,13 @@ describe('the streets before the hive', () => {
     const tickets = city.wallet.tickets;
     expect(new Set(city.buildings.map(b => b.hp)).size).toBe(4);
     for (const b of city.buildings) {
-      const hit = wall(b), before = nav.doorRevision;
+      const hit = wall(b), before = nav.topologyRevision;
       city.impact(hit, b.hp - 1);
       expect(b.hp).toBe(1);
       expect(nav.isWalkable(b.gx, b.gz)).toBe(false);
       city.impact(hit, 1);
       expect(city.buildingAt(hit)).toBeUndefined();
-      expect(nav.doorRevision).toBeGreaterThan(before);
+      expect(nav.topologyRevision).toBeGreaterThan(before);
       expect(b.walls.every(i => nav.tiles[i] === 'floor' && city.def.layout[Math.floor(i/nav.width)]![i%nav.width] === '.')).toBe(true);
       const after = city.drops.length;
       city.impact(hit, 200);

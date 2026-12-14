@@ -7,7 +7,7 @@ export const GUARD_RADIUS = 12;
 export const LISTEN_RADIUS = 7;
 export const GUARD_SEC = 48;
 export const LISTEN_SEC = 10;
-export const ESCORT_RANGE = 10;
+const ESCORT_RANGE = 10;
 const distance = (a: Vec2, b: Vec2) => Math.hypot(a.x - b.x, a.z - b.z);
 
 export const TASK_HINTS = {
@@ -18,7 +18,7 @@ export const TASK_HINTS = {
   express: '依次送到三站。每段按时送达可得额外代金券，迟到仍能交接。',
 };
 
-export interface Transit extends Vec2 {
+interface Transit extends Vec2 {
   path: Vec2[];
   angle: number;
   stopped: boolean;
@@ -96,8 +96,8 @@ export class Dispatch {
     cart.stopped = distance(player, cart) > ESCORT_RANGE;
     if (cart.stopped) return false;
     // Replan when a facade falls. The cart can use the new crossing too.
-    if (!cart.path.length || cart.revision !== nav.doorRevision) {
-      cart.revision = nav.doorRevision;
+    if (!cart.path.length || cart.revision !== nav.topologyRevision) {
+      cart.revision = nav.topologyRevision;
       cart.path = nav.findPath(cart.x, cart.z, goal.x, goal.z);
     }
     let travel = dt * 1.68;

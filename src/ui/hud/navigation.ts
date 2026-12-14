@@ -1,4 +1,4 @@
-import { GridNav } from '@/core/nav/GridNav';
+import type { GridNav } from '@/core/nav/GridNav';
 import { isSealed, routeObjectives, trackedRoute } from '@/core/systems/RouteSystem';
 import type { EnemyEntity, EchoState, InteractableEntity, QuestRuntimeState } from '@/core/types';
 import type { DungeonDef } from '@/data/index';
@@ -60,7 +60,7 @@ export function missionCopy(dungeon: DungeonDef, q: QuestRuntimeState) {
 }
 
 export function milestones(
-  items: InteractableEntity[], echo: EchoState | null, quest: QuestRuntimeState, boss?: EnemyEntity
+  items: InteractableEntity[], echo: EchoState | null, quest: QuestRuntimeState, boss?: Pick<EnemyEntity, 'id' | 'x' | 'z'>
 ): Destination[] {
   const result: Destination[] = [];
   for (const { id, kind, label, x, z, roomName } of routeObjectives(items, quest)) {
@@ -100,7 +100,7 @@ export function waypointAt(nav: GridNav, dungeon: DungeonDef, x: number, z: numb
 // Prefer reachable tiles. When the player seals a room, plot a route via
 // a door they can reopen. Never mutate the simulation's collision grid.
 export function planRoute(
-  nav: GridNav, dungeon: DungeonDef, player: Point, targets: Destination[],
+  nav: GridNav, player: Point, targets: Destination[],
   canExit: boolean, pin: string | null,
 ): Route | null {
   const eligible = targets.filter(t => t.type !== 'exit' || canExit);
@@ -109,19 +109,19 @@ export function planRoute(
     ?? eligible.find(t => t.type === 'echo');
   const candidates = preferred ? [preferred] : eligible;
 
-  function shortest(grid: GridNav): Route | null {
+  function shortest(viaClosedDoor: boolean): Route | null {
     let best: Route | null = null;
     for (const target of candidates) {
-      const path = grid.findPath(player.x, player.z, target.x, target.z);
+      const path = nav.findPath(player.x, player.z, target.x, target.z, viaClosedDoor);
       if (!path.length) continue;
       const distance = measure(player, path);
       if (!best || best.distance > distance)
-        best = { target, path, distance, viaClosedDoor: grid !== nav };
+        best = { target, path, distance, viaClosedDoor };
     }
     return best;
   }
 
-  return shortest(nav) ?? shortest(new GridNav(dungeon.layout, dungeon.tileSize));
+  return shortest(false) ?? (nav.hasClosedDoors ? shortest(true) : null);
 }
 
 export function nextTurn(player: Point, route: Route): number {

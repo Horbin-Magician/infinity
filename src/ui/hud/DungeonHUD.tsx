@@ -39,7 +39,8 @@ function useNavigation(snapshot: WorldSnapshot): Navigation {
   const bossCell = boss ? nav?.worldToGrid(boss.x, boss.z) : null;
   const cart = city?.active?.cart;
   const cartCell = cart && nav?.worldToGrid(cart.x, cart.z);
-  const done = city ? city.revision : interactables.filter(i => i.completed).map(i => i.id).join();
+  // Interior objectives only transition from incomplete to complete in one visit.
+  const done = city ? city.revision : interactables.reduce((n, i) => n + Number(i.completed), 0);
   const targets = useMemo(() => {
     if (city && player) {
       const options = cityGoals(city, player, pinId);
@@ -56,13 +57,12 @@ function useNavigation(snapshot: WorldSnapshot): Navigation {
     quest?.lockdown?.active, bossCell?.gx, bossCell?.gz, echo?.status, echo?.progress, pinId, waypoint]);
   const pinned = targets.some(t => t.id === pinId) ? pinId : null;
   const canExit = !!quest?.mainReadyToExtract;
-  const doors = city ? nav?.doorRevision : interactables.filter(item => item.kind === 'door' && !item.doorOpen).map(i => i.id).join();
   const cell = player && nav?.worldToGrid(player.x, player.z);
 
   // Replan only after passing a tile boundary, a door change, or a new goal.
-  const route = useMemo(() => nav && dungeon && player &&
-    planRoute(nav, dungeon, player, targets, canExit, pinned),
-    [nav, dungeon, player, cell?.gx, cell?.gz, doors, targets, canExit, pinned]);
+  const route = useMemo(() => nav && player &&
+    planRoute(nav, player, targets, canExit, pinned),
+    [nav, nav?.topologyRevision, player, cell?.gx, cell?.gz, targets, canExit, pinned]);
   return { route, targets, pinned, pin };
 }
 

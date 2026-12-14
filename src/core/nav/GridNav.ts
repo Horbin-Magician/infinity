@@ -1,6 +1,7 @@
-import { clamp } from '../math/vec2';
+import { clamp, type Vec2 } from '../math/vec2';
+import { GridSearch } from './GridSearch';
 
-export type TileType = 'floor' | 'wall' | 'viral' | 'extraction' | 'door';
+type TileType = 'floor' | 'wall' | 'viral' | 'extraction' | 'door';
 
 export interface GridCoord {
   gx: number;
@@ -12,12 +13,23 @@ export class GridNav {
   readonly height: number;
   readonly tileSize: number;
   readonly tiles: TileType[];
-  readonly explored: Uint8Array;
+  private readonly explored: Uint8Array;
+  private exploredCount = 0;
+  private readonly lastView = { x: NaN, z: NaN, angle: NaN, range: 0, topology: -1 };
+  private search?: GridSearch;
   private readonly closedDoors = new Set<number>();
-  private doorChanges = 0;
+  private topologyChanges = 0;
 
-  get doorRevision(): number {
-    return this.doorChanges;
+  get explorationRevision(): number {
+    return this.exploredCount;
+  }
+
+  get hasClosedDoors(): boolean {
+    return this.closedDoors.size > 0;
+  }
+
+  get topologyRevision(): number {
+    return this.topologyChanges;
   }
 
   constructor(layout: string[], tileSize: number) {
@@ -62,12 +74,10 @@ export class GridNav {
     return this.tiles[gz * this.width + gx] ?? 'wall';
   }
 
-  isWalkable(gx: number, gz: number): boolean {
+  isWalkable(gx: number, gz: number, throughDoors = false): boolean {
     if (!this.inBounds(gx, gz)) return false;
     const idx = gz * this.width + gx;
-    if (this.tiles[idx] === 'wall') return false;
-    if (this.closedDoors.has(idx)) return false;
-    return true;
+    return this.tiles[idx] !== 'wall' && (throughDoors || !this.closedDoors.size || !this.closedDoors.has(idx));
   }
 
   // Wall removal invalidates the same visibility and path caches as a door.
@@ -75,14 +85,14 @@ export class GridNav {
     if (gx <= 0 || gz <= 0 || gx >= this.width - 1 || gz >= this.height - 1) return;
     if (this.getTile(gx, gz) !== 'wall') return;
     this.tiles[gz * this.width + gx] = 'floor';
-    this.doorChanges++;
+    this.topologyChanges++;
   }
 
   setDoorClosed(gx: number, gz: number, closed: boolean): void {
     if (!this.inBounds(gx, gz)) return;
     const idx = gz * this.width + gx;
     if (this.closedDoors.has(idx) === closed) return;
-    this.doorChanges++;
+    this.topologyChanges++;
     if (closed) this.closedDoors.add(idx);
     else this.closedDoors.delete(idx);
   }
@@ -107,18 +117,45 @@ export class GridNav {
   }
 
   getTileAtWorld(x: number, z: number): TileType {
-    const { gx, gz } = this.worldToGrid(x, z);
-    return this.getTile(gx, gz);
+    return this.getTile(Math.floor(x / this.tileSize), Math.floor(z / this.tileSize));
   }
 
   markExplored(gx: number, gz: number): void {
     if (!this.inBounds(gx, gz)) return;
-    this.explored[gz * this.width + gx] = 1;
+    const index = gz * this.width + gx;
+    if (this.explored[index]) return;
+    this.explored[index] = 1;
+    this.exploredCount++;
   }
 
   isExplored(gx: number, gz: number): boolean {
     if (!this.inBounds(gx, gz)) return false;
     return this.explored[gz * this.width + gx] === 1;
+  }
+
+  // Nearby cells and the nine sight lines are monotonic discoveries. A newly
+  // opened door can reveal cells even when the player hasn't moved or turned.
+  exploreView(x: number, z: number, angle: number, range: number): void {
+    const last = this.lastView;
+    if (x === last.x && z === last.z && angle === last.angle && range === last.range &&
+        this.topologyRevision === last.topology) return;
+    const { gx, gz } = this.worldToGrid(x, z);
+    if (gx !== Math.floor(last.x / this.tileSize) || gz !== Math.floor(last.z / this.tileSize)) {
+      for (let row = gz - 2; row <= gz + 2; row++) {
+        for (let col = gx - 2; col <= gx + 2; col++) this.markExplored(col, row);
+      }
+    }
+
+    const halfAngle = 34 * Math.PI / 180;
+    for (let i = -4; i <= 4; i++) {
+      const a = angle + halfAngle * i / 4;
+      this.wallDistance(x, z, Math.cos(a), Math.sin(a), range, true);
+    }
+    last.x = x;
+    last.z = z;
+    last.angle = angle;
+    last.range = range;
+    last.topology = this.topologyRevision;
   }
 
   /** Slide along each surface in order, even on a long frame during a dash. */
@@ -193,152 +230,57 @@ export class GridNav {
     };
   }
 
-  /**
-   * Raycast against wall tiles using DDA stepping.
-   * Returns hit coordinates and distance along ray.
-   */
-  raycastWall(
-    startX: number,
-    startZ: number,
-    dirX: number,
-    dirZ: number,
-    maxDist: number
-  ): { hit: boolean; x: number; z: number; distance: number } {
-    const len = Math.hypot(dirX, dirZ);
-    if (len < 1e-6) {
-      return { hit: false, x: startX, z: startZ, distance: 0 };
-    }
-    const dx = dirX / len;
-    const dz = dirZ / len;
-    const stepSize = this.tileSize * 0.14;
-    let traveled = 0;
-
-    while (traveled < maxDist) {
-      traveled = Math.min(maxDist, traveled + stepSize);
-      const px = startX + dx * traveled;
-      const pz = startZ + dz * traveled;
-      const { gx, gz } = this.worldToGrid(px, pz);
-      if (!this.isWalkable(gx, gz)) {
-        return { hit: true, x: px, z: pz, distance: traveled };
+  /** Visit each crossed tile once. At an exact corner enter the diagonal tile. */
+  private wallDistance(x: number, z: number, dx: number, dz: number, limit: number, explore = false): number {
+    const size = this.tileSize;
+    let gx = Math.floor(x / size), gz = Math.floor(z / size);
+    const stepX = Math.sign(dx), stepZ = Math.sign(dz);
+    const strideX = size / Math.abs(dx), strideZ = size / Math.abs(dz);
+    let nextX = dx ? ((gx + Number(dx > 0)) * size - x) / dx : Infinity;
+    let nextZ = dz ? ((gz + Number(dz > 0)) * size - z) / dz : Infinity;
+    let distance = 0;
+    while (true) {
+      if (explore) this.markExplored(gx, gz);
+      if (!this.isWalkable(gx, gz)) return distance;
+      distance = Math.min(nextX, nextZ);
+      if (distance > limit) return Infinity;
+      if (nextX === distance) {
+        gx += stepX;
+        nextX += strideX;
+      }
+      if (nextZ === distance) {
+        gz += stepZ;
+        nextZ += strideZ;
       }
     }
-    return {
-      hit: false,
-      x: startX + dx * maxDist,
-      z: startZ + dz * maxDist,
-      distance: maxDist,
-    };
+  }
+
+  raycastWall(startX: number, startZ: number, dirX: number, dirZ: number, maxDist: number) {
+    const len = Math.hypot(dirX, dirZ);
+    if (!Number.isFinite(len) || len < 1e-6 || !(maxDist > 0)) return { hit: false, x: startX, z: startZ, distance: 0 };
+    const dx = dirX / len, dz = dirZ / len;
+    const wall = this.wallDistance(startX, startZ, dx, dz, maxDist);
+    const hit = wall <= maxDist;
+    const distance = hit ? wall : maxDist;
+    // Door and building interactions map the contact point back to its tile.
+    // Sample just inside the face, including for rays travelling west or north.
+    const sample = hit ? distance + this.tileSize * 1e-9 : distance;
+    return { hit, x: startX + dx * sample, z: startZ + dz * sample, distance };
   }
 
   hasLineOfSight(ax: number, az: number, bx: number, bz: number): boolean {
-    const dx = bx - ax;
-    const dz = bz - az;
+    const dx = bx - ax, dz = bz - az;
     const d = Math.hypot(dx, dz);
-    if (d < 0.05) return true;
-    const res = this.raycastWall(ax, az, dx / d, dz / d, d);
-    return !res.hit || res.distance >= d - 0.15;
+    return d < 0.05 || this.wallDistance(ax, az, dx / d, dz / d, d) >= d - 0.15;
   }
 
-  /**
-   * A* pathfinding on the 2D tile grid (8-directional with no diagonal corner cutting).
-   * Returns an array of world-space waypoints excluding the start tile.
-   */
-  findPath(startX: number, startZ: number, goalX: number, goalZ: number): Array<{ x: number; z: number }> {
+  /** Waypoints exclude the start. The HUD can preview reopening doors without mutating collision. */
+  findPath(startX: number, startZ: number, goalX: number, goalZ: number, throughDoors = false): Vec2[] {
     const start = this.worldToGrid(startX, startZ);
     const goal = this.worldToGrid(goalX, goalZ);
-
-    if (!this.inBounds(start.gx, start.gz) || !this.inBounds(goal.gx, goal.gz)) return [];
+    if (!this.inBounds(start.gx, start.gz) || !this.isWalkable(goal.gx, goal.gz, throughDoors)) return [];
     if (start.gx === goal.gx && start.gz === goal.gz) return [{ x: goalX, z: goalZ }];
-    if (!this.isWalkable(goal.gx, goal.gz)) return [];
-
-    const total = this.width * this.height;
-    const gScore = new Float32Array(total).fill(Infinity);
-    const fScore = new Float32Array(total).fill(Infinity);
-    const cameFrom = new Int32Array(total).fill(-1);
-    const closed = new Uint8Array(total);
-    const inOpen = new Uint8Array(total);
-
-    const startIdx = start.gz * this.width + start.gx;
-    const goalIdx = goal.gz * this.width + goal.gx;
-
-    gScore[startIdx] = 0;
-    fScore[startIdx] = Math.hypot(goal.gx - start.gx, goal.gz - start.gz);
-
-    const open: number[] = [startIdx];
-    inOpen[startIdx] = 1;
-
-    const dirs: ReadonlyArray<[number, number, number]> = [
-      [1, 0, 1],
-      [-1, 0, 1],
-      [0, 1, 1],
-      [0, -1, 1],
-      [1, 1, Math.SQRT2],
-      [1, -1, Math.SQRT2],
-      [-1, 1, Math.SQRT2],
-      [-1, -1, Math.SQRT2],
-    ];
-
-    // Each grid cell is closed at most once. Long detours on the expanded
-    // decks can visit more than 512 cells before reaching an open door.
-    while (open.length > 0) {
-      // Find lowest fScore in open list
-      let bestPos = 0;
-      let current = open[0]!;
-      let bestF = fScore[current]!;
-      for (let i = 1; i < open.length; i++) {
-        const idx = open[i]!;
-        const f = fScore[idx]!;
-        if (f < bestF) {
-          bestF = f;
-          current = idx;
-          bestPos = i;
-        }
-      }
-
-      if (current === goalIdx) {
-        const path: Array<{ x: number; z: number }> = [];
-        let node = current;
-        while (node !== -1 && node !== startIdx) {
-          const gx = node % this.width;
-          const gz = Math.floor(node / this.width);
-          path.push(this.gridToWorldCenter(gx, gz));
-          node = cameFrom[node]!;
-        }
-        path.reverse();
-        return path;
-      }
-
-      open.splice(bestPos, 1);
-      inOpen[current] = 0;
-      closed[current] = 1;
-
-      const cx = current % this.width;
-      const cz = Math.floor(current / this.width);
-
-      for (const [ox, oz, cost] of dirs) {
-        const nx = cx + ox;
-        const nz = cz + oz;
-        if (!this.isWalkable(nx, nz)) continue;
-        // Prevent corner cutting on diagonals
-        if (ox !== 0 && oz !== 0) {
-          if (!this.isWalkable(cx + ox, cz) || !this.isWalkable(cx, cz + oz)) continue;
-        }
-        const nIdx = nz * this.width + nx;
-        if (closed[nIdx]) continue;
-
-        const tentativeG = gScore[current]! + cost;
-        if (tentativeG < gScore[nIdx]!) {
-          cameFrom[nIdx] = current;
-          gScore[nIdx] = tentativeG;
-          fScore[nIdx] = tentativeG + Math.hypot(goal.gx - nx, goal.gz - nz);
-          if (!inOpen[nIdx]) {
-            open.push(nIdx);
-            inOpen[nIdx] = 1;
-          }
-        }
-      }
-    }
-
-    return [];
+    this.search ??= new GridSearch(this);
+    return this.search.find(start, goal, throughDoors);
   }
 }

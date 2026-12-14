@@ -44,7 +44,7 @@ function followMap(world: GameWorld, id: string) {
     const progress = [quest.mainObjectiveProgress, echo.status, echo.progress].join('/');
     if (!route?.path.length || previous !== progress) {
       const targets = milestones(world.interactables, echo, quest);
-      route = planRoute(nav, world.dungeon!, player, targets, quest.mainReadyToExtract, null);
+      route = planRoute(nav, player, targets, quest.mainReadyToExtract, null);
       if (!route) throw new Error('Navigation lost in ' + world.getCurrentRoomName());
       previous = progress;
     }

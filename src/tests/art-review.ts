@@ -166,7 +166,8 @@ export function mountArtReview(): void {
         path: [],
       };
     });
-    nav.explored.fill(1);
+    for (let z = 0; z < nav.height; z++)
+      for (let x = 0; x < nav.width; x++) nav.markExplored(x, z);
     run++;
     pause.textContent = '定格';
     rewind();

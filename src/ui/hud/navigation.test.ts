@@ -7,7 +7,7 @@ function setup(id: string) {
   const world = new GameWorld({ seed: 42, storage: null });
   startFixture(world, id);
   const plan = (pin: string | null = null) => planRoute(
-    world.nav!, world.dungeon!, world.player!, milestones(world.interactables, world.echo, world.quest!),
+    world.nav!, world.player!, milestones(world.interactables, world.echo, world.quest!),
     world.quest!.mainReadyToExtract, pin
   );
   return { world, plan };
@@ -27,7 +27,7 @@ describe('远征导航', () => {
     const point = mark(23, 16)!;
     expect(point).toMatchObject({ ...nav.gridToWorldCenter(23, 16), roomName: '南侧强风甲板' });
     const goals = milestones(world.interactables, world.echo, world.quest!);
-    const route = planRoute(nav, dungeon, world.player!, [...goals, point], false, point.id);
+    const route = planRoute(nav, world.player!, [...goals, point], false, point.id);
     expect(route!.target).toBe(point);
     expect(route!.path.at(-1)).toEqual(nav.gridToWorldCenter(23, 16));
   });

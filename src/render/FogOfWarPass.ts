@@ -27,7 +27,8 @@ export class FogOfWarPass {
   private readonly scaleX: number;
   private readonly scaleZ: number;
   private lastGrid?: GridNav;
-  private lastDoors = -1;
+  private lastTopology = -1;
+  private lastExploration = -1;
   private lastDark = false;
   private lastX = NaN;
   private lastZ = NaN;
@@ -77,12 +78,14 @@ export class FogOfWarPass {
   update(nav: GridNav, player: PlayerState, flares: readonly FlareEntity[], redCandleDark: boolean): void {
     // Only the spatial state affects the mask. Flare life ticks and tiny
     // residual camera damping should not send an identical texture to the GPU.
-    let changed = false;
-    for (let i = 0; i < nav.explored.length; i++) {
-      const value = nav.explored[i] ? 255 : 0;
-      if (this.tiles.data[4 * i + 3] === value) continue;
-      this.tiles.data[4 * i + 3] = value;
-      changed = true;
+    const changed = nav !== this.lastGrid || nav.explorationRevision !== this.lastExploration;
+    if (changed) {
+      this.lastExploration = nav.explorationRevision;
+      for (let z = 0; z < nav.height; z++) {
+        for (let x = 0; x < nav.width; x++) {
+          this.tiles.data[4 * (z * nav.width + x) + 3] = nav.isExplored(x, z) ? 255 : 0;
+        }
+      }
     }
     let lightsChanged = this.lights.length !== flares.length * 3;
     this.lights.length = flares.length * 3;
@@ -95,11 +98,11 @@ export class FogOfWarPass {
       this.lights[j + 2] = radius;
       lightsChanged = true;
     }
-    if (!changed && !lightsChanged && nav === this.lastGrid && nav.doorRevision === this.lastDoors &&
+    if (!changed && !lightsChanged && nav.topologyRevision === this.lastTopology &&
         redCandleDark === this.lastDark && player.x === this.lastX && player.z === this.lastZ &&
         Math.abs(player.facingAngle - this.lastAngle) < .00001) return;
     this.lastGrid = nav;
-    this.lastDoors = nav.doorRevision;
+    this.lastTopology = nav.topologyRevision;
     this.lastDark = redCandleDark;
     this.lastX = player.x;
     this.lastZ = player.z;

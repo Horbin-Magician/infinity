@@ -1,10 +1,10 @@
 // Plot numbers run west to east, then north to south in a 3 × 3 block.
 // The switchboard is always on the pavement outside plot 4. Calls are
 // independent, so districts can be played in any order.
-export type Work = 'collect' | 'listen' | 'guard' | 'escort' | 'express';
+type Work = 'collect' | 'listen' | 'guard' | 'escort' | 'express';
 export type Job = { work: Work; title: string; plots: number[] };
 export type ShopKind = 'clinic' | 'grocer' | 'garage' | 'diner' | 'radio' | 'outfit';
-export type Ward = {
+type Ward = {
   name: string;
   caller: string;
   incident: string;

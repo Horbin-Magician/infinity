@@ -10,7 +10,7 @@ import { hasPassiveItemEffect } from './PassiveItemEffects';
 const BASE_MOVE_SPEED = 4.6;
 const SNEAK_SPEED_MULT = 0.55;
 export const DASH_DURATION = 0.24;
-export const DASH_COOLDOWN = 0.75;
+const DASH_COOLDOWN = 0.75;
 const DASH_BUFFER = 0.1;
 export const DASH_STAMINA_COST = 28;
 const DASH_SPEED = 13.5;
@@ -289,24 +289,5 @@ export function updatePlayerMovement(
     player.footstepTimer = FIRST_HEARING_PULSE;
   }
 
-  // Mark tiles explored around player & within flashlight cone
-  const { gx, gz } = nav.worldToGrid(player.x, player.z);
-  for (let dz = -2; dz <= 2; dz++) {
-    for (let dx = -2; dx <= 2; dx++) {
-      nav.markExplored(gx + dx, gz + dz);
-    }
-  }
-  const coneHalf = (34 * Math.PI) / 180;
-  for (let i = -4; i <= 4; i++) {
-    const angle = player.facingAngle + (coneHalf * i) / 4;
-    const dx = Math.cos(angle);
-    const dz = Math.sin(angle);
-    const hit = nav.raycastWall(player.x, player.z, dx, dz, player.isAiming ? 15 : 12);
-    const steps = Math.ceil(hit.distance / (nav.tileSize * 0.7));
-    for (let s = 1; s <= steps; s++) {
-      const t = (s / steps) * hit.distance;
-      const tile = nav.worldToGrid(player.x + dx * t, player.z + dz * t);
-      nav.markExplored(tile.gx, tile.gz);
-    }
-  }
+  nav.exploreView(player.x, player.z, player.facingAngle, player.isAiming ? 15 : 12);
 }

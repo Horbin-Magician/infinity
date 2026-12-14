@@ -5,8 +5,8 @@ import type { GridNav } from '../nav/GridNav';
 
 export const PLOT_WIDTH = 14;
 export const PLOT_HEIGHT = 12;
-export const CITY_WIDTH = PLOT_WIDTH * 9 + 2;
-export const CITY_HEIGHT = PLOT_HEIGHT * 9 + 2;
+const CITY_WIDTH = PLOT_WIDTH * 9 + 2;
+const CITY_HEIGHT = PLOT_HEIGHT * 9 + 2;
 
 export interface Building {
   id: number;

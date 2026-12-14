@@ -43,16 +43,19 @@ export function RouteLabel({ route }: { route: Route | null }) {
 
 export function MiniRadar({ navigation, detailed = false }: { navigation: Navigation; detailed?: boolean }) {
   const { route, targets } = navigation;
-  const { nav, player, interactables, enemies } = gameWorld;
-  const floor = useMemo(() => gameWorld.city ? null : nav && floorPlan(nav, (x, z) => nav.getTile(x, z) !== 'wall'), [nav]);
+  const { nav, player, interactables, enemies, city } = gameWorld;
+  const floor = useMemo(() => !city && nav ? floorPlan(nav, (x, z) => nav.getTile(x, z) !== 'wall') : '',
+    [city, nav]);
+  const explored = useMemo(() => !city && nav ? {
+    known: floorPlan(nav, (x, z) => nav.isExplored(x, z) && nav.getTile(x, z) !== 'wall'),
+    hazard: floorPlan(nav, (x, z) => nav.isExplored(x, z) && nav.getTile(x, z) === 'viral'),
+  } : null, [city, nav, nav?.explorationRevision]);
   if (!nav || !player) return null;
-
-  if (gameWorld.city) return <CityRadar city={gameWorld.city} detailed={detailed} navigation={navigation} />;
+  if (city) return <CityRadar city={city} detailed={detailed} navigation={navigation} />;
   const scale = 10 / nav.tileSize;
   const { x, z } = player;
-  const known = floorPlan(nav, (x, z) => nav.isExplored(x, z) && nav.getTile(x, z) !== 'wall');
   const cleared = gameWorld.dungeon?.id === 'abyss_hive' && gameWorld.quest && ventilation(gameWorld.quest) === 1;
-  const hazard = cleared ? '' : floorPlan(nav, (x, z) => nav.isExplored(x, z) && nav.getTile(x, z) === 'viral');
+  const hazard = cleared ? '' : explored!.hazard;
   const hazardLabel = gameWorld.dungeon?.id === 'zero_express' ? '← 强风'
     : gameWorld.dungeon?.id === 'huaiyin_manor' ? '阴气' : '毒雾';
   const angle = player.facingAngle * 180 / Math.PI;
@@ -82,8 +85,8 @@ export function MiniRadar({ navigation, detailed = false }: { navigation: Naviga
       <svg className="field-map" viewBox={`${west * 10} 0 ${width * 10} ${nav.height * 10}`}
         onClick={detailed ? mark : undefined}
         role="img" aria-label={`位面地图，向上为北。导航至${route?.target.roomName ?? '未知地点'}`}>
-        <path d={floor!} fill="#1c3035" stroke="#486267" strokeWidth="1.25" paintOrder="stroke" />
-        <path d={known} fill="#446469" />
+        <path d={floor} fill="#1c3035" stroke="#486267" strokeWidth="1.25" paintOrder="stroke" />
+        <path d={explored!.known} fill="#446469" />
         <path d={hazard} fill="#ae7040" />
         {detailed && gameWorld.dungeon?.rooms.map(room => {
           if (!room.mapLabel) return null;
