@@ -51,7 +51,7 @@
 
 以下记录使用当时的敌人模型。[七名新敌人的实测](../cast/README.md)另列。
 
-[固定场景](http://127.0.0.1:5174/review/index.html?state=art&candidate=hd&cast=legacy&theme=zero_express&pose=walk&weapon=peachwood_sword&effect=shield&count=16)用本机浏览器 1920 × 1080、零号列车、16 名敌人、移动、桃木剑和护盾。首次载入后预热 60 帧，再读取 240 帧。两档均显示 `models skeletal` 与 `errors none`。
+以下数据采集时使用了现已归档的旧敌人模型。当前[固定场景](http://127.0.0.1:5174/review/index.html?state=art&candidate=hd&theme=zero_express&pose=walk&weapon=peachwood_sword&effect=shield&count=16)用本机浏览器 1920 × 1080、零号列车、16 名敌人、移动、桃木剑和护盾。首次载入后预热 60 帧，再读取 240 帧。两档均显示 `models skeletal` 与 `errors none`。
 
 | 档位 | 场景绘制次数 | 场景三角面 | 平均帧间隔 | P95 |
 | --- | ---: | ---: | ---: | ---: |

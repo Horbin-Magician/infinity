@@ -17,7 +17,7 @@ npm run cast:review
 npm run dev:review -- --host 127.0.0.1 --strictPort
 ```
 
-启动检视服务后打开[正式阵容](http://127.0.0.1:5174/review/models.html?set=characters)、[旧版对照](http://127.0.0.1:5174/review/models.html?set=characters&cast=legacy)或[实战机位](http://127.0.0.1:5174/review/index.html?state=art&theme=zero_express&pose=walk&weapon=peachwood_sword&effect=shield&count=16)。点名字进入单人页，拖动旋转、滚轮缩放。选择动作，拖动进度条停在指定时刻，切换正面、背面与两侧。保存画面会导出当前三维画面，不含工具栏。检视入口只在开发环境启用，不写入存档。
+启动检视服务后打开[正式阵容](http://127.0.0.1:5174/review/models.html?set=characters)、[已构建的候选阵容](http://127.0.0.1:5174/review/models.html?set=characters&cast=stage)或[实战机位](http://127.0.0.1:5174/review/index.html?state=art&theme=zero_express&pose=walk&weapon=peachwood_sword&effect=shield&count=16)。点名字进入单人页，拖动旋转、滚轮缩放。选择动作，拖动进度条停在指定时刻，切换正面、背面与两侧。保存画面会导出当前三维画面，不含工具栏。检视入口只在开发环境启用，不写入存档。
 
 ## 从原画确定轮廓
 
@@ -95,7 +95,7 @@ npm run cast:build -- --compare
 
 以下保留首版数据。当时七个模型合计 3,659,440 字节。新增三个片段后，取景和特效也已变化，见[新版实测](../../docs/12-MOTION-AND-FEEL.md)。
 
-2026-12-12 在[零号列车固定场景](http://127.0.0.1:5174/review/index.html?state=art&theme=zero_express&pose=walk&weapon=peachwood_sword&effect=shield&count=16)使用正式旅人、16 名敌人、移动、桃木剑和护盾。切换[旧版对照](http://127.0.0.1:5174/review/index.html?state=art&theme=zero_express&pose=walk&weapon=peachwood_sword&effect=shield&count=16&cast=legacy)，确认画布为 1920 × 1080。两版都重置两次，读取第 2、3 次进入的统计。每轮预热 60 帧，再读满 240 帧。均为 `models skeletal` 和 `errors none`。
+2026-12-12 在[零号列车固定场景](http://127.0.0.1:5174/review/index.html?state=art&theme=zero_express&pose=walk&weapon=peachwood_sword&effect=shield&count=16)使用正式旅人、16 名敌人、移动、桃木剑和护盾。当时的旧版对照入口现已移除。测试画布为 1920 × 1080。两版都重置两次，读取第 2、3 次进入的统计。每轮预热 60 帧，再读满 240 帧。均为 `models skeletal` 和 `errors none`。
 
 | 版本 | 每帧绘制 | 场景三角面 | 几何对象 | 纹理对象 | 平均帧间隔 | P95 两轮 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |

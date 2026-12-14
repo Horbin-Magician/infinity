@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { ImportedActor, type ActorTemplate } from '@/render/models/ImportedActor';
 import { ActorDeath } from '@/render/models/ActorDeath';
 import { disposeModel } from '@/render/models/materials';
@@ -19,7 +19,7 @@ const roles = Object.keys(targets);
 const chosen = process.env.INFINITY_CAST_IDS?.split(',') ?? roles;
 const base =
   process.env.INFINITY_CAST_DIRECTORY ?? fileURLToPath(new URL('../../public/assets/models/', import.meta.url));
-const templates = new Map<string, ActorTemplate>();
+const templates = new Map<string, ActorTemplate & GLTF>();
 async function template(id: string) {
   if (!roles.includes(id)) throw Error('Unknown role');
   const existing = templates.get(id);
@@ -27,8 +27,7 @@ async function template(id: string) {
   const bytes = readFileSync(join(base, `enemy_${id}.glb`));
   const gltf = await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer, '');
   const t = {
-    scene: gltf.scene,
-    animations: gltf.animations,
+    ...gltf,
     height: targets[id]!.height,
     rotationY: Math.PI / 2,
   };
@@ -36,7 +35,7 @@ async function template(id: string) {
   return t;
 }
 function body(actor: ImportedActor) {
-  return actor.model.getObjectByName('InkCast') as THREE.SkinnedMesh;
+  return actor.model.getObjectByName('InkCast') as THREE.SkinnedMesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
 }
 
 const world = new GameWorld({ storage: null, seed: 42 });
@@ -73,7 +72,7 @@ describe.each(chosen)('painted %s', (id) => {
     const a = new ImportedActor(await template(id), 'enemy_' + id);
     const b = body(a),
       g = b.geometry,
-      mat = a.materials[0]!;
+      mat = b.material;
     const { shadowIndexCount: shadow, fieldIndexCount: field } = b.userData;
     const pigment = g.getAttribute('_ink');
     expect(field % 3).toBe(0);
@@ -191,8 +190,8 @@ describe.each(chosen)('painted %s', (id) => {
     expect(a.root.userData.animation).toBe(id === 'rival' ? 'Run_Gun' : 'Run');
     expect(mesh.skeleton.getBoneByName('Torso')!.quaternion.angleTo(original)).toBeGreaterThan(0.015);
     expect(other.skeleton.getBoneByName('Torso')!.quaternion.angleTo(original)).toBeLessThan(0.001);
-    expect(a.materials[0]!.emissive.r).toBeGreaterThan(0);
-    expect(b.materials[0]!.emissive.r).toBe(0);
+    expect(body(a).material.emissive.r).toBeGreaterThan(0);
+    expect(body(b).material.emissive.r).toBe(0);
     const time = a.mixer.time;
     a.updateEnemy(enemy, 0);
     expect(a.mixer.time).toBe(time);
@@ -208,7 +207,7 @@ describe.each(chosen)('painted %s', (id) => {
     const enemy = state(),
       span = body(a).userData.windup;
     const shader = { ...THREE.ShaderLib.standard, uniforms: {} } as THREE.WebGLProgramParametersWithUniforms;
-    a.materials[0]!.onBeforeCompile(shader, {} as THREE.WebGLRenderer);
+    body(a).material.onBeforeCompile(shader, {} as THREE.WebGLRenderer);
     const status = shader.uniforms.uStatus!.value as THREE.Vector3;
     a.updateEnemy({ ...enemy, slowTimer: 2 }, .016);
     expect(status.toArray()).toEqual([1, 0, 0]);
@@ -230,13 +229,13 @@ describe.each(chosen)('painted %s', (id) => {
     death.update(0.8);
     expect(a.root.userData.animation).toBe('Death');
     const spectral = id === 'bride' || id === 'wraith';
-    expect(a.materials[0]!.transparent).toBe(spectral);
+    expect(body(a).material.transparent).toBe(spectral);
     expect(status.x + status.y).toBe(0);
     expect(status.z).toBeCloseTo(spectral ? -.32 : 0);
     death.update(0);
     expect(status.z).toBeCloseTo(spectral ? -.32 : 0);
     death.update(4);
-    expect(a.materials[0]!.opacity).toBe(0);
+    expect(body(a).material.opacity).toBe(0);
     expect(status.z).toBe(spectral ? -1 : 1);
     expect(body(a).castShadow).toBe(false);
     a.dispose();

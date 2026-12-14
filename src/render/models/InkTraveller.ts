@@ -7,8 +7,6 @@ import { fitTravellerSkin } from './travellerFinish';
 import { TravellerGear } from './travellerGear';
 import { TravellerStride } from './travellerStride';
 
-/** The HD player has its own rest axes and connected ankles. Never apply the
- * survivor's atlas, head scale, procedural clothing or position-track edits. */
 export class InkTraveller {
   readonly gear: TravellerGear;
   private readonly stride: TravellerStride;
@@ -33,7 +31,7 @@ export class InkTraveller {
   private dashing = false;
 
   constructor(private readonly actor: ImportedActor, body: THREE.SkinnedMesh) {
-    actor.materials.push(fitTravellerSkin(actor.model, body, this.strideTint));
+    fitTravellerSkin(actor.model, body, this.strideTint);
     this.hips = actor.model.getObjectByName('Hips')!;
     this.head = actor.model.getObjectByName('Head')!;
     this.torso = actor.model.getObjectByName('Torso')!;

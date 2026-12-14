@@ -9,16 +9,15 @@ import {
   buildProceduralPlayerParts,
 } from './models/player';
 import { ContactShadows, addPlayerEffects, updatePlayerEffects } from './models/characterEffects';
-import { ImportedActor, type ActorTemplate } from './models/ImportedActor';
+import { actorBody, ImportedActor, type ActorTemplate } from './models/ImportedActor';
 import { disposeModel } from './models/materials';
 import { setActiveWeaponModel } from './models/weapons';
 import { meterHeight } from './EnemyMeters';
 
 interface ModelManifestEntry {
   url: string;
-  scale?: number;
-  height?: number;
-  rotationY?: number;
+  height: number;
+  rotationY: number;
   enabled?: boolean;
 }
 
@@ -60,22 +59,17 @@ export class MeshRegistry {
           if (player && candidate === 'lite') player.url = '/.model-build/traveller-lite/traveller.glb';
           const cast = query.get('cast');
           const only = query.get('only');
-          const old: Record<string, string> = {
-            enemy_zombie: 'infected', enemy_tyrant: 'brute', enemy_rival: 'survivor',
-          };
           for (const [key, entry] of Object.entries(manifest.models)) {
             if (!key.startsWith('enemy_')) continue;
             if (cast === 'stage' && (!only || key === `enemy_${only}`)) {
               entry.url = `/.model-build/cast/${key}.glb`;
-            } else if (cast === 'legacy') {
-              entry.enabled = !!old[key];
-              if (entry.enabled) entry.url = `/art/legacy/${old[key]}.glb`;
             }
           }
         }
         await Promise.all(Object.entries(manifest.models).filter(([, e]) => e.enabled).map(async ([key, entry]) => {
           try {
             const gltf = await this.loader.loadAsync(entry.url);
+            actorBody(gltf.scene, key);
             this.loadedTemplates.set(key, { scene: gltf.scene, animations: gltf.animations, ...entry });
             if (this.disposed) { this.dispose(); return; }
             for (const [group, waitingKey] of this.pending) {

@@ -10,7 +10,6 @@ export function addCandidatePicker(host: HTMLElement, controls: Controls): void 
 export function addCastPicker(host: HTMLElement, controls: Controls): void {
   picker(host, controls, 'cast', '异界角色', [
     ['候选 · 异界角色', 'stage'],
-    ['原版 · 对照', 'legacy'],
   ]);
 }
 function picker(

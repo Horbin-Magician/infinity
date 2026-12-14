@@ -1,6 +1,6 @@
 import * as THREE from "three";
 
-export type SurfaceFinish = "cloth" | "paper" | "metal" | "stone" | "skin";
+type SurfaceFinish = "cloth" | "paper" | "metal" | "stone" | "skin";
 
 /** Object-space detail survives skinning and uses no texture downloads or extra draws. */
 export function finishMaterial(

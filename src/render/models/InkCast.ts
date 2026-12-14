@@ -36,7 +36,6 @@ export class InkCast {
     body: THREE.SkinnedMesh
   ) {
     this.skin = fitCastSkin(body, this.focus);
-    actor.materials.push(this.skin.material);
     this.role = body.userData.role;
     this.windup = body.userData.windup;
     this.gait = body.userData.gait;

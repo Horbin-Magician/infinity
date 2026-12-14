@@ -2,7 +2,6 @@
 import { startFixture } from '@/tests/startFixture';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { createScarf, animateScarf } from '@/render/models/scarf';
 import { buildInteractableMesh } from '@/render/models/interactables';
 import { MeshRegistry } from '@/render/MeshRegistry';
 import { createProceduralEnvMap } from '@/render/models/materials';
@@ -142,14 +141,6 @@ if (showcase) {
   controls.update();
 }
 const traveller = items.find(([name]) => name === '轮回者')?.[1];
-const scarf =
-  traveller?.getObjectByName('scarf_anchor') && !traveller.userData.hasSkinnedScarf ? createScarf() : null;
-if (scarf) {
-  scarf.rotation.y = Math.PI + 0.08;
-  scarf.scale.set(0.94, 1, 1);
-  scarf.getObjectByName('collar')!.visible = false;
-  scene.add(scarf);
-}
 const toolbar = document.getElementById('toolbar')!;
 const animationSelect = document.createElement('select');
 animationSelect.setAttribute('aria-label', '预览动作');
@@ -183,10 +174,9 @@ const library = selectedActor?.cast
   : new Set(
       cast
         ? ['Idle', 'Walk', 'Run', 'Punch', 'HitReact', 'Death', 'Idle_Gun', 'Walk_Gun', 'Run_Gun']
-        : ['Idle_Gun', 'Idle', 'Walk_Gun', 'Run_Gun', 'Walk', 'Run_Arms', 'Slash', 'Punch', 'HitReact', 'Death']
+        : ['Idle_Gun', 'Idle', 'Walk_Gun', 'Run_Gun', 'Walk', 'Run', 'Slash', 'Punch', 'HitReact', 'Death']
     );
 if (playerActor && !cast) for (const name of playerActor.actions.keys()) library.add(name);
-if (inspect) library.delete('Run_Arms');
 const poseLabels: Record<string, string> = {
   Idle: '待机',
   Walk: '行走',
@@ -213,7 +203,6 @@ const poseLabels: Record<string, string> = {
   Yes: '点头',
   No: '摇头',
   Wave: '招手',
-  Run_Arms: '追赶',
 };
 for (const clip of library) {
   const option = new Option(poseLabels[clip] ?? clip, clip);
@@ -511,7 +500,7 @@ renderer.setAnimationLoop(() => {
     if (actor) {
       let name = animationSelect.value;
       if (!actor.actions.has(name)) name = name.replace(/_Gun$/, '');
-      if (name === 'Run' && !actor.actions.has(name)) name = 'Run_Arms';
+      if (!actor.actions.has(name)) name = 'Idle';
       actor.play(name, frozen ? 0 : 0.15, name === 'Death');
       const clip = actor.actions.get(actor.root.userData.animation) as THREE.AnimationAction;
       if (seek !== undefined && clip) {
@@ -538,10 +527,6 @@ renderer.setAnimationLoop(() => {
     items.every(([, m]) => !m.userData.importedActor || m.userData.importedActor.actions.get('Death')?.paused)
   )
     toggle.textContent = '重播动作';
-  if (scarf && traveller) {
-    traveller.getObjectByName('scarf_anchor')!.getWorldPosition(scarf.position);
-    animateScarf(scarf, previewElapsed);
-  }
   controls.update();
   renderer.render(scene, camera);
   const summary =

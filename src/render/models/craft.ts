@@ -46,30 +46,6 @@ export function cloth(w: number, h: number, folds = 5, sweep = 0.12): THREE.Buff
   return geo;
 }
 
-/** Wrapped, pleated garment; y=0 is the waist, y=-height the scalloped hem. */
-export function skirt(
-  top: number,
-  bottom: number,
-  height: number,
-  folds = 10
-): THREE.BufferGeometry {
-  const geo = new THREE.CylinderGeometry(top, bottom, height, folds * 4, 8, true);
-  const p = geo.attributes.position!;
-  for (let i = 0; i < p.count; i++) {
-    const v = 0.5 - p.getY(i) / height;
-    const a = Math.atan2(p.getZ(i), p.getX(i));
-    const swell = 1 + Math.sin(a * folds) * (0.025 + v * 0.075);
-    p.setXYZ(
-      i,
-      p.getX(i) * swell,
-      p.getY(i) - height / 2 + Math.pow(v, 8) * Math.cos(a * folds) * height * 0.035,
-      p.getZ(i) * swell
-    );
-  }
-  geo.computeVertexNormals();
-  return geo;
-}
-
 /** Beveled polygon in XY; use for forged edges, crest plates and coat lapels. */
 export function plate(points: Array<[number, number]>, depth: number): THREE.BufferGeometry {
   const shape = new THREE.Shape();

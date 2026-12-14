@@ -133,9 +133,9 @@ npm run cast:build -- --compare         # 重建七名敌人，逐字节比对
 npm run cast:review -- --only bride     # 输出新娘四视图、标尺与可编辑的 Blender 工程
 ```
 
-构建结果、Blender 工程与报告在 `.model-build/`。运行 `npm run dev:review -- --host 127.0.0.1 --strictPort` 后打开[动态阵容](http://127.0.0.1:5174/review/models.html?set=characters)、[原版对照](http://127.0.0.1:5174/review/models.html?set=characters&cast=legacy)或[近看新娘](http://127.0.0.1:5174/review/models.html?set=characters&focus=5)。旅人和敌人的版本可以独立切换。验收后用 `npm run model:publish` 发布精细旅人，或用 `npm run cast:publish -- --only bride` 单独替换新娘。
+构建结果、Blender 工程与报告在 `.model-build/`。运行 `npm run dev:review -- --host 127.0.0.1 --strictPort` 后打开[动态阵容](http://127.0.0.1:5174/review/models.html?set=characters)、[候选阵容](http://127.0.0.1:5174/review/models.html?set=characters&cast=stage)或[近看新娘](http://127.0.0.1:5174/review/models.html?set=characters&focus=5)。构建候选文件后，旅人和敌人的版本可以独立切换。验收后用 `npm run model:publish` 发布精细旅人，或用 `npm run cast:publish -- --only bride` 单独替换新娘。
 
-主神空间和三个副本共用原创精细版旅人 `traveller.glb`。37 个关节驱动 20 段动画，运行时再按移动方向、装备和受击状态修正姿势。七名敌人各有独立的原创骨骼模型，合计 50 段动画。三位首领的特殊动作会跟随预警时间推进。远景和投影按需省略细小装饰。模型异步加载时先用程序替身，加载成功后原地切换。旧版 CC0 模型只用于开发对照，详见[模型来源与授权](public/assets/models/CREDITS.md)。
+主神空间和三个副本共用原创精细版旅人 `traveller.glb`。37 个关节驱动 20 段动画，运行时再按移动方向、装备和受击状态修正姿势。七名敌人各有独立的原创骨骼模型，合计 50 段动画。三位首领的特殊动作会跟随预警时间推进。远景和投影按需省略细小装饰。模型异步加载时先用程序替身，加载成功后原地切换。旧版 CC0 模型仅在 `art/legacy/` 归档，运行时和检视页均不加载，详见[模型来源与授权](public/assets/models/CREDITS.md)。
 
 主神空间延续封面的日食、水面与朱红围巾。三关的建筑、灯影与撤离地标对应出征插画。查看[最新角色、战斗反馈与场景实测](docs/12-MOTION-AND-FEEL.md)、[前后对比](docs/08-INK-AND-MOTION.md)或[早期美术升级记录](docs/05-ART-UPGRADE.md)。
 

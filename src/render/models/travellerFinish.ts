@@ -138,7 +138,7 @@ function inkFinish(material: THREE.MeshStandardMaterial, tint: THREE.Uniform<THR
 }
 
 export function fitTravellerSkin(model: THREE.Object3D, body: THREE.SkinnedMesh,
-  tint: THREE.Uniform<THREE.Vector3>): THREE.MeshStandardMaterial {
+  tint: THREE.Uniform<THREE.Vector3>): void {
   const material = (body.material as THREE.MeshStandardMaterial).clone();
   inkFinish(material, tint);
   model.traverse(mesh => {
@@ -153,5 +153,4 @@ export function fitTravellerSkin(model: THREE.Object3D, body: THREE.SkinnedMesh,
 
     fitSkinShadow(mesh);
   });
-  return material;
 }

@@ -39,7 +39,7 @@ function fixture() {
     for (let i = 0; i < count; i++) actor.updatePlayer(p, dt);
     actor.root.updateMatrixWorld(true);
   }
-  const body = part('InkTraveller') as THREE.SkinnedMesh;
+  const body = part('InkTraveller') as THREE.SkinnedMesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
   const marker = (name: string) => part(name).getWorldPosition(new THREE.Vector3());
   return { actor, p, step, part, body, marker, world };
 }
@@ -177,7 +177,7 @@ it('loads the selected traveller for the player, with one independent palette pe
   expect(pieces.reduce((sum, m) => sum + m.userData.shadowIndexCount / 3, 0)).toBe(target.shadowTriangles);
   expect(pieces.every(m => m.skeleton === body.skeleton && m.material === body.material)).toBe(true);
   expect(body.skeleton.bones.length).toBe(37);
-  expect(actor.materials[0]!.vertexColors).toBe(true);
+  expect(body.material.vertexColors).toBe(true);
   const second = other.model.getObjectByName('InkTraveller') as THREE.SkinnedMesh;
   expect(body.geometry).toBe(second.geometry);
   expect(body.material).not.toBe(second.material);
@@ -220,7 +220,7 @@ it('welds split paint seams and keeps the two sides of each silk strip separate'
 
 it('shades the standard skin in one pass and restores fine embroidery after every shadow pass', () => {
   const { actor, body } = fixture();
-  const mat = actor.materials[0]!;
+  const mat = body.material;
   const renderer = {} as THREE.WebGLRenderer;
   const shader = { ...THREE.ShaderLib.standard } as THREE.WebGLProgramParametersWithUniforms;
   mat.onBeforeCompile(shader, renderer);
@@ -240,9 +240,10 @@ it('shades the standard skin in one pass and restores fine embroidery after ever
 
 it('ships the full 20-action library with finite, distinct native motion including the death hold', () => {
   const { actor, body, marker } = fixture();
-  const old = readFileSync(new URL('../../art/legacy/survivor.glb', import.meta.url));
-  const original = JSON.parse(old.subarray(20, 20 + old.readUInt32LE(12)).toString());
-  const names: string[] = original.animations.map((clip: { name: string }) => clip.name);
+  const names = [
+    'Idle', 'Walk', 'Run', 'Idle_Gun', 'Walk_Gun', 'Run_Gun', 'Slash', 'Run_Slash', 'Stab', 'Run_Stab',
+    'Duck', 'Death', 'HitReact', 'Jump', 'Jump_Idle', 'Jump_Land', 'Yes', 'No', 'Wave', 'Punch',
+  ];
   expect([...actor.actions.keys()].sort()).toEqual(names.sort());
   const floor = soles(body);
   const poses = new Set<string>();

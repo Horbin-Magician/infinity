@@ -31,8 +31,8 @@ and `fieldIndexCount` ranges and the `_INK` vertex attribute.
 
 ## Archived rival and infected
 
-These three files are retained in `art/legacy/` for local comparison and
-compatibility tests. They are excluded from the production build.
+These three files stay in `art/legacy/` for reference. The production build,
+model viewer and tests use only the current character rigs.
 
 Author: Quaternius — https://quaternius.com/
 Pack: Zombie Apocalypse Kit (March 2024)
@@ -47,10 +47,8 @@ Retrieved: 2026-11-26
 Original files come from the author's linked public Drive folder:
 https://drive.google.com/drive/folders/1mWP6sCHun7OUMHQeDNZLrXTteXlzWg_t
 
-Packaging is reproducible with scripts/art/package-models.py. Source SHA-256 hashes
-are embedded in each GLB's asset.extras. The original files' embedded textures,
-skinning and animation tracks are preserved. Runtime art direction adjusts scale,
-material response, weapon visibility and gameplay attachments.
+The archived GLBs preserve the original embedded textures, skinning and
+animation tracks. Each file records its source SHA-256 hashes in asset.extras.
 
 The Drive folder's generic License.txt names an older Platformer pack; the
 pack-specific author page above independently states CC0 for Zombie Apocalypse Kit.
