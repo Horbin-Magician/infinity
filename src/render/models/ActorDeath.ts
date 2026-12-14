@@ -30,8 +30,6 @@ export class ActorDeath {
       delete mesh.userData.releaseModel;
     }
     this.actor?.die();
-    const hp = mesh.getObjectByName('hp_bg');
-    if (hp) hp.visible = false;
     mesh.scale.setScalar(1);
     mesh.traverse((o) => {
       if (o instanceof THREE.Mesh) {
@@ -42,7 +40,7 @@ export class ActorDeath {
     });
   }
 
-  update(dt: number): void {
+  update(dt: number): boolean {
     this.age += dt;
     if (this.actor) this.actor.updateDeath(dt);
     else {
@@ -82,5 +80,6 @@ export class ActorDeath {
         }
         m.opacity = opacity * fade;
       }
+    return fade === 0;
   }
 }

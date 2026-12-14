@@ -8,7 +8,7 @@ import {
   animatePlayerMesh,
 } from '@/render/models/player';
 import { buildInteractableMesh } from '@/render/models/interactables';
-import { updateMechanism } from '@/render/models/routeProps';
+import { createMechanism } from '@/render/models/routeProps';
 import { setActiveWeaponModel } from '@/render/models/weapons';
 import { buildRoomDressing, buildWallFixture } from '@/render/models/roomDressing';
 import { buildExtractionLandmark } from '@/render/models/extractionLandmark';
@@ -38,34 +38,36 @@ function assertFiniteGeometry(root: THREE.Object3D): number {
 describe('Crafted model integration', () => {
   it('holds the suspended gong still through preview, pause and reduced motion', () => {
     const group = buildInteractableMesh('challenge', 'huaiyin_manor');
+    const update = createMechanism(group);
     const pivot = group.getObjectByName('gong_swing')!;
-    updateMechanism(group, false, .06, false);
+    update(false, .06, false);
     expect(pivot.rotation.x).toBe(0);
-    updateMechanism(group, true, .06, false);
+    update(true, .06, false);
     const tilt = pivot.rotation.x;
     expect(tilt).toBeGreaterThan(.1);
-    updateMechanism(group, true, 0, false);
+    update(true, 0, false);
     expect(pivot.rotation.x).toBe(tilt);
-    updateMechanism(group, true, .02, true);
+    update(true, .02, true);
     expect(pivot.rotation.x).toBe(0);
-    updateMechanism(group, true, 2, false);
+    update(true, 2, false);
     expect(pivot.rotation.x).toBe(0);
     disposeModel(group);
   });
   it('finishes the brake turn and keeps the status lamp even with motion reduced', () => {
     const group = buildInteractableMesh('brake_lock', 'zero_express');
+    const update = createMechanism(group);
     const wheel = group.getObjectByName('spin_target')!;
     const lamp = wheel.getObjectByName('status_beacon') as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
-    updateMechanism(group, false, 1, false);
+    update(false, 1, false);
     expect(lamp.material.emissive.getHex()).toBe(0xff431c);
-    updateMechanism(group, true, .15, false);
+    update(true, .15, false);
     expect(lamp.material.emissive.getHex()).toBe(0x1bcc9e);
     expect(wheel.rotation.y).toBeLessThan(0);
     expect(wheel.rotation.y).toBeGreaterThan(-Math.PI * 1.5);
-    updateMechanism(group, true, 1, false);
+    update(true, 1, false);
     const finalAngle = wheel.rotation.y;
-    updateMechanism(group, false, .01, true);
-    updateMechanism(group, true, .01, true);
+    update(false, .01, true);
+    update(true, .01, true);
     expect(wheel.rotation.y).toBe(finalAngle);
     expect(lamp.visible).toBe(true);
     expect(lamp.material.emissive.getHex()).toBe(0x1bcc9e);

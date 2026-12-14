@@ -1,27 +1,19 @@
 import { CityScene } from './CityScene';
-import { weatherFloor } from './models/floorPatina';
-import { StaticInstanceCulling } from './StaticInstanceCulling';
+import { InteriorScene } from './InteriorScene';
 import { DashTrail } from './DashTrail';
 import { FieldCamera } from './FieldCamera';
 import { EnemyMeters } from './EnemyMeters';
 import { DEFAULT_MOTION, REDUCED_MOTION_QUERY, type MotionPreferences } from './motionPreferences';
-import { makeDial } from './models/sigils';
-import { updateMechanism } from './models/routeProps';
-import { ActorDeath } from './models/ActorDeath';
+import { FieldEntities } from './FieldEntities';
 import type { ImportedActor } from './models/ImportedActor';
-import { buildExtractionLandmark } from './models/extractionLandmark';
-import { buildRoomDressing } from './models/roomDressing';
-import { buildArchitecture } from './models/architecture';
 import * as THREE from 'three';
 import { dashCooldownFor, DASH_STAMINA_COST } from '@/core/systems/MovementSystem';
 import { ventilation } from '@/core/systems/RouteSystem';
 import type { GameWorld } from '@/core/GameWorld';
-import { getEnemy, type DungeonDef } from '@/data/index';
-import { DungeonAtmosphere, placeDoor } from './DungeonAtmosphere';
+import type { DungeonDef } from '@/data/index';
 import { PlayerCutaway } from './PlayerCutaway';
-import { FogOfWarPass } from './FogOfWarPass';
 import { MeshRegistry } from './MeshRegistry';
-import { createDungeonTextures, createProceduralEnvTarget, disposeModel } from './models/materials';
+import { createProceduralEnvTarget, disposeModel } from './models/materials';
 import { animateScarf, createScarf } from './models/scarf';
 import { VFXManager } from './VFXManager';
 import { TravellerShowcase, type TravellerView } from './models/TravellerShowcase';
@@ -53,12 +45,9 @@ export class ThreeViewport {
   private cityScene: CityScene | null = null;
   private dungeonRoot: THREE.Group | null = null;
   private trail: DashTrail | null = null;
-  private culling: StaticInstanceCulling | null = null;
-  private atmosphere: DungeonAtmosphere | null = null;
+  private interior: InteriorScene | null = null;
   private readonly cutaway = new PlayerCutaway();
   private meters: EnemyMeters | null = null;
-  private reflections: THREE.Uniform<number> | null = null;
-  private fogPass: FogOfWarPass | null = null;
 
   private playerMesh: THREE.Group | null = null;
   private scarf: THREE.Group | null = null;
@@ -68,13 +57,8 @@ export class ThreeViewport {
   private playerCloseLight: THREE.PointLight | null = null;
   private ambientLight: THREE.AmbientLight | null = null;
   private hemiLight: THREE.HemisphereLight | null = null;
-  private hazardMaterial: THREE.MeshBasicMaterial | null = null;
 
-  private enemyMeshes = new Map<string, THREE.Group>();
-  private enemyProjectileMeshes = new Map<string, THREE.Group>();
-  private interactableMeshes = new Map<string, THREE.Group>();
-  private grenadeMeshes = new Map<string, THREE.Group>();
-  private flareMeshes = new Map<string, THREE.Group>();
+  private entities: FieldEntities | null = null;
   private flickeringLights: Array<{
     light: THREE.PointLight;
     baseIntensity: number;
@@ -91,7 +75,6 @@ export class ThreeViewport {
   private readonly reducedMotion = window.matchMedia(REDUCED_MOTION_QUERY);
   private gameplayElapsed = 0;
   private keyLight: THREE.DirectionalLight | null = null;
-  private corpses: Array<{ mesh: THREE.Group; age: number; death: ActorDeath }> = [];
   private resizeObserver: ResizeObserver;
   private readonly actorEvents: Array<() => void> = [];
 
@@ -234,7 +217,7 @@ export class ThreeViewport {
         this.renderer.domElement.dataset.triangles = String(this.renderer.info.render.triangles);
         this.renderer.domElement.dataset.resources = JSON.stringify(this.renderer.info.memory);
         this.renderer.domElement.dataset.visibleEnemies = String(
-          [...this.enemyMeshes.values()].filter((m) => m.visible).length
+          world.enemies.filter(e => e.visibleToPlayer).length
         );
       }
       return;
@@ -326,10 +309,10 @@ export class ThreeViewport {
       root.add(this.cityScene.root);
       this.dungeonScene.fog = new THREE.FogExp2(0x27394e, .015);
     } else {
-      this.buildInterior(def, root, world);
+      this.interior = new InteriorScene(root, world, this.cutaway);
     }
 
-    // 3. Ambient, Hemisphere Rim Fill & Room Point Lights
+    // Ambient, hemisphere fill and room lights
     this.ambientLight = new THREE.AmbientLight(def.theme.ambientColor, def.theme.ambientIntensity);
     root.add(this.ambientLight);
 
@@ -376,9 +359,11 @@ export class ThreeViewport {
     this.keyLight.shadow.bias = -0.00015;
     root.add(this.keyLight, this.keyLight.target);
 
-    // 4. Player mesh & Tactical Flashlight SpotLight
+    // Player mesh and flashlight
+    const player = world.player!;
     this.playerMesh = this.registry.createPlayerMesh();
     root.add(this.playerMesh);
+    this.entities = new FieldEntities(root, this.registry, this.playerMesh, this.cutaway.focus, this.multisampled);
     this.scarf = createScarf();
     this.scarf.scale.x = 0.56;
     this.trail = new DashTrail();
@@ -403,184 +388,7 @@ export class ThreeViewport {
     root.add(this.playerCloseLight);
 
     this.fieldCamera.distanceScale = world.city ? 1.34 : 1;
-    this.fieldCamera.reset(this.camera, world.player!);
-  }
-
-  private buildInterior(def: DungeonDef, root: THREE.Group, world: GameWorld) {
-    const rail = def.id === 'zero_express';
-    const nav = world.nav!;
-    const worldW = nav.width * nav.tileSize;
-    const worldH = nav.height * nav.tileSize;
-
-    // 1. Procedural high-craft PBR floor & wall textures tailored per dungeon
-    const textures = createDungeonTextures(
-      def.id,
-      def.theme.floorPrimary,
-      def.theme.floorAccent,
-      def.theme.wallColor,
-      nav.width,
-      nav.height
-    );
-
-    const floorMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(worldW, worldH),
-      new THREE.MeshStandardMaterial({
-        map: textures.floorMap,
-        bumpMap: textures.floorBump,
-        bumpScale: 0.04,
-        roughness: def.id === 'abyss_hive' ? 0.62 : 0.78,
-        metalness: def.id === 'abyss_hive' ? 0.34 : def.id === 'zero_express' ? 0.28 : 0.12,
-      })
-    );
-    floorMesh.rotation.x = -Math.PI / 2;
-    floorMesh.position.set(worldW / 2, 0, worldH / 2);
-    floorMesh.receiveShadow = true;
-    root.add(floorMesh);
-    const dressing = buildRoomDressing(def, nav);
-    root.add(dressing);
-    const landmark = buildExtractionLandmark(nav, def.id);
-    this.atmosphere = new DungeonAtmosphere(nav, def.id, landmark);
-    root.add(landmark, this.atmosphere.root);
-    this.cutaway.attach(this.atmosphere.housings);
-    this.reflections = weatherFloor(floorMesh.material, nav, def.id, this.atmosphere.reflections);
-
-    // 2. InstancedMesh for architectural Walls, Hazard zones, Extraction tiles
-    const vesselTiles = dressing.userData.vesselTiles as Set<string> | undefined;
-    const wallPositions: Array<{ x: number; z: number }> = [];
-    const viralPositions: Array<{ x: number; z: number }> = [];
-    const extractPositions: Array<{ x: number; z: number }> = [];
-
-    for (let gz = 0; gz < nav.height; gz++) {
-      for (let gx = 0; gx < nav.width; gx++) {
-        const tile = nav.getTile(gx, gz);
-        const pos = nav.gridToWorldCenter(gx, gz);
-        if (tile === 'wall' && !vesselTiles?.has(`${gx},${gz}`)) wallPositions.push(pos);
-        else if (tile === 'viral') viralPositions.push(pos);
-        else if (tile === 'extraction') extractPositions.push(pos);
-      }
-    }
-
-    const wallHeight = 2.4;
-    const wallGeo = new THREE.BoxGeometry(nav.tileSize - 0.18, wallHeight, nav.tileSize - 0.18);
-    const wallSideMat = new THREE.MeshStandardMaterial({
-      map: textures.wallMap,
-      bumpMap: textures.wallBump,
-      bumpScale: 0.05,
-      roughness: def.id === 'huaiyin_manor' ? 0.78 : 0.56,
-      metalness: def.id === 'huaiyin_manor' ? 0.14 : 0.42,
-    });
-    const wallCapMat = new THREE.MeshStandardMaterial({
-      map: textures.wallCapMap,
-      roughness: 0.72,
-      metalness: 0.35,
-    });
-    // BoxGeometry face order: +x, -x, +y (top cap), -y (bottom), +z, -z
-    const wallMaterials = [
-      wallSideMat,
-      wallSideMat,
-      wallCapMat,
-      wallCapMat,
-      wallSideMat,
-      wallSideMat,
-    ];
-    const wallInst = new THREE.InstancedMesh(
-      wallGeo,
-      wallMaterials,
-      Math.max(1, wallPositions.length)
-    );
-    wallInst.castShadow = true;
-    wallInst.receiveShadow = true;
-    const dummy = new THREE.Object3D();
-    wallPositions.forEach((p, idx) => {
-      dummy.position.set(p.x, wallHeight / 2, p.z);
-      dummy.rotation.set(0, 0, 0);
-      dummy.updateMatrix();
-      wallInst.setMatrixAt(idx, dummy.matrix);
-    });
-    wallInst.instanceMatrix.needsUpdate = true;
-    root.add(wallInst);
-    // Continuous cap conceals the seams of the recessed structural wall cores.
-    const caps = new THREE.InstancedMesh(
-      new THREE.BoxGeometry(nav.tileSize, 0.12, nav.tileSize),
-      wallCapMat,
-      wallPositions.length
-    );
-    wallPositions.forEach((p, i) => {
-      dummy.position.set(p.x, wallHeight - 0.04, p.z);
-      dummy.updateMatrix();
-      caps.setMatrixAt(i, dummy.matrix);
-    });
-    caps.castShadow = true;
-    caps.receiveShadow = true;
-    root.add(caps);
-    const architecture = buildArchitecture(
-      nav,
-      def.id,
-      new Set(dressing.userData.fixtureFaces as string[])
-    );
-    root.add(architecture);
-    for (const structure of [wallInst, caps, architecture, dressing])
-      this.cutaway.attach(structure);
-
-    if (viralPositions.length > 0) {
-      if (rail) textures.hazardMap.wrapS = THREE.RepeatWrapping;
-      const vGeo = new THREE.PlaneGeometry(nav.tileSize * 0.98, nav.tileSize * 0.98);
-      const vMat = new THREE.MeshBasicMaterial({
-        map: textures.hazardMap,
-        transparent: true,
-        opacity: 0.72,
-        depthWrite: false,
-      });
-      const vInst = new THREE.InstancedMesh(vGeo, vMat, viralPositions.length);
-      this.hazardMaterial = vMat;
-      viralPositions.forEach((p, idx) => {
-        dummy.position.set(p.x, 0.032, p.z);
-        dummy.rotation.set(-Math.PI / 2, 0, 0);
-        dummy.updateMatrix();
-        vInst.setMatrixAt(idx, dummy.matrix);
-      });
-      vInst.instanceMatrix.needsUpdate = true;
-      root.add(vInst);
-    } else {
-      textures.hazardMap.dispose();
-    }
-
-    if (extractPositions.length > 0) {
-      const eGeo = new THREE.PlaneGeometry(nav.tileSize * 0.95, nav.tileSize * 0.95);
-      const eMat = new THREE.MeshBasicMaterial({
-        color: def.theme.accentLightColor,
-        transparent: true,
-        opacity: 0.045,
-        depthWrite: false,
-      });
-      const eInst = new THREE.InstancedMesh(eGeo, eMat, extractPositions.length);
-      extractPositions.forEach((p, idx) => {
-        dummy.position.set(p.x, 0.03, p.z);
-        dummy.rotation.set(-Math.PI / 2, 0, 0);
-        dummy.updateMatrix();
-        eInst.setMatrixAt(idx, dummy.matrix);
-      });
-      eInst.instanceMatrix.needsUpdate = true;
-      root.add(eInst);
-    }
-
-    // 5. Fog of War overlay pass
-    this.fogPass = new FogOfWarPass(nav, def.id);
-    root.add(this.fogPass.mesh);
-
-    // 6. Theme-aware Interactable meshes
-    for (const item of world.interactables) {
-      const mesh = this.registry.createInteractableMesh(item.kind, def.id);
-      mesh.position.set(item.x, 0, item.z);
-      if (item.kind === 'door') {
-        placeDoor(mesh, item, nav);
-        this.cutaway.attach(mesh);
-      }
-      root.add(mesh);
-      this.interactableMeshes.set(item.id, mesh);
-    }
-
-    this.culling = new StaticInstanceCulling(wallInst, caps, architecture, dressing, this.atmosphere.root);
+    this.fieldCamera.reset(this.camera, player);
   }
 
   private syncDungeonScene(world: GameWorld, rawDt: number, motion: MotionPreferences): void {
@@ -596,15 +404,12 @@ export class ThreeViewport {
     this.trail?.update(player, animationDt * world.playerTimeScale, reduced);
     const redCandleDark = world.rules?.redCandle.phase === 'active';
     const geneActive = player.geneActiveTimer > 0;
-    this.atmosphere?.update(world, motionTime, redCandleDark, reduced);
     this.cityScene?.update(player, worldDt, motionTime, reduced);
-    if (this.reflections) this.reflections.value = redCandleDark ? 0 : 0.94 + 0.06 * Math.sin(motionTime * 3);
 
     const street = world.city;
     const power = def.id === 'abyss_hive' && world.quest ? ventilation(world.quest) : 0;
-    if (this.hazardMaterial) this.hazardMaterial.opacity = 0.72 * (1 - power);
-    if (def.id === 'zero_express' && this.hazardMaterial?.map)
-      this.hazardMaterial.map.offset.x = (motionTime * 0.65) % 1;
+    this.interior?.update(world, worldDt, motionTime, reduced, redCandleDark, power);
+
     // Update ambient mood for Red Candle / Gene Lock
     if (this.ambientLight) {
       this.ambientLight.intensity = redCandleDark
@@ -713,224 +518,7 @@ export class ThreeViewport {
       this.playerCloseLight.intensity = redCandleDark ? 1.4 : 5.2;
     }
 
-    // Update Fog of War mask
-    this.fogPass?.update(nav, player, world.flares, redCandleDark);
-
-    // Sync Enemies & Procedural Articulated Animations
-    const activeEnemyIds = new Set<string>();
-    for (const enemy of world.enemies) {
-      activeEnemyIds.add(enemy.id);
-      let mesh = this.enemyMeshes.get(enemy.id);
-      if (!mesh && this.cityScene && !enemy.visibleToPlayer) continue;
-      if (!mesh && this.dungeonRoot) {
-        const eDef = getEnemy(enemy.defId);
-        mesh = this.registry.createEnemyMesh(eDef.visualKey, 'batched');
-        this.dungeonRoot.add(mesh);
-        this.enemyMeshes.set(enemy.id, mesh);
-      }
-      if (!mesh) continue;
-
-      mesh.visible = enemy.visibleToPlayer;
-      mesh.position.set(enemy.x, 0, enemy.z);
-      mesh.rotation.y = -enemy.facingAngle;
-
-      // Keep the rig and the warning at their authored scale. Pose and
-      // pigment carry the state instead of popping the entire mesh larger.
-      if (enemy.visibleToPlayer) {
-        const cast = (mesh.userData.importedActor as ImportedActor | undefined)?.cast;
-        cast?.followTraveller(this.cutaway.focus, this.multisampled);
-        this.registry.animateEnemy(
-          mesh,
-          enemy,
-          this.gameplayElapsed,
-          animationDt * world.worldTimeScale
-        );
-      }
-
-      // Only visible enemies announce their windup. The ring contracts
-      // towards their feet, remaining legible against the explored floor.
-      let tell = mesh.getObjectByName('windup') as ReturnType<typeof makeDial> | undefined;
-      if (enemy.visibleToPlayer && enemy.state === 'windup') {
-        if (!tell) {
-          tell = makeDial('WINDUP');
-          mesh.add(tell);
-        }
-        const span = getEnemy(enemy.defId).tier === 'boss' ? .42 : .28;
-        const progress = 1 - THREE.MathUtils.clamp(enemy.windupTimer / span, 0, 1);
-        tell.visible = true;
-        tell.material.uniforms.strength!.value = progress;
-        tell.scale.setScalar(enemy.radius + .33 + (reduced ? .25 : .74 * (1 - progress)));
-      } else if (tell) tell.visible = false;
-    }
-    for (const [id, mesh] of this.enemyMeshes) {
-      if (!activeEnemyIds.has(id)) {
-        if (mesh.visible) {
-          const tell = mesh.getObjectByName('windup');
-          if (tell) tell.visible = false;
-          this.corpses.push({ mesh, age: 0, death: new ActorDeath(mesh) });
-        } else {
-          this.dungeonRoot?.remove(mesh);
-          disposeModel(mesh);
-        }
-        this.enemyMeshes.delete(id);
-      }
-    }
-
-    for (let i = this.corpses.length - 1; i >= 0; i--) {
-      const corpse = this.corpses[i]!;
-      corpse.age += animationDt * world.worldTimeScale;
-      corpse.death.update(animationDt * world.worldTimeScale);
-      if (corpse.age >= 4 || this.corpses.length > 12) {
-        corpse.mesh.removeFromParent();
-        disposeModel(corpse.mesh);
-        this.corpses.splice(i, 1);
-      }
-    }
-
-    // Sync Interactables (status LEDs, spinning coins/vials/wheels, completed state)
-    if (!this.cityScene) for (const item of world.interactables) {
-      const mesh = this.interactableMeshes.get(item.id);
-      if (!mesh) continue;
-      const spin = mesh.getObjectByName('spin_target');
-      if (item.kind === 'brake_lock' || item.id === 'manor_gong') {
-        updateMechanism(mesh, item.completed, worldDt, reduced);
-      } else if (spin) {
-        spin.rotation.y = motionTime * 2.2;
-        if (
-          item.kind === 'copper_coin' ||
-          item.kind === 'clue_letter' ||
-          item.kind === 'lore_note'
-        ) {
-          const baseY = item.kind === 'copper_coin' ? 1.12 : 0.54;
-          spin.position.y = baseY + Math.sin(motionTime * 3.0) * 0.06;
-        }
-        spin.visible = !item.completed;
-      }
-      const beacon = mesh.getObjectByName('status_beacon') as THREE.Mesh | undefined;
-      if (beacon) {
-        const mat = beacon.material as THREE.MeshStandardMaterial;
-        if (item.kind === 'generator') {
-          mat.color.setHex(item.completed ? 0x22c55e : 0xef4444);
-          mat.emissive.setHex(item.completed ? 0x22c55e : 0xef4444);
-        } else if (item.kind === 'extraction') {
-          const ready = world.quest?.mainReadyToExtract ?? false;
-          const active = world.quest?.extractionActive ?? false;
-          const hex = active ? 0xfacc15 : ready ? 0x22c55e : 0x38bdf8;
-          mat.color.setHex(hex);
-          mat.emissive.setHex(hex);
-        } else if (item.completed && item.kind !== 'brake_lock') {
-          mat.emissiveIntensity = 0.2;
-        }
-      }
-      if (item.kind === 'door') {
-        const panel = mesh.getObjectByName('door_panel');
-        if (panel) {
-          const target = item.doorOpen ? -1.1 : 1.08;
-          panel.position.y = reduced
-            ? target
-            : THREE.MathUtils.damp(
-                panel.position.y,
-                target,
-                24,
-                animationDt * world.worldTimeScale
-              );
-          panel.visible = panel.position.y > -1.06;
-        }
-        if (beacon) {
-          const mat = beacon.material as THREE.MeshStandardMaterial;
-          const hex = item.doorOpen ? 0x22c55e : 0xf59e0b;
-          mat.color.setHex(hex);
-          mat.emissive.setHex(hex);
-        }
-      } else if (
-        item.completed &&
-        (item.kind === 'copper_coin' || item.kind === 'clue_letter' || item.kind === 'black_box')
-      ) {
-        mesh.visible = false;
-      }
-    }
-
-    // Sync Enemy Projectiles (oriented plasma bolts)
-    const activeProjIds = new Set<string>();
-    for (const proj of world.enemyProjectiles) {
-      activeProjIds.add(proj.id);
-      let mesh = this.enemyProjectileMeshes.get(proj.id);
-      if (!mesh && this.dungeonRoot) {
-        mesh = this.registry.createEnemyProjectileMesh(proj.reflected);
-        this.dungeonRoot.add(mesh);
-        this.enemyProjectileMeshes.set(proj.id, mesh);
-      }
-      if (mesh) {
-        mesh.position.set(proj.x, 0.95, proj.z);
-        mesh.rotation.y = -Math.atan2(proj.vz, proj.vx);
-        const jacket = mesh.getObjectByName('proj_jacket') as THREE.Mesh | undefined;
-        if (jacket) {
-          (jacket.material as THREE.MeshBasicMaterial).color.setHex(
-            proj.reflected ? 0x38bdf8 : 0xf43f5e
-          );
-        }
-      }
-    }
-    for (const [id, mesh] of this.enemyProjectileMeshes) {
-      if (!activeProjIds.has(id)) {
-        this.dungeonRoot?.remove(mesh);
-        disposeModel(mesh);
-        this.enemyProjectileMeshes.delete(id);
-      }
-    }
-
-    // Sync Grenades (tumbling tactical grenade)
-    const activeGrenadeIds = new Set<string>();
-    for (const g of world.grenades) {
-      activeGrenadeIds.add(g.id);
-      let mesh = this.grenadeMeshes.get(g.id);
-      if (!mesh && this.dungeonRoot) {
-        mesh = this.registry.createGrenadeMesh();
-        this.dungeonRoot.add(mesh);
-        this.grenadeMeshes.set(g.id, mesh);
-        (this.playerMesh?.userData.importedActor as ImportedActor | undefined)?.ink?.gear.cue('cast');
-      }
-      if (mesh) {
-        const arc = Math.sin(Math.min(1, 1 - g.fuseTimer / g.maxFuse) * Math.PI) * 1.4;
-        mesh.position.set(g.x, 0.25 + arc, g.z);
-        mesh.rotation.x = this.gameplayElapsed * 9;
-        mesh.rotation.z = this.gameplayElapsed * 6;
-      }
-    }
-    for (const [id, mesh] of this.grenadeMeshes) {
-      if (!activeGrenadeIds.has(id)) {
-        this.dungeonRoot?.remove(mesh);
-        disposeModel(mesh);
-        this.grenadeMeshes.delete(id);
-      }
-    }
-
-    // Sync Flares (flickering magnesium flare)
-    const activeFlareIds = new Set<string>();
-    for (const f of world.flares) {
-      activeFlareIds.add(f.id);
-      let group = this.flareMeshes.get(f.id);
-      if (!group && this.dungeonRoot) {
-        group = this.registry.createFlareMesh(f.radius);
-        this.dungeonRoot.add(group);
-        this.flareMeshes.set(f.id, group);
-      }
-      if (group) {
-        group.position.set(f.x, 0, f.z);
-        const flame = group.getObjectByName('flare_flame');
-        if (flame) {
-          const s = 0.85 + Math.sin(motionTime * 18) * 0.22;
-          flame.scale.set(s, s, s);
-        }
-      }
-    }
-    for (const [id, group] of this.flareMeshes) {
-      if (!activeFlareIds.has(id)) {
-        this.dungeonRoot?.remove(group);
-        disposeModel(group);
-        this.flareMeshes.delete(id);
-      }
-    }
+    this.entities?.update(world, worldDt, this.gameplayElapsed, reduced);
 
     // Update VFX
     this.vfx.update(worldDt, reduced, animationDt * world.playerTimeScale);
@@ -940,20 +528,14 @@ export class ThreeViewport {
     this.cutaway.update(this.camera, player, world.enemies);
     this.meters?.update(this.camera, this.renderer.domElement.height / this.renderer.getPixelRatio(),
       player, world.enemies, worldDt, reduced);
-    this.culling?.update(this.camera);
+    this.interior?.culling.update(this.camera);
   }
 
   private clearDungeonScene(): void {
-    this.hazardMaterial = null;
     this.clearTransientEffects();
     this.gameplayElapsed = 0;
-    this.corpses = [];
     this.keyLight = null;
-    if (this.fogPass) {
-      this.fogPass.mesh.removeFromParent();
-      this.fogPass.dispose();
-      this.fogPass = null;
-    }
+    this.interior = null;
     if (this.dungeonRoot) {
       this.hasPointer = this.pointerDirty = false;
       this.fieldCamera.point(0, 0);
@@ -963,15 +545,8 @@ export class ThreeViewport {
     }
     this.trail = null;
     this.meters = null;
-    this.culling = null;
     this.cityScene = null;
-    this.atmosphere = null;
-    this.reflections = null;
-    this.enemyMeshes.clear();
-    this.enemyProjectileMeshes.clear();
-    this.interactableMeshes.clear();
-    this.grenadeMeshes.clear();
-    this.flareMeshes.clear();
+    this.entities = null;
     this.flickeringLights = [];
     this.playerMesh = null;
     this.frozenFrame = false;

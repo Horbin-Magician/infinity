@@ -790,9 +790,8 @@ export function buildInteractableMesh(kind: InteractableKind, dungeonId?: string
 /**
  * Sleek elongated electromagnetic plasma bolt for rival/enemy ranged attacks.
  */
-export function createEnemyProjectileMesh(reflected: boolean): THREE.Group {
+export function createEnemyProjectileMesh() {
   const g = new THREE.Group();
-  const hex = reflected ? 0x38bdf8 : 0xf43f5e;
 
   const core = new THREE.Mesh(
     new THREE.CapsuleGeometry(0.065, 0.36, 6, 10),
@@ -804,7 +803,6 @@ export function createEnemyProjectileMesh(reflected: boolean): THREE.Group {
   const jacket = new THREE.Mesh(
     new THREE.CapsuleGeometry(0.11, 0.44, 6, 10),
     new THREE.MeshBasicMaterial({
-      color: hex,
       transparent: true,
       opacity: 0.72,
       blending: THREE.AdditiveBlending,
@@ -815,7 +813,7 @@ export function createEnemyProjectileMesh(reflected: boolean): THREE.Group {
   jacket.name = 'proj_jacket';
   g.add(jacket);
 
-  return g;
+  return { mesh: g, jacket };
 }
 
 /**
@@ -848,7 +846,7 @@ export function createGrenadeMesh(): THREE.Group {
 /**
  * Detailed burning tactical magnesium flare canister with additive spark glow.
  */
-export function createFlareMesh(lightRadius: number): THREE.Group {
+export function createFlareMesh(lightRadius: number) {
   const g = new THREE.Group();
 
   const tube = new THREE.Mesh(
@@ -895,5 +893,5 @@ export function createFlareMesh(lightRadius: number): THREE.Group {
   light.position.y = 0.95;
   g.add(light);
 
-  return g;
+  return { mesh: g, flame };
 }

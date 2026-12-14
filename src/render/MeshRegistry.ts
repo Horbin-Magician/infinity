@@ -1,15 +1,8 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { EnemyEntity, PlayerState } from '@/core/types';
-import type { InteractableKind } from '@/data/schemas';
 import { animateEnemyMesh, buildProceduralEnemyMesh } from './models/enemies';
 import { animateGodSpaceDiorama, buildGodSpaceDiorama } from './models/godSpace';
-import {
-  buildInteractableMesh,
-  createEnemyProjectileMesh,
-  createFlareMesh,
-  createGrenadeMesh,
-} from './models/interactables';
 import {
   animatePlayerMesh,
   attachPlayerGameplayAttachments,
@@ -222,22 +215,6 @@ export class MeshRegistry {
     materials.forEach((m) => m.dispose());
     textures.forEach((t) => { t.dispose(); if (typeof t.image?.close === 'function') t.image.close(); });
     this.loadedTemplates.clear();
-  }
-
-  createInteractableMesh(kind: InteractableKind, dungeonId?: string): THREE.Group {
-    return buildInteractableMesh(kind, dungeonId);
-  }
-
-  createEnemyProjectileMesh(reflected: boolean): THREE.Group {
-    return createEnemyProjectileMesh(reflected);
-  }
-
-  createGrenadeMesh(): THREE.Group {
-    return createGrenadeMesh();
-  }
-
-  createFlareMesh(lightRadius: number): THREE.Group {
-    return createFlareMesh(lightRadius);
   }
 
   createGodSpaceDiorama(): THREE.Group {

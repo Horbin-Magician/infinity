@@ -9,10 +9,10 @@ import type { PlayerCutaway } from './PlayerCutaway';
 import { cityBuilding, Pieces, pool } from './models/cityBuildings';
 import { harbourWater, pavement, signAtlas } from './models/streetPaint';
 
-export function siteColor(role: CityPoint['role']) {
-  return { phone: 0xffc476, shop: 0x7de4ce, gate: 0xc2a6ff, pickup: 0x94bdff, delivery: 0x94bdff,
-    incident: 0xff744d, work: 0xffce55, cache: 0xc1e4b4, lost: 0xf5baf7 }[role];
-}
+const SITE_COLORS: Record<CityPoint['role'], number> = {
+  phone: 0xffc476, shop: 0x7de4ce, gate: 0xc2a6ff, pickup: 0x94bdff, delivery: 0x94bdff,
+    incident: 0xff744d, work: 0xffce55, cache: 0xc1e4b4, lost: 0xf5baf7,
+};
 const ink = 0x18252e, iron = 0x4c5960, porcelain = 0xcbd7c8;
 const DROP_COLORS: Record<Drop['kind'], number> = {
   core: 0xff4a34, med: 0xff7c76, tickets: 0xf7c95f, ammo: 0x93cbe3,
@@ -21,7 +21,7 @@ const DROP_COLORS: Record<Drop['kind'], number> = {
 
 function pointModel(role: CityPoint['role'], cube: THREE.BoxGeometry) {
   const root = new THREE.Group(), base = new Pieces(), lit = new Pieces();
-  const color = siteColor(role);
+  const color = SITE_COLORS[role];
   if (role === 'phone') {
     base.box(0,.09,0,.95,.18,.81,ink);
     base.box(0,.68,0,.43,1.2,.42,0x982d1d);
@@ -100,14 +100,14 @@ function pointModel(role: CityPoint['role'], cube: THREE.BoxGeometry) {
   const glow = pool(color, 2.4, 2.4, .38);
   glow.position.y = .09;
   root.add(glow);
+  if (role !== 'work' && role !== 'incident' && role !== 'delivery') return { root, marker: null };
   const marker = new THREE.Mesh(new THREE.RingGeometry(.95, 1, 32), new THREE.MeshBasicMaterial({
     color, transparent: true, opacity: .8, depthWrite: false, toneMapped: false,
   }));
   marker.rotation.x = -Math.PI/2;
   marker.position.y = .1;
-  marker.name = 'ring';
   root.add(marker);
-  return root;
+  return { root, marker };
 }
 function edgeColor(j: number) { return j === 4 ? 0xc47736 : 0xabb9aa; }
 
@@ -139,7 +139,7 @@ export class CityScene {
   private readonly signage: THREE.MeshBasicMaterial;
   private readonly tide = harbourWater();
   private blackout = false;
-  private readonly sprites = new Map<CityPoint['role'], THREE.Group[]>();
+  private readonly sprites = new Map<CityPoint['role'], { used: number; views: ReturnType<typeof pointModel>[] }>();
   private readonly items = new THREE.InstancedMesh(this.cube, new THREE.MeshBasicMaterial({ toneMapped: false }), 256);
   private readonly halos = new THREE.InstancedMesh(new THREE.RingGeometry(.81, 1, 24),
     new THREE.MeshBasicMaterial({ transparent: true, opacity: .8, toneMapped: false, depthWrite: false }), 256);
@@ -246,29 +246,27 @@ export class CityScene {
       block.gaps.visible = health <= .33;
       block.stone.emissive.setHex(b.flash > 0 && !reduced ? 0x643c22 : b.hp && health <= .33 ? 0x321008 : 0);
     }
-    const used = new Map<CityPoint['role'], number>();
+    const pulse = 1 + Math.sin(time * 3) * .1;
     for (const p of city.points) {
       if (p.completed || Math.abs(p.x-player.x) > 26 || Math.abs(p.z-player.z) > 20) continue;
       if ((p.role === 'cache' || p.role === 'lost') && !city.nav.isExplored(p.gridX,p.gridZ)) continue;
-      const idx = used.get(p.role) ?? 0;
       let row = this.sprites.get(p.role);
-      if (!row) this.sprites.set(p.role, row = []);
-      if (!row[idx]) {
+      if (!row) this.sprites.set(p.role, row = { used: 0, views: [] });
+      if (row.used === row.views.length) {
         const prop = pointModel(p.role, this.cube);
-        // Street props are pooled lazily after the static buildings are attached.
-        this.cutaway.attach(prop);
-        row.push(prop);
-        this.root.add(prop);
+        this.cutaway.attach(prop.root);
+        row.views.push(prop);
+        this.root.add(prop.root);
       }
-      const prop = row[idx]!;
-      used.set(p.role, idx + 1);
-      prop.position.set(p.x, 0, p.z);
-      prop.visible = true;
-      const marker = prop.getObjectByName('ring')!;
-      marker.visible = ['work','incident','delivery'].includes(p.role);
-      marker.scale.setScalar(1 + Math.sin(time*3)*.1);
+      const { root, marker } = row.views[row.used++]!;
+      root.position.set(p.x, 0, p.z);
+      root.visible = true;
+      marker?.scale.setScalar(pulse);
     }
-    for (const [key, row] of this.sprites) for (let i = used.get(key) ?? 0; i < row.length; i++) row[i]!.visible = false;
+    for (const row of this.sprites.values()) {
+      for (let i = row.used; i < row.views.length; i++) row.views[i]!.root.visible = false;
+      row.used = 0;
+    }
     const cart = city.active?.cart;
     this.cart.visible = !!cart;
     const helping = city.care && city.parcel && Math.hypot(player.x - city.parcel.x, player.z - city.parcel.z) <= 12;

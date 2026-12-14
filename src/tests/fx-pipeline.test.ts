@@ -298,7 +298,7 @@ it('skips stationary fog uploads, invalidating on door, exploration, light, posi
     check(true);
     check(true, true);
     check(false, true);
-    fog.dispose();
+    disposeModel(fog.mesh);
   } finally {
     vi.unstubAllGlobals();
   }

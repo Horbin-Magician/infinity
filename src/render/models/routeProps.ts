@@ -174,18 +174,20 @@ export function addBrake(group: THREE.Group): void {
 
 /** Trigger only on completion. The route preview on the first press has
  * no mechanical effect. Paused frames consume none of the release time. */
-export function updateMechanism(group: THREE.Group, complete: boolean, dt: number, reduced: boolean) {
+export function createMechanism(group: THREE.Group) {
   const gong = group.getObjectByName('gong_swing');
-  const wheel = !gong && group.getObjectByName('spin_target');
-  if (!gong && !wheel) return;
-  const seconds = complete ? Math.min(2, (group.userData.releaseTime ?? 0) + dt) : 0;
-  group.userData.releaseTime = seconds;
-  if (gong) gong.rotation.x = reduced || seconds >= 2 ? 0 : .45 * Math.sin(seconds * 17) * Math.exp(-3.7 * seconds);
-  if (wheel) {
-    const t = reduced && complete ? 1 : Math.min(1, seconds / .63);
-    wheel.rotation.y = -Math.PI * 1.5 * t * (2 - t);
-    const lamp = wheel.getObjectByName('status_beacon') as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
-    lamp.material.color.setHex(complete ? 0x73d5b2 : 0xf59756);
-    lamp.material.emissive.setHex(complete ? 0x1bcc9e : 0xff431c);
-  }
+  const wheel = group.getObjectByName('spin_target');
+  const lamp = wheel?.getObjectByName('status_beacon') as
+    THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial> | undefined;
+  let seconds = 0;
+  return (complete: boolean, dt: number, reduced: boolean) => {
+    seconds = complete ? Math.min(2, seconds + dt) : 0;
+    if (gong) gong.rotation.x = reduced || seconds >= 2 ? 0 : .45 * Math.sin(seconds * 17) * Math.exp(-3.7 * seconds);
+    if (wheel && lamp) {
+      const t = reduced && complete ? 1 : Math.min(1, seconds / .63);
+      wheel.rotation.y = -Math.PI * 1.5 * t * (2 - t);
+      lamp.material.color.setHex(complete ? 0x73d5b2 : 0xf59756);
+      lamp.material.emissive.setHex(complete ? 0x1bcc9e : 0xff431c);
+    }
+  };
 }

@@ -3,6 +3,7 @@ import { startFixture } from '@/tests/startFixture';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { createScarf, animateScarf } from '@/render/models/scarf';
+import { buildInteractableMesh } from '@/render/models/interactables';
 import { MeshRegistry } from '@/render/MeshRegistry';
 import { createProceduralEnvMap } from '@/render/models/materials';
 import { createWeaponMount } from '@/render/models/weapons';
@@ -107,7 +108,7 @@ if (set === 'characters') {
 } else {
   const theme = new URLSearchParams(location.search).get('theme') ?? 'abyss_hive';
   for (const kind of InteractableKindSchema.options)
-    items.push([kind, registry.createInteractableMesh(kind, theme)]);
+    items.push([kind, buildInteractableMesh(kind, theme)]);
 }
 
 if (focus !== null) {

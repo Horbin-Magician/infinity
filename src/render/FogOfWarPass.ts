@@ -178,10 +178,4 @@ export class FogOfWarPass {
 
     this.texture.needsUpdate = true;
   }
-
-  dispose(): void {
-    this.texture.dispose();
-    this.mesh.geometry.dispose();
-    (this.mesh.material as THREE.Material).dispose();
-  }
 }
