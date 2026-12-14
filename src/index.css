@@ -1,6 +1,5 @@
 @import "tailwindcss";
 @import "./ui/base.css";
-@import "./ui/expedition.css";
 
 @layer base {
   html, body, #root {

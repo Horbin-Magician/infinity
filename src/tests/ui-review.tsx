@@ -4,7 +4,7 @@ import { startFixture } from '@/tests/startFixture';
 import { createRoot } from 'react-dom/client';
 import { createEmptyInput } from '@/core/InputState';
 import { VALIDATED_DUNGEONS } from '@/data';
-import { App } from '@/App';
+import App from '@/App';
 import { gameWorld as world, useGameStore } from '@/ui/store';
 import '@/index.css';
 
