@@ -2,30 +2,16 @@ import { getBloodline, getEnemy, TECHNIQUE_MAP, type ConsumableDef } from '@/dat
 import type { InputState } from '../InputState';
 import { dist } from '../math/vec2';
 import type { EnemyEntity, PlayerState } from '../types';
-import type { CombatContext, applyDamageToEnemy } from './CombatSystem';
+import type { RunContext } from '../RunContext';
+import { applyDamageToEnemy, heal, stun } from './DamageSystem';
 import { hasPassiveItemEffect } from './PassiveItemEffects';
 import { addGeneCharge } from './GeneLockSystem';
 
-type Hit = typeof applyDamageToEnemy;
 type Point = { x: number; z: number };
 
-export function stun(enemy: EnemyEntity, seconds: number) {
-  enemy.stunTimer = Math.max(enemy.stunTimer, seconds);
-  enemy.state = 'stunned';
-  enemy.windupTimer = 0;
-}
-
-function warn(ctx: CombatContext, text: string) {
+function warn(ctx: RunContext, text: string) {
   ctx.events.emit('toast', { level: 'warning', text });
   return false;
-}
-
-export function heal(ctx: CombatContext, value: number) {
-  const p = ctx.player;
-  const amount = Math.min(value, p.maxHp - p.hp);
-  if (amount <= 0) return;
-  p.hp += amount;
-  ctx.events.emit('heal', { x: p.x, z: p.z, amount });
 }
 
 function shield(p: PlayerState, amount: number, seconds: number) {
@@ -37,7 +23,7 @@ function shield(p: PlayerState, amount: number, seconds: number) {
   }
 }
 
-function aim(ctx: CombatContext, input: InputState, range: number) {
+function aim(ctx: RunContext, input: InputState, range: number) {
   const p = ctx.player;
   const d = Math.min(range, dist(p.x, p.z, input.aimX, input.aimZ));
   const hit = ctx.nav.raycastWall(p.x, p.z, Math.cos(p.facingAngle), Math.sin(p.facingAngle), d);
@@ -45,7 +31,7 @@ function aim(ctx: CombatContext, input: InputState, range: number) {
   return { x: p.x + Math.cos(p.facingAngle) * length, z: p.z + Math.sin(p.facingAngle) * length };
 }
 
-function pulse(ctx: CombatContext, center: Point, radius: number, effect: (e: EnemyEntity) => void) {
+function pulse(ctx: RunContext, center: Point, radius: number, effect: (e: EnemyEntity) => void) {
   const { x, z } = center;
   ctx.events.emit('seal_cast', { x, z, radius });
   for (const e of ctx.enemies) {
@@ -53,7 +39,7 @@ function pulse(ctx: CombatContext, center: Point, radius: number, effect: (e: En
   }
 }
 
-function clearShots(ctx: CombatContext, radius: number, reflect: boolean) {
+function clearShots(ctx: RunContext, radius: number, reflect: boolean) {
   let count = 0;
   const { player: p, enemyProjectiles: shots } = ctx;
   for (let i = shots.length - 1; i >= 0; i--) {
@@ -70,7 +56,7 @@ function clearShots(ctx: CombatContext, radius: number, reflect: boolean) {
   return count;
 }
 
-function useTechnique(ctx: CombatContext, input: InputState, factor: number) {
+function useTechnique(ctx: RunContext, input: InputState, factor: number) {
   const { player: p, events } = ctx;
   const def = TECHNIQUE_MAP.get(p.techniqueId ?? '');
   if (!def) return warn(ctx, '可在主神兑换中装备一门奇术');
@@ -155,7 +141,7 @@ function useTechnique(ctx: CombatContext, input: InputState, factor: number) {
   events.emit('toast', { level: 'success', text: message });
 }
 
-export function updateAbilities(ctx: CombatContext, input: InputState, hit: Hit) {
+export function updateAbilities(ctx: RunContext, input: InputState) {
   if (!input.techniquePressed && !input.skillPressed) return;
   const { player: p, events } = ctx;
   const factor = hasPassiveItemEffect(p, 'timepiece') ? .75 : 1;
@@ -182,12 +168,12 @@ export function updateAbilities(ctx: CombatContext, input: InputState, hit: Hit)
     case 'fire_ring':
       if (p.spirit < 20) return warn(ctx, '焚羽需要 20 灵力');
       p.spirit -= 20;
-      pulse(ctx, p, 5, e => hit(ctx, e, 80, 'fire', 0, 0, false));
+      pulse(ctx, p, 5, e => applyDamageToEnemy(ctx, e, 80, 'fire', 0, 0, false));
       events.emit('explosion', { x: p.x, z: p.z, radius: 5 });
       break;
     case 'dream':
       pulse(ctx, p, 6, e => {
-        hit(ctx, e, 45, 'mental', 0, 0, false);
+        applyDamageToEnemy(ctx, e, 45, 'mental', 0, 0, false);
         p.sanity = Math.min(p.maxSanity, p.sanity + 10);
       });
       break;
@@ -209,7 +195,7 @@ export function updateAbilities(ctx: CombatContext, input: InputState, hit: Hit)
 }
 
 // Return false to keep the item when the effect cannot be applied.
-export function useSpecialSupply(ctx: CombatContext, input: InputState, def: ConsumableDef, hit: Hit): boolean {
+export function useSpecialSupply(ctx: RunContext, input: InputState, def: ConsumableDef): boolean {
   const { player: p, events } = ctx;
   const { effectValue: value } = def;
   let message = def.name;
@@ -237,7 +223,7 @@ export function useSpecialSupply(ctx: CombatContext, input: InputState, def: Con
     case 'ice':
       pulse(ctx, p, def.radius!, e => {
         e.slowTimer = Math.max(e.slowTimer, def.duration!);
-        hit(ctx, e, value, 'occult', 0, 0, false);
+        applyDamageToEnemy(ctx, e, value, 'occult', 0, 0, false);
       });
       break;
     case 'air_horn': {

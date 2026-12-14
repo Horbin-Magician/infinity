@@ -3,7 +3,7 @@ import type { SaveDataV1 } from '@/data';
 import { createRng, dist, type Vec2 } from '../math/vec2';
 import type { GridNav } from '../nav/GridNav';
 import type { EchoStage, EchoState, InteractableEntity } from '../types';
-import { INTERACT_RANGE } from './QuestSystem';
+import { INTERACT_RANGE } from './InteractionSystem';
 
 export const ECHO_REWARD = 600;
 export const ECHO_DURATION = 75;

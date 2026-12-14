@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { GameWorld } from '@/core/GameWorld';
 import { createEmptyInput } from '@/core/InputState';
-import { findNearbyInteractable } from '@/core/systems/QuestSystem';
+import { findNearbyInteractable } from '@/core/systems/InteractionSystem';
 import { PURGE_RADIUS } from '@/core/systems/HiveLockdown';
 import { refreshExtraction, routeObjectives } from '@/core/systems/RouteSystem';
 import { FieldSignals } from '@/render/DungeonAtmosphere';

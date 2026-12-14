@@ -4,7 +4,7 @@ import { GameWorld } from '@/core/GameWorld';
 import { createEmptyInput } from '@/core/InputState';
 import type { Vec2 } from '@/core/math/vec2';
 import { echoProgress, ECHO_REWARD } from '@/core/systems/EchoSystem';
-import { findNearbyInteractable } from '@/core/systems/QuestSystem';
+import { findNearbyInteractable } from '@/core/systems/InteractionSystem';
 import { milestones, planRoute, type Route } from '@/ui/hud/navigation';
 
 // A deterministic smoke run. Use the same navigation and controls as the HUD.

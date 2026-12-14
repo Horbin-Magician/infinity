@@ -333,7 +333,6 @@ describe('Headless GameWorld Simulation', () => {
       damage: 30,
       damageType: 'piercing',
       lifeTimer: 1.0,
-      fromEnemyId: farEnemy.id,
       reflected: false,
     });
     const parryInp = createEmptyInput();

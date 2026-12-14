@@ -23,7 +23,7 @@ function setup(lineage = 'mortal', technique: string | null = null, weapon = 'pa
     w.tick(.02, { ...createEmptyInput(), aimX: p.x + 2, aimZ: p.z, ...input });
   const shot = () => w.enemyProjectiles.push({
     id: 'shot', x: p.x, z: p.z + 1.5, vx: 0, vz: -1, damage: 20, damageType: 'mental',
-    lifeTimer: 3, fromEnemyId: e.id, reflected: false,
+    lifeTimer: 3, reflected: false,
   });
   return { w, p, e, tick, shot };
 }

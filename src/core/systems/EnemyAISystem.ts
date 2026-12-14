@@ -1,10 +1,10 @@
 import { getEnemy } from '@/data/index';
-import type { EventBus } from '../EventBus';
-import { angleDiff, clamp, dist, normalize } from '../math/vec2';
+import type { RunContext } from '../RunContext';
+import { angleDiff, clamp, dist, distSq, normalize } from '../math/vec2';
 import type { GridNav } from '../nav/GridNav';
 import type { EnemyEntity, FlareEntity, PlayerState } from '../types';
 import { hasPassiveItemEffect } from './PassiveItemEffects';
-import { applyDamageToPlayer, type CombatContext } from './CombatSystem';
+import { applyDamageToPlayer } from './DamageSystem';
 import { addGeneCharge } from './GeneLockSystem';
 import { steamLoss, wardStrength } from './RouteSystem';
 
@@ -17,44 +17,32 @@ export const BOSS_WARNING = { rush: .7, blink: .85, shot: .58, fastShot: .38, lo
 export function nearbyThreat(player: PlayerState, enemies: EnemyEntity[]): 'quiet' | 'search' | 'chase' {
   let searching = false;
   for (const enemy of enemies) {
-    if (enemy.hp <= 0 || dist(enemy.x, enemy.z, player.x, player.z) > 12) continue;
+    if (enemy.hp <= 0 || distSq(enemy.x, enemy.z, player.x, player.z) > 12 * 12) continue;
     if (enemy.state === 'chase' || enemy.state === 'windup') return 'chase';
     if (enemy.state === 'alert') searching = true;
   }
   return searching ? 'search' : 'quiet';
 }
 
-export function isPointVisibleToPlayer(
+function isPointVisibleToPlayer(
   player: PlayerState,
   flares: readonly FlareEntity[],
   nav: GridNav,
   x: number,
-  z: number
+  z: number,
+  distance: number,
+  streetLights: boolean
 ): boolean {
-  if (player.eyeOfHeavenTimer > 0) {
-    return dist(player.x, player.z, x, z) <= 22;
-  }
-  if (player.sonarActiveTimer > 0) {
-    return dist(player.x, player.z, x, z) <= 24;
-  }
+  if (player.eyeOfHeavenTimer > 0) return distance <= 22;
+  if (player.sonarActiveTimer > 0) return distance <= 24;
 
-  const d = dist(player.x, player.z, x, z);
-  if (d <= CLOSE_SENSE_RADIUS && nav.hasLineOfSight(player.x, player.z, x, z)) {
-    return true;
-  }
-
-  if (d <= FLASHLIGHT_RANGE) {
-    const ang = Math.atan2(z - player.z, x - player.x);
-    if (
-      Math.abs(angleDiff(player.facingAngle, ang)) <= FLASHLIGHT_HALF_ANGLE_RAD &&
-      nav.hasLineOfSight(player.x, player.z, x, z)
-    ) {
-      return true;
-    }
-  }
+  const lit = distance <= CLOSE_SENSE_RADIUS || (streetLights && distance <= 10) ||
+    (distance <= FLASHLIGHT_RANGE &&
+      Math.abs(angleDiff(player.facingAngle, Math.atan2(z - player.z, x - player.x))) <= FLASHLIGHT_HALF_ANGLE_RAD);
+  if (lit && nav.hasLineOfSight(player.x, player.z, x, z)) return true;
 
   for (const flare of flares) {
-    if (dist(flare.x, flare.z, x, z) <= flare.radius && nav.hasLineOfSight(flare.x, flare.z, x, z)) {
+    if (distSq(flare.x, flare.z, x, z) <= flare.radius * flare.radius && nav.hasLineOfSight(flare.x, flare.z, x, z)) {
       return true;
     }
   }
@@ -74,7 +62,7 @@ export function alertEnemiesInRadius(
     if (enemy.hp <= 0) continue;
     const def = getEnemy(enemy.defId);
     const effectiveRange = (radius + def.hearingRadius * 0.4) * ruleMult;
-    if (dist(enemy.x, enemy.z, x, z) <= effectiveRange) {
+    if (distSq(enemy.x, enemy.z, x, z) <= effectiveRange * effectiveRange) {
       if (enemy.state === 'idle' || enemy.state === 'alert') {
         enemy.state = 'alert';
       }
@@ -87,14 +75,13 @@ export function alertEnemiesInRadius(
 }
 
 export function updateEnemies(
-  ctx: CombatContext,
+  ctx: RunContext,
   worldDt: number,
-  events: EventBus,
-  stillness = false
-): { playerDied: boolean } {
-  const { player, enemies, flares, nav } = ctx;
-  let playerDied = false;
+  stillness: boolean
+): boolean {
+  const { player, enemies, flares, nav, events } = ctx;
 
+  const streetLights = !!ctx.city && ctx.city.incident?.type !== 'blackout';
   for (let i = enemies.length - 1; i >= 0; i--) {
     const enemy = enemies[i]!;
     if (enemy.hp <= 0) {
@@ -103,10 +90,8 @@ export function updateEnemies(
     }
 
     const def = getEnemy(enemy.defId);
-    const streetLight = ctx.city && ctx.city.incident?.type !== 'blackout'
-      && dist(player.x, player.z, enemy.x, enemy.z) <= 10
-      && nav.hasLineOfSight(player.x, player.z, enemy.x, enemy.z);
-    enemy.visibleToPlayer = !!streetLight || isPointVisibleToPlayer(player, flares, nav, enemy.x, enemy.z);
+    const distToPlayer = dist(enemy.x, enemy.z, player.x, player.z);
+    enemy.visibleToPlayer = isPointVisibleToPlayer(player, flares, nav, enemy.x, enemy.z, distToPlayer, streetLights);
     if (stillness || enemy.stunTimer > 0) enemy.tell = undefined;
     if (stillness) {
       // The red candle binds the procession too. Cancel a pending strike so
@@ -128,7 +113,6 @@ export function updateEnemies(
     enemy.geneActiveTimer = Math.max(0, enemy.geneActiveTimer - worldDt);
 
     // Sanity drain from nearby occult entities (mitigated 35% by Spirit Conduit passiveItem)
-    const distToPlayer = dist(enemy.x, enemy.z, player.x, player.z);
     if (def.sanityDrainPerSec > 0 && distToPlayer <= 6.5 && enemy.visibleToPlayer) {
       const sanityMult = hasPassiveItemEffect(player, 'spirit_sanity_guard') ? 0.65 : 1.0;
       player.sanity = Math.max(0, player.sanity - def.sanityDrainPerSec * sanityMult * (1 - wardStrength(ctx.quest)) * worldDt);
@@ -189,7 +173,7 @@ export function updateEnemies(
           x: enemy.x + dir.x * 0.55, z: enemy.z + dir.z * 0.55,
           vx: dir.x * speed, vz: dir.z * speed,
           damage: enemy.geneActiveTimer > 0 ? 26 : 20, damageType: 'piercing',
-          lifeTimer: 1.6, fromEnemyId: enemy.id, reflected: false,
+          lifeTimer: 1.6, reflected: false,
         });
         events.emit('enemy_fire', { x: enemy.x, z: enemy.z, endX: cue.x, endZ: cue.z });
       } else {
@@ -233,7 +217,7 @@ export function updateEnemies(
         // A door can close after the windup has begun.
         if (canSeePlayer && distToPlayer <= def.attackRange + player.radius + 0.55) {
           const res = applyDamageToPlayer(ctx, def.contactDamage, def.damageType, def, false, enemy);
-          if (res.died) playerDied = true;
+          if (res.died) return true;
         }
       }
       continue;
@@ -429,5 +413,5 @@ export function updateEnemies(
     }
   }
 
-  return { playerDied };
+  return false;
 }

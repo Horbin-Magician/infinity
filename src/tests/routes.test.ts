@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { GameWorld } from '@/core/GameWorld';
 import { createEmptyInput } from '@/core/InputState';
 import type { Vec2 } from '@/core/math/vec2';
-import { findNearbyInteractable } from '@/core/systems/QuestSystem';
+import { findNearbyInteractable } from '@/core/systems/InteractionSystem';
 import { routeBriefing, trackedRoute } from '@/core/systems/RouteSystem';
 import { getEnemy, VALIDATED_DUNGEONS, type RouteId } from '@/data';
 import { ENTRANCES, type Entrance } from '@/data/dungeons/city';

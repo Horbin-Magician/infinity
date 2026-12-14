@@ -5,7 +5,7 @@ import { createEmptyInput } from '@/core/InputState';
 import { createDefaultSave, SaveManager } from '@/core/save/SaveManager';
 import { ANOMALIES, createExpedition } from '@/core/systems/ExpeditionSystem';
 import { getDungeon, VALIDATED_DUNGEONS } from '@/data';
-import { findNearbyInteractable } from '@/core/systems/QuestSystem';
+import { findNearbyInteractable } from '@/core/systems/InteractionSystem';
 import { GridNav } from '@/core/nav/GridNav';
 
 function world(seed = 42) {

@@ -148,7 +148,6 @@ export interface EnemyProjectileEntity {
   damage: number;
   damageType: 'physical' | 'piercing' | 'fire' | 'occult' | 'mental';
   lifeTimer: number;
-  fromEnemyId: string;
   reflected: boolean;
 }
 

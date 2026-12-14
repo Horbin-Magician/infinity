@@ -4,7 +4,7 @@ import type { GameWorld } from './GameWorld';
 import { isInPerfectReloadWindow } from './systems/CombatSystem';
 import { nearbyThreat } from './systems/EnemyAISystem';
 import { DASH_STAMINA_COST, parryDuration } from './systems/MovementSystem';
-import { findNearbyInteractable } from './systems/QuestSystem';
+import { findNearbyInteractable } from './systems/InteractionSystem';
 import type { EnemyEntity, PlayerState, QuestRuntimeState } from './types';
 
 export type Toast = GameEventMap['toast'] & { id: number };

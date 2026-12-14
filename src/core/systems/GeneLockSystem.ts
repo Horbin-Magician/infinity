@@ -5,7 +5,7 @@ import { hasPassiveItemEffect } from './PassiveItemEffects';
 
 export const GENE_LOCK_DURATION_T1 = 6.0;
 export const GENE_LOCK_DURATION_T2 = 8.0;
-export const GENE_LOCK_BACKLASH_DURATION = 8.0;
+const GENE_LOCK_BACKLASH_DURATION = 8.0;
 
 export function addGeneCharge(player: PlayerState, rawAmount: number): void {
   if (player.geneActiveTimer > 0) return; // Cannot recharge while active
@@ -82,19 +82,16 @@ export function updateGeneLock(player: PlayerState, rawDt: number, events: Event
   }
 }
 
-export function getTimeScales(
-  player: PlayerState,
-  watchOpen: boolean
-): { worldTimeScale: number; playerTimeScale: number } {
-  if (watchOpen) {
-    return { worldTimeScale: 0.15, playerTimeScale: 0.15 };
-  }
-  if (player.geneActiveTimer > 0) {
-    return {
-      worldTimeScale: player.geneLockTier >= 2 ? 0.42 : 0.5,
-      playerTimeScale: player.geneLockTier >= 2 ? 1.4 : 1.3,
-    };
-  }
-  if (player.stasisTimer > 0) return { worldTimeScale: 0.25, playerTimeScale: 1 };
-  return { worldTimeScale: 1.0, playerTimeScale: 1.0 };
+const SCALES = {
+  normal: { worldTimeScale: 1, playerTimeScale: 1 },
+  watch: { worldTimeScale: .15, playerTimeScale: .15 },
+  tier1: { worldTimeScale: .5, playerTimeScale: 1.3 },
+  tier2: { worldTimeScale: .42, playerTimeScale: 1.4 },
+  stasis: { worldTimeScale: .25, playerTimeScale: 1 },
+} as const;
+
+export function getTimeScales(player: PlayerState, watchOpen: boolean) {
+  if (watchOpen) return SCALES.watch;
+  if (player.geneActiveTimer > 0) return player.geneLockTier >= 2 ? SCALES.tier2 : SCALES.tier1;
+  return player.stasisTimer > 0 ? SCALES.stasis : SCALES.normal;
 }

@@ -1,10 +1,9 @@
 import { getBloodline, type RuleId } from '@/data/index';
-import type { EventBus } from '../EventBus';
-import type { GridNav } from '../nav/GridNav';
-import type { PlayerState, RedCandleState } from '../types';
+import type { RunContext } from '../RunContext';
+import type { RedCandleState } from '../types';
 import { hasPassiveItemEffect } from './PassiveItemEffects';
 import { ventilation, wardStrength } from './RouteSystem';
-import { applyDamageToPlayer, grantTrauma, type CombatContext } from './CombatSystem';
+import { applyDamageToPlayer, grantTrauma } from './DamageSystem';
 
 export interface RuleEngineState {
   activeRules: RuleId[];
@@ -26,15 +25,8 @@ export function createRuleEngineState(ruleIds: RuleId[]): RuleEngineState {
   };
 }
 
-export function updateRuleSystem(
-  state: RuleEngineState,
-  ctx: CombatContext,
-  nav: GridNav,
-  worldDt: number,
-  events: EventBus
-): { playerDied: boolean } {
-  const player = ctx.player;
-  let playerDied = false;
+export function updateRuleSystem(ctx: RunContext, worldDt: number): boolean {
+  const { rules: state, nav, events, player } = ctx;
 
   // 1. Viral Air Rule (Hive)
   if (state.activeRules.includes('viral_air')) {
@@ -51,7 +43,7 @@ export function updateRuleSystem(
         if (state.viralDotAccum >= 1.0) {
           state.viralDotAccum -= 1.0;
           const res = applyDamageToPlayer(ctx, 8, 'mental', { id: 'viral_air', name: '高浓度 T-01 毒雾' }, true);
-          if (res.died) playerDied = true;
+          if (res.died) return true;
         }
       }
     } else {
@@ -63,7 +55,7 @@ export function updateRuleSystem(
   // Reading her name ends the procession, including any active candle warning.
   if (ctx.quest.committedRoute === 'alternate' && state.activeRules.includes('red_candle')) {
     state.redCandle.phase = 'calm';
-    return { playerDied };
+    return false;
   }
 
   // 2. Red Candle Rule (Manor)
@@ -90,8 +82,7 @@ export function updateRuleSystem(
       });
     } else if (rc.phase === 'active') {
       if (player.isMoving && !rc.violatedThisCycle) {
-        const res = triggerRedCandleViolation(state, ctx, events);
-        if (res.died) playerDied = true;
+        if (checkRedCandleActionViolation(ctx)) return true;
       }
       if (rc.timer <= 0) {
         const keptStill = !rc.violatedThisCycle;
@@ -145,28 +136,16 @@ export function updateRuleSystem(
     }
   }
 
-  return { playerDied };
+  return false;
 }
 
-export function checkRedCandleActionViolation(
-  state: RuleEngineState,
-  ctx: CombatContext,
-  events: EventBus
-): { playerDied: boolean } {
-  if (!state.activeRules.includes('red_candle') || ctx.quest.committedRoute === 'alternate') return { playerDied: false };
-  if (state.redCandle.phase !== 'active' || state.redCandle.violatedThisCycle) {
-    return { playerDied: false };
-  }
-  return { playerDied: triggerRedCandleViolation(state, ctx, events).died };
-}
-
-function triggerRedCandleViolation(
-  state: RuleEngineState,
-  ctx: CombatContext,
-  events: EventBus
-): { died: boolean } {
-  state.redCandle.violatedThisCycle = true;
-  const player: PlayerState = ctx.player;
+// True only when the penalty was fatal. The caller stops the current action
+// and leaves settlement to the same path as other causes of death.
+export function checkRedCandleActionViolation(ctx: RunContext): boolean {
+  const { rules: state, quest, events, player } = ctx;
+  const rc = state.redCandle;
+  if (rc.phase !== 'active' || rc.violatedThisCycle || quest.committedRoute === 'alternate') return false;
+  rc.violatedThisCycle = true;
   player.sanity = Math.max(0, player.sanity - 20);
   grantTrauma(player, 'yin_curse', events);
 
@@ -179,5 +158,5 @@ function triggerRedCandleViolation(
     mitigatedBySubstitute: res.mitigatedBySubstitute,
   });
 
-  return { died: res.died };
+  return res.died;
 }

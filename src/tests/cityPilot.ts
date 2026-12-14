@@ -2,7 +2,7 @@ import type { GameWorld } from '@/core/GameWorld';
 import { createEmptyInput, type InputState } from '@/core/InputState';
 import type { Vec2 } from '@/core/math/vec2';
 import { ENTRANCES, type Entrance } from '@/data/dungeons/city';
-import { findNearbyInteractable } from '@/core/systems/QuestSystem';
+import { findNearbyInteractable } from '@/core/systems/InteractionSystem';
 import { PURGE_RADIUS } from '@/core/systems/HiveLockdown';
 import { isSealed } from '@/core/systems/RouteSystem';
 import { milestones, planRoute, type Route } from '@/ui/hud/navigation';

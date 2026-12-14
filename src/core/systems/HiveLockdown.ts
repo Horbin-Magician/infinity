@@ -1,9 +1,8 @@
-import type { DungeonDef } from '@/data';
 import { WARDS } from '@/data/dungeons/city';
 import { resupply } from '../city/Market';
 import type { HiveLockdown, InteractableEntity } from '../types';
-import { heal, stun } from './AbilitySystem';
-import { applyDamageToPlayer, type CombatContext } from './CombatSystem';
+import type { RunContext } from '../RunContext';
+import { applyDamageToPlayer, heal, stun } from './DamageSystem';
 import { completeSideQuest } from './QuestSystem';
 import { refreshExtraction } from './RouteSystem';
 
@@ -22,7 +21,7 @@ export function phoneRelay(id: string, contacts: HiveLockdown['contacts']) {
   return { row, callers, amount, benefit };
 }
 
-function reconnect(ctx: CombatContext, lock: HiveLockdown, pillar: InteractableEntity) {
+function reconnect(ctx: RunContext, lock: HiveLockdown, pillar: InteractableEntity) {
   const { player, events, quest } = ctx;
   const { row, callers, amount, benefit } = phoneRelay(pillar.id, lock.contacts);
   const speaker = callers.at(-1);
@@ -45,7 +44,7 @@ function reconnect(ctx: CombatContext, lock: HiveLockdown, pillar: InteractableE
   });
 }
 
-function discharge(ctx: CombatContext, center: { x: number; z: number }, radius: number) {
+function discharge(ctx: RunContext, center: { x: number; z: number }, radius: number) {
   const { x, z } = center;
   ctx.events.emit('seal_cast', { x, z, radius });
   for (const enemy of ctx.enemies) {
@@ -55,8 +54,8 @@ function discharge(ctx: CombatContext, center: { x: number; z: number }, radius:
 
 // Targeting samples the current location once. Walking away, rolling and
 // luring a pursuing enemy into the circle are all valid, including at 0 kills.
-export function updateLockdown(ctx: CombatContext, dungeon: DungeonDef, items: InteractableEntity[], dt: number) {
-  const { quest, player, events } = ctx;
+export function updateLockdown(ctx: RunContext, dt: number) {
+  const { quest, player, events, dungeon, interactables: items } = ctx;
   const lock = quest.lockdown;
   if (!lock) return false;
   if (quest.flags.scanned && !quest.flags.coldBurst) {

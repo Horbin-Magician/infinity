@@ -175,7 +175,7 @@ export interface GameEventMap {
   };
 }
 
-export type GameEventType = keyof GameEventMap;
+type GameEventType = keyof GameEventMap;
 type Listener<K extends GameEventType> = (payload: GameEventMap[K]) => void;
 
 export class EventBus {
@@ -199,9 +199,5 @@ export class EventBus {
     for (const listener of set) {
       (listener as Listener<K>)(payload);
     }
-  }
-
-  clear(): void {
-    this.listeners.clear();
   }
 }

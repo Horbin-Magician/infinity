@@ -11,19 +11,17 @@ import { createEcho, updateEcho } from './systems/EchoSystem';
 import { drawWorld } from './systems/CycleSystem';
 import { settleRun } from './systems/SettlementSystem';
 import {
-  getBloodline,
   DUNGEON_MAP,
-  getEnemy,
   getWeapon,
   type DungeonDef,
   type EnemySpawn,
   type RouteId,
   type SaveDataV1,
 } from '@/data/index';
-import { createSnapshot, type Toast, type WorldSnapshot } from './snapshot';
 import { EventBus } from './EventBus';
 import { clearOneShotInputs, createEmptyInput, type InputState } from './InputState';
 import { createRng } from './math/vec2';
+import type { RunContext } from './RunContext';
 import { GridNav } from './nav/GridNav';
 import { SaveManager, type KeyValueStorage } from './save/SaveManager';
 import {
@@ -42,25 +40,21 @@ import {
   unlockGeneLockTier2,
   withdrawOrSellSafeBoxItem,
 } from './systems/EconomySystem';
-import { hasPassiveItemEffect } from './systems/PassiveItemEffects';
+import { spawnEnemies } from './systems/EncounterSystem';
+import { createPlayer, createQuest } from './systems/RunSetup';
+import { createSnapshot, type Toast, type WorldSnapshot } from './snapshot';
 import {
   updateCombat,
   updateEnemyProjectiles,
-  type CombatContext,
 } from './systems/CombatSystem';
 import { alertEnemiesInRadius, updateEnemies } from './systems/EnemyAISystem';
 import { getTimeScales, tryActivateGeneLock, updateGeneLock } from './systems/GeneLockSystem';
 import { FIRST_HEARING_PULSE } from './stride';
 import { updatePlayerMovement } from './systems/MovementSystem';
-import {
-  createInteractables,
-  performInteract,
-  updateQuestTimers,
-  type QuestCallbacks,
-} from './systems/QuestSystem';
+import { createInteractables } from './systems/InteractionSystem';
+import { performInteract, updateQuestTimers } from './systems/QuestSystem';
 import { refreshExtraction, routeBriefing } from './systems/RouteSystem';
 import {
-  checkRedCandleActionViolation,
   createRuleEngineState,
   updateRuleSystem,
   type RuleEngineState,
@@ -77,13 +71,12 @@ import type {
   PlayerState,
   QuestRuntimeState,
   RunResult,
-  WeaponRuntimeState,
 } from './types';
 
 export class GameWorld {
   readonly events = new EventBus();
   private readonly saveManager: SaveManager;
-  private rng: () => number;
+  private readonly rng: () => number;
   private nextIdCounter = 1;
   private toastIdCounter = 1;
 
@@ -292,148 +285,22 @@ export class GameWorld {
     this.underground = surface ? def : null;
     this.dungeon = surface?.def ?? def;
     this.nav = new GridNav(this.dungeon.layout, this.dungeon.tileSize);
-    this.enemies = [];
-    this.enemyProjectiles = [];
-    this.grenades = [];
-    this.flares = [];
-    this.watchOpen = false;
-    this.activeNoteModal = null;
-    this.toasts = [];
+    this.clearAreaEntities();
     this.lastRunResult = null;
     this.worldTimeScale = 1;
     this.playerTimeScale = 1;
     this.runElapsedSec = 0;
 
-    // Build player from SaveDataV1 + Bloodline + PassiveItems + Traumas
-    const bloodline = getBloodline(this.save.equippedBloodlineId);
-    const passiveItemIds = this.save.equippedPassiveItemIds.filter((c): c is string => c !== null);
     const { gridX, gridZ } = this.dungeon.playerSpawn;
     const spawnPos = this.nav.gridToWorldCenter(gridX, gridZ);
-
-    let maxHp = 100 + bloodline.maxHpBonus;
-    if (this.save.activeTraumas.includes('bio_infection')) {
-      maxHp = Math.round(maxHp * 0.8);
-    }
-
-    let maxSanity = 100 + bloodline.maxSanityBonus;
-    if (this.save.activeTraumas.includes('yin_curse')) {
-      maxSanity = Math.round(maxSanity * 0.75);
-    }
-
-    let maxSpirit = 40 + bloodline.maxSpiritBonus;
-    if (hasPassiveItemEffect({ passiveItemIds }, 'spirit_sanity_guard')) {
-      maxSpirit += 35;
-    }
-
-    const makeWeaponRuntime = (id: string): WeaponRuntimeState => {
-      const wDef = getWeapon(id);
-      return {
-        weaponId: wDef.id,
-        ammoInMag: wDef.magazineSize,
-        // One extra reserve magazine per difficulty for the longer encounters.
-        reserveAmmo: wDef.magazineSize * (3 + difficulty),
-      };
-    };
-
-    const primaryWeapon = makeWeaponRuntime(this.save.equippedWeaponIds[0]);
-    const secondaryWeapon = this.save.equippedWeaponIds[1]
-      ? makeWeaponRuntime(this.save.equippedWeaponIds[1])
-      : null;
-
-    this.player = {
-      x: spawnPos.x,
-      z: spawnPos.z,
-      vx: 0,
-      vz: 0,
-      facingAngle: -Math.PI / 2,
-      radius: 0.38,
-      hp: maxHp,
-      maxHp,
-      shield: this.save.contracts.includes('courier') ? 45 : 0,
-      shieldTimer: this.save.contracts.includes('courier') ? 45 : 0,
-      stamina: 100,
-      maxStamina: 100,
-      spirit: maxSpirit,
-      maxSpirit,
-      sanity: maxSanity,
-      maxSanity,
-      viralToxin: 0,
-      isSneaking: false,
-      isMoving: false,
-      dashTimer: 0,
-      dashCooldown: 0,
-      dashDirX: 0,
-      dashDirZ: 0,
-      pendingDash: null,
-      invulnTimer: 0,
-      dashKind: bloodline.dashOverride ?? 'roll',
-      activeWeaponSlot: 0,
-      weapons: [primaryWeapon, secondaryWeapon],
-      fireCooldown: 0,
-      pendingAttack: 0,
-      reloadTimer: 0,
-      reloadDuration: 0,
-      perfectReloadUsed: false,
-      consumables: this.save.equippedConsumables.map((s) =>
-        s ? { id: s.id, count: s.count } : null
-      ) as PlayerState['consumables'],
-      useItemTimer: 0,
-      useItemSlot: null,
-      techniqueId: this.save.equippedTechniqueId,
-      techniqueCooldown: 0,
-      recall: null,
-      hasteTimer: 0,
-      stasisTimer: 0,
-      catSaveUsed: false,
-      canteen: this.save.contracts.includes('canteen'),
-      activeSkillCooldown: 0,
-      eyeOfHeavenTimer: 0,
-      advisorHired: this.save.advisorHired,
-      sonarCooldown: 0,
-      sonarActiveTimer: 0,
-      isAiming: false,
-      isBlocking: false,
-      parryWindowTimer: 0,
-      geneCharge: 0,
-      geneLockTier: this.save.geneLockTier,
-      geneActiveTimer: 0,
-      geneBacklashTimer: 0,
-      geneTier2SaveUsed: false,
-      footstepTimer: FIRST_HEARING_PULSE,
-      bloodlineId: bloodline.id,
-      passiveItemIds,
-      traumas: [...this.save.activeTraumas],
-      newTraumasThisRun: [],
-    };
-
-    // Initialize quest & rules
-    this.quest = {
-      trackedRoute: null,
-      committedRoute: null,
-      branchRemainingSec: 0,
-      mainObjectiveProgress: 0,
-      mainObjectiveTarget: def.mainQuest.targetCount,
-      mainReadyToExtract: false,
-      extractionActive: false,
-      extractionRemainingSec: def.extractionHoldSec,
-      timeRemainingSec: def.timeLimitSec,
-      flags: {},
-      completedSideQuestIds: [],
-      lettersCollected: 0,
-      discoveredNotes: [],
-      kills: 0,
-      bossesKilled: [],
-      pointsEarnedInRun: 0,
-      sideQuestsEarnedInRun: { D: 0, C: 0, B: 0, A: 0, S: 0 },
-      pendingSafeBoxLoots: [],
-    };
-
+    this.player = createPlayer(this.save, spawnPos);
+    this.quest = createQuest(def);
     this.rules = createRuleEngineState(this.dungeon.ruleIds);
     this.phase = 'dungeon';
     if (surface) {
       this.city = new CitySystem(surface, seed, {
         player: this.player, nav: this.nav, events: this.events, quest: this.quest,
-        open: note => { this.activeNoteModal = note; this.cancelBufferedActions(); },
+        open: this.openNote,
         wave: (at, count, fast) => this.cityWave(at, count, fast),
         noise: ({ x, z }, radius) => {
           alertEnemiesInRadius(this.enemies, x, z, radius, true);
@@ -446,7 +313,7 @@ export class GameWorld {
       this.interactables = createInteractables(def, this.nav);
       this.echo = createEcho(def.id, seed, this.interactables, this.nav, spawnPos);
     }
-    this.spawnEnemiesByTrigger('initial');
+    spawnEnemies(this.runContext()!, 'initial');
     this.events.emit('god_pillar', { kind: 'enter' });
     if (!surface) this.events.emit('toast', {
       level: 'info',
@@ -491,15 +358,11 @@ export class GameWorld {
       p.shieldTimer = Math.max(p.shieldTimer, 90);
       for (const w of p.weapons) if (w && getWeapon(w.weaponId).magazineSize) w.reserveAmmo += 48;
     }
-    this.enemies = [];
-    this.grenades = [];
-    this.enemyProjectiles = [];
-    this.flares = [];
-    this.toasts = [];
+    this.clearAreaEntities();
     this.interactables = createInteractables(def, this.nav);
     this.echo = createEcho(def.id, this.expedition.seed, this.interactables, this.nav, spawn);
     this.rules = createRuleEngineState(def.ruleIds);
-    this.spawnEnemiesByTrigger('initial');
+    spawnEnemies(this.runContext()!, 'initial');
     this.activeNoteModal = null;
     this.events.emit('god_pillar', { kind: 'enter' });
     this.events.emit('toast', { level: 'info', text: '蜂巢地下七层 · ' + gate.benefit });
@@ -508,7 +371,9 @@ export class GameWorld {
   }
 
   private cityWave(at: { x: number; z: number }, count: number, fast: boolean) {
-    const nav = this.nav!, city = this.city!, p = this.player!;
+    const ctx = this.runContext();
+    if (!ctx?.city) return;
+    const { nav, city, player: p } = ctx;
     const spawns: EnemySpawn[] = [];
     for (let i = 0; i < 36 && spawns.length < count && this.enemies.length + spawns.length < 46; i++) {
       const angle = city.rng() * Math.PI * 2;
@@ -519,7 +384,7 @@ export class GameWorld {
       spawns.push({ id: 'street_wave', gridX: gx, gridZ: gz, roomName: city.location(pos),
         enemyId: fast && !spawns.length ? 'zombie_stalker' : 'zombie_normal', spawnTrigger: 'side_quest' });
     }
-    this.spawnEnemiesByTrigger('side_quest', spawns, at);
+    spawnEnemies(ctx, 'side_quest', spawns, at);
   }
 
   trackRoute(id: RouteId): boolean {
@@ -549,103 +414,41 @@ export class GameWorld {
     return true;
   }
 
-  private spawnEnemiesByTrigger(trigger: EnemySpawn['spawnTrigger'], wave?: EnemySpawn[], investigate?: { x: number; z: number }): void {
-    if (!this.dungeon || !this.nav) return;
-    for (const sp of wave ?? this.dungeon.spawns) {
-      if (sp.spawnTrigger !== trigger) continue;
-      const eDef = getEnemy(sp.enemyId);
-      let pos = this.nav.gridToWorldCenter(sp.gridX, sp.gridZ);
-      // Keep hand-authored encounters in their rooms, vary only reachable nearby floor cells.
-      if (
-        !this.city && trigger === 'initial' &&
-        (this.save.runCount > 0 || Math.hypot(pos.x - this.player!.x, pos.z - this.player!.z) < 9)
-      ) {
-        const room = this.dungeon.rooms.find(r => r.name === sp.roomName)!;
-        const candidates = [];
-        for (let dz = -2; dz <= 2; dz++)
-          for (let dx = -2; dx <= 2; dx++) {
-            const gx = sp.gridX + dx,
-              gz = sp.gridZ + dz;
-            const candidate = this.nav.gridToWorldCenter(gx, gz);
-            if (
-              this.nav.getTile(gx, gz) === 'floor' &&
-              gx >= room.x && gx < room.x + room.w && gz >= room.z && gz < room.z + room.h &&
-              !this.enemies.some(e => e.x === candidate.x && e.z === candidate.z) &&
-              !this.interactables.some(i => i.gridX === gx && i.gridZ === gz) &&
-              this.nav.hasLineOfSight(pos.x, pos.z, candidate.x, candidate.z) &&
-              Math.hypot(candidate.x - this.player!.x, candidate.z - this.player!.z) >= 9
-            )
-              candidates.push(candidate);
-          }
-        if (candidates.length) pos = candidates[Math.floor(this.rng() * candidates.length)]!;
-      }
-      const hpMult = this.expedition ? ANOMALIES[this.expedition.anomalyIndex]!.hp : 1;
-      this.enemies.push({
-        id: `${sp.id}_${this.nextIdCounter++}`,
-        defId: eDef.id,
-        x: pos.x,
-        z: pos.z,
-        vx: 0,
-        vz: 0,
-        facingAngle: Math.PI / 2,
-        radius: eDef.radius,
-        hp: Math.round(eDef.maxHp * hpMult),
-        maxHp: Math.round(eDef.maxHp * hpMult),
-        state: trigger === 'initial' ? 'idle' : eDef.tier === 'boss' ? 'chase' : 'alert',
-        alertTargetX: investigate?.x ?? this.player?.x ?? pos.x,
-        alertTargetZ: investigate?.z ?? this.player?.z ?? pos.z,
-        searchRemaining: investigate ? 10 : undefined,
-        attackCooldown: 0.4,
-        windupTimer: 0,
-        stunTimer: 0,
-        slowTimer: 0,
-        path: [],
-        repathTimer: 0,
-        stepTimer: 0.5,
-        specialCooldown: 3.0,
-        rangedCooldown: 1.2,
-        dashCooldown: 2.0,
-        geneActiveTimer: 0,
-        geneUsed: false,
-        visibleToPlayer: false,
-        nearMissAwarded: false,
-        hitFlashTimer: 0,
-      });
-    }
-  }
+  private readonly openNote = (note: LoreNoteEntry) => {
+    this.activeNoteModal = note;
+    this.cancelBufferedActions();
+  };
 
-  private createCombatContext(): CombatContext {
-    if (!this.player || !this.nav || !this.quest || !this.rules) {
-      throw new Error('CombatContext requested outside active dungeon');
-    }
-    const acousticRule = this.rules.activeRules.includes('acoustic_horde');
+  private readonly alertEnemiesAt = (x: number, z: number, radius: number) => {
+    const acoustic = this.rules?.activeRules.includes('acoustic_horde') ?? false;
+    alertEnemiesInRadius(this.enemies, x, z, radius, acoustic);
+  };
+
+  private readonly footstep = (x: number, z: number, radius: number) => {
+    if (!this.city?.quietStreets) this.alertEnemiesAt(x, z, radius);
+  };
+
+  private readonly nextEntityId = (prefix = 'ent') => `${prefix}_${this.nextIdCounter++}`;
+  private readonly watchInput = createEmptyInput();
+
+  private runContext(): RunContext | null {
+    const { phase, player, dungeon, nav, quest, rules, expedition } = this;
+    if (phase !== 'dungeon' || !player || !dungeon || !nav || !quest || !rules || !expedition) return null;
     return {
-      player: this.player,
+      player, dungeon, nav, quest, rules,
       city: this.city,
       enemies: this.enemies,
       enemyProjectiles: this.enemyProjectiles,
       grenades: this.grenades,
       flares: this.flares,
-      nav: this.nav,
-      quest: this.quest,
+      interactables: this.interactables,
       events: this.events,
       rng: this.rng,
-      alertEnemiesAt: (x, z, radius) => {
-        alertEnemiesInRadius(this.enemies, x, z, radius, acousticRule);
-      },
-      onPlayerActionForRules: (action) => {
-        if (action === 'fire' && this.rules) {
-          const res = checkRedCandleActionViolation(
-            this.rules,
-            this.createCombatContext(),
-            this.events
-          );
-          if (res.playerDied) {
-            this.finishRun('died');
-          }
-        }
-      },
-      nextEntityId: () => `ent_${this.nextIdCounter++}`,
+      alertEnemiesAt: this.alertEnemiesAt,
+      openNote: this.openNote,
+      firstRun: this.save.runCount === 0,
+      enemyHpMultiplier: ANOMALIES[expedition.anomalyIndex]!.hp,
+      nextEntityId: this.nextEntityId,
     };
   }
 
@@ -657,8 +460,6 @@ export class GameWorld {
       this.cancelBufferedActions();
     }
   }
-
-  // --- Main Fixed-Step Tick ---
 
   // A notification's lifetime is internal. Refresh the hub only on removal.
   advanceToasts(dt: number): boolean {
@@ -672,153 +473,67 @@ export class GameWorld {
   }
 
   tick(rawDt: number, input: InputState): void {
-    const dt = Math.max(0, Math.min(rawDt, 0.05));
-
-    // Freeze the countdown and unread notifications beneath blocking overlays.
-    if (this.activeNoteModal || this.paused) {
-      clearOneShotInputs(input);
-      return;
+    // Freeze both the countdown and unread notifications beneath blocking overlays.
+    if (!this.activeNoteModal && !this.paused) {
+      const dt = Math.max(0, Math.min(rawDt, 0.05));
+      this.advanceToasts(dt);
+      const ctx = this.runContext();
+      if (ctx) this.step(ctx, dt, input);
     }
+    clearOneShotInputs(input);
+  }
 
-    this.advanceToasts(dt);
-
-    if (
-      this.phase !== 'dungeon' ||
-      !this.player ||
-      !this.nav ||
-      !this.quest ||
-      !this.dungeon ||
-      !this.rules
-    ) {
-      clearOneShotInputs(input);
-      return;
-    }
-
+  private step(ctx: RunContext, dt: number, input: InputState): void {
+    const { player, nav, events, city, quest, rules, dungeon } = ctx;
     this.runElapsedSec += dt;
-    // The watch remains slow motion, but no held combat input leaks through its UI.
+    // Keep aiming in slow motion, without leaking held actions through the watch.
     if (this.watchOpen) {
-      clearOneShotInputs(input);
-      input = { ...createEmptyInput(), aimX: input.aimX, aimZ: input.aimZ };
+      this.watchInput.aimX = input.aimX;
+      this.watchInput.aimZ = input.aimZ;
+      input = this.watchInput;
     }
 
-    // Gene Lock activation (G)
-    if (input.geneLockPressed) {
-      tryActivateGeneLock(this.player, this.events);
-    }
-
-    // Time scaling (Watch slow-mo 15%, Gene Lock 50% world / 130% player)
-    const scales = getTimeScales(this.player, this.watchOpen);
+    if (input.geneLockPressed) tryActivateGeneLock(player, events);
+    const scales = getTimeScales(player, this.watchOpen);
     this.worldTimeScale = scales.worldTimeScale;
     this.playerTimeScale = scales.playerTimeScale;
-
     const worldDt = dt * this.worldTimeScale;
     const playerDt = dt * this.playerTimeScale;
+    if (!this.watchOpen) updateGeneLock(player, dt, events);
 
-    // Gene Lock timers run on real dt so 6s feels like 6s
-    if (!this.watchOpen) {
-      updateGeneLock(this.player, dt, this.events);
+    // Apply the new stance before reading RMB. Never carry a parry into the next slot.
+    if (input.switchWeaponPressed && player.weapons[1]) {
+      player.activeWeaponSlot = player.activeWeaponSlot === 0 ? 1 : 0;
+      player.reloadTimer = player.reloadDuration = player.pendingAttack = player.parryWindowTimer = 0;
+      player.fireCooldown = .15;
+    }
+    updatePlayerMovement(player, input, nav, playerDt, events, this.footstep, !!city);
+
+    if (input.interactPressed) {
+      if (city) city.interact(input.sneak || player.isSneaking);
+      else if (performInteract(ctx) === 'extracted') return this.finishRun('extracted');
+      if (this.activeNoteModal) return;
     }
 
-    // Player movement (with footsteps alerting nearby enemies!)
-    // Apply the new stance before reading RMB, even when both buttons
-    // arrive on the same frame. Never carry a parry into the next slot.
-    if (input.switchWeaponPressed && this.player.weapons[1]) {
-      const p = this.player;
-      p.activeWeaponSlot = p.activeWeaponSlot === 0 ? 1 : 0;
-      p.reloadTimer = p.reloadDuration = p.pendingAttack = p.parryWindowTimer = 0;
-      p.fireCooldown = .15;
-    }
-    const acousticRule = this.rules.activeRules.includes('acoustic_horde');
-    updatePlayerMovement(this.player, input, this.nav, playerDt, this.events, (x, z, r) => {
-      if (!this.city?.quietStreets) alertEnemiesInRadius(this.enemies, x, z, r, acousticRule);
-    }, !!this.city);
-
-    // Interact (F)
-    const questCallbacks: QuestCallbacks = {
-      spawnWave: trigger => this.spawnEnemiesByTrigger(trigger),
-      alertEnemiesAt: (x, z, radius) => alertEnemiesInRadius(this.enemies, x, z, radius, acousticRule),
-      onOpenNote: (note) => {
-        this.activeNoteModal = note;
-        this.cancelBufferedActions();
-      },
-      onExtractionComplete: () => this.finishRun('extracted'),
-    };
-
-    if (input.interactPressed && this.city) {
-      this.city.interact(input.sneak || this.player.isSneaking);
-    } else if (input.interactPressed) {
-      performInteract(
-        this.dungeon,
-        this.player,
-        this.interactables,
-        this.quest,
-        this.nav,
-        this.events,
-        questCallbacks
-      );
-    }
-
-    if (this.phase !== 'dungeon' || this.activeNoteModal) {
-      clearOneShotInputs(input);
-      return;
-    }
-
-    // Combat & Consumables
-    const combatCtx = this.createCombatContext();
     if (this.echo?.status === 'active') {
-      updateEcho(this.echo, worldDt, this.player, this.nav, this.events, combatCtx.alertEnemiesAt);
+      updateEcho(this.echo, worldDt, player, nav, events, ctx.alertEnemiesAt);
     }
-    updateCombat(combatCtx, input, playerDt, worldDt);
+    updateCombat(ctx, input, playerDt, worldDt);
+    if (player.hp <= 0) return this.finishRun('died');
 
-    if (this.phase !== 'dungeon') {
-      clearOneShotInputs(input);
-      return;
-    }
-
-    this.city?.tick(worldDt, input.fireDown || input.firePressed);
-
-    // Enemies AI & Rival Projectiles
-    const candle = this.rules.redCandle;
+    city?.tick(worldDt, input.fireDown || input.firePressed);
+    const candle = rules.redCandle;
     const stillness = (candle.phase === 'active' && !candle.violatedThisCycle) ||
-      (this.dungeon.id === 'huaiyin_manor' && this.quest.committedRoute === 'alternate');
-    const enemyRes = updateEnemies(combatCtx, worldDt, this.events, stillness);
-    if (enemyRes.playerDied) {
-      this.finishRun('died');
-      clearOneShotInputs(input);
-      return;
-    }
+      (dungeon.id === 'huaiyin_manor' && quest.committedRoute === 'alternate');
+    if (
+      updateEnemies(ctx, worldDt, stillness) ||
+      updateEnemyProjectiles(ctx, worldDt) ||
+      updateRuleSystem(ctx, worldDt) ||
+      updateLockdown(ctx, worldDt)
+    ) return this.finishRun('died');
 
-    const projRes = updateEnemyProjectiles(combatCtx, worldDt);
-    if (projRes.playerDied) {
-      this.finishRun('died');
-      clearOneShotInputs(input);
-      return;
-    }
-
-    // World Rules (viral air, red candle, sanity erosion)
-    const ruleRes = updateRuleSystem(this.rules, combatCtx, this.nav, worldDt, this.events);
-    if (ruleRes.playerDied || (this.quest.lockdown && updateLockdown(combatCtx, this.dungeon, this.interactables, worldDt))) {
-      this.finishRun('died');
-      clearOneShotInputs(input);
-      return;
-    }
-
-    // Quest & Countdown timers
-    const questRes = updateQuestTimers(
-      this.dungeon,
-      this.player,
-      this.nav,
-      this.interactables,
-      this.quest,
-      worldDt,
-      this.events,
-      questCallbacks
-    );
-    if (questRes.timedOut) {
-      this.finishRun('timeout');
-    }
-
-    clearOneShotInputs(input);
+    const outcome = updateQuestTimers(ctx, worldDt);
+    if (outcome) this.finishRun(outcome);
   }
 
   finishRun(outcome: RunResult['outcome']): void {
@@ -865,11 +580,19 @@ export class GameWorld {
     return createSnapshot(this, this.toasts);
   }
 
+  private clearAreaEntities(): void {
+    this.enemies = [];
+    this.enemyProjectiles = [];
+    this.grenades = [];
+    this.flares = [];
+    this.toasts = [];
+  }
+
   private clearDungeonRuntime(): void {
     this.paused = false;
     this.expedition = null;
     this.echo = null;
-    this.toasts = [];
+    this.clearAreaEntities();
     this.worldTimeScale = 1;
     this.playerTimeScale = 1;
     this.dungeon = null;
@@ -877,10 +600,6 @@ export class GameWorld {
     this.underground = null;
     this.nav = null;
     this.player = null;
-    this.enemies = [];
-    this.enemyProjectiles = [];
-    this.grenades = [];
-    this.flares = [];
     this.interactables = [];
     this.quest = null;
     this.rules = null;

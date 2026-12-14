@@ -1,45 +1,13 @@
-import {
-  getBloodline,
-  getConsumable,
-  getDamageMultiplier,
-  getEnemy,
-  getWeapon,
-  TRAUMA_MAP,
-  type DamageType,
-  type TraumaId,
-} from '@/data/index';
-import type { CitySystem } from '../city/CitySystem';
-import type { EventBus } from '../EventBus';
+import { getConsumable, getWeapon } from '@/data';
 import type { InputState } from '../InputState';
 import { angleDiff, dist, pointToSegmentDistance } from '../math/vec2';
-import type { GridNav } from '../nav/GridNav';
-import type {
-  EnemyEntity,
-  EnemyProjectileEntity,
-  FlareEntity,
-  GrenadeEntity,
-  PlayerState,
-  QuestRuntimeState,
-} from '../types';
-import { hasPassiveItemEffect } from './PassiveItemEffects';
-import { heal, stun, updateAbilities, useSpecialSupply } from './AbilitySystem';
+import type { RunContext } from '../RunContext';
+import type { EnemyEntity, GrenadeEntity, PlayerState, WeaponRuntimeState } from '../types';
+import { updateAbilities, useSpecialSupply } from './AbilitySystem';
+import { applyDamageToEnemy, applyDamageToPlayer, heal, stun } from './DamageSystem';
 import { addGeneCharge } from './GeneLockSystem';
-
-export interface CombatContext {
-  city?: CitySystem | null;
-  player: PlayerState;
-  enemies: EnemyEntity[];
-  enemyProjectiles: EnemyProjectileEntity[];
-  grenades: GrenadeEntity[];
-  flares: FlareEntity[];
-  nav: GridNav;
-  quest: QuestRuntimeState;
-  events: EventBus;
-  rng: () => number;
-  alertEnemiesAt: (x: number, z: number, radius: number) => void;
-  onPlayerActionForRules: (action: 'fire' | 'move') => void;
-  nextEntityId: () => string;
-}
+import { hasPassiveItemEffect } from './PassiveItemEffects';
+import { checkRedCandleActionViolation } from './RuleSystem';
 
 export const PERFECT_WINDOW_START = 0.48;
 export const PERFECT_WINDOW_END = 0.72;
@@ -52,314 +20,15 @@ export function isInPerfectReloadWindow(player: PlayerState): boolean {
   return progress >= PERFECT_WINDOW_START && progress <= PERFECT_WINDOW_END;
 }
 
-export function applyDamageToEnemy(
-  ctx: CombatContext,
-  enemy: EnemyEntity,
-  baseDamage: number,
-  damageType: DamageType,
-  knockbackX: number,
-  knockbackZ: number,
-  isMelee: boolean
-): void {
-  if (enemy.hp <= 0) return;
-  const enemyDef = getEnemy(enemy.defId);
-  const bloodline = getBloodline(ctx.player.bloodlineId);
-  const geneActive = ctx.player.geneActiveTimer > 0;
-  const armorPiercing = geneActive || hasPassiveItemEffect(ctx.player, 'boss_pierce_15');
-
-  let dmg = baseDamage;
-  const p = ctx.player;
-  if (damageType === 'fire') {
-    if (bloodline.passiveEffects.includes('embers')) dmg *= 1.3;
-    if (hasPassiveItemEffect(p, 'flame_guard')) dmg *= 1.3;
-  }
-  if (damageType === 'mental' && bloodline.passiveEffects.includes('mind_guard')) dmg *= 1.3;
-  if (p.hp < p.maxHp * .4 && hasPassiveItemEffect(p, 'last_stand')) dmg *= 1.4;
-  if ((enemy.stunTimer || enemy.slowTimer) && hasPassiveItemEffect(p, 'stun_bonus')) dmg *= 1.35;
-  if (isMelee && bloodline.passiveEffects.includes('melee_damage_25')) {
-    dmg *= 1.25;
-  }
-  if (
-    hasPassiveItemEffect(ctx.player, 'boss_pierce_15') &&
-    (enemyDef.tier === 'elite' || enemyDef.tier === 'boss')
-  ) {
-    dmg *= 1.15;
-  }
-
-  let critChance = geneActive ? (ctx.player.geneLockTier >= 2 ? 0.75 : 0.55) : 0.08;
-  if (!isMelee && ctx.player.isAiming) {
-    critChance += 0.15;
-  }
-  const isCrit = ctx.rng() < critChance || (enemy.hp === enemy.maxHp && hasPassiveItemEffect(p, 'opening_crit'));
-  if (isCrit && hasPassiveItemEffect(p, 'lucky_coin')) ctx.quest.pointsEarnedInRun += 3;
-  if (isCrit) {
-    dmg *= 1.5;
-  }
-
-  // Occult conversion from Maoshan passive (20% ranged) and/or Occult Enchant passiveItem (35% all weapons)
-  let occultConvertRatio = 0;
-  if (ctx.quest.flags.cinnabar && (damageType === 'physical' || damageType === 'piercing')) {
-    occultConvertRatio += 0.4;
-  }
-  if (damageType !== 'occult') {
-    if (!isMelee && bloodline.passiveEffects.includes('ranged_occult_20')) {
-      occultConvertRatio += 0.2;
-    }
-    if (hasPassiveItemEffect(ctx.player, 'weapon_occult_35')) {
-      occultConvertRatio += 0.35;
-    }
-  }
-  occultConvertRatio = Math.min(0.85, occultConvertRatio);
-
-  let finalDamage = 0;
-  let effectiveMult = getDamageMultiplier(damageType, enemyDef.resistances, armorPiercing);
-  if (occultConvertRatio > 0) {
-    const occultMult = getDamageMultiplier('occult', enemyDef.resistances, armorPiercing);
-    finalDamage =
-      dmg * (1 - occultConvertRatio) * effectiveMult + dmg * occultConvertRatio * occultMult;
-    effectiveMult = finalDamage / dmg;
-  } else {
-    finalDamage = dmg * effectiveMult;
-  }
-
-  finalDamage = Math.max(1, Math.round(finalDamage));
-  enemy.hp = Math.max(0, enemy.hp - finalDamage);
-  enemy.hitFlashTimer = 0.14;
-
-  // Knockback
-  const kbResist = enemyDef.tier === 'boss' ? 0.25 : 1.0;
-  const pushed = ctx.nav.resolveCircleCollision(
-    enemy.x + knockbackX * 0.14 * kbResist,
-    enemy.z + knockbackZ * 0.14 * kbResist,
-    enemy.radius
-  );
-  enemy.x = pushed.x;
-  enemy.z = pushed.z;
-
-  // The capacitor's cap applies to its own recharge, never to a stronger shield.
-  if (isMelee && ctx.player.shield <= 60 && hasPassiveItemEffect(ctx.player, 'melee_shield_charge')) {
-    ctx.player.shield = Math.min(60, ctx.player.shield + 8);
-    ctx.player.shieldTimer = Math.max(ctx.player.shieldTimer, 8);
-  }
-
-  // Vampire lifesteal (12% on melee or close-range <= 4.5m)
-  if (
-    bloodline.passiveEffects.includes('lifesteal_12') &&
-    (isMelee || dist(ctx.player.x, ctx.player.z, enemy.x, enemy.z) <= 4.5)
-  ) {
-    const healAmt = Math.max(1, Math.round(finalDamage * 0.12));
-    ctx.player.hp = Math.min(ctx.player.maxHp, ctx.player.hp + healAmt);
-  }
-
-  // Alert enemy on hit
-  if (enemy.state === 'idle' || enemy.state === 'alert') {
-    enemy.state = 'chase';
-    enemy.alertTargetX = ctx.player.x;
-    enemy.alertTargetZ = ctx.player.z;
-  }
-
-  ctx.events.emit('hit', {
-    x: enemy.x,
-    z: enemy.z,
-    amount: finalDamage,
-    damageType,
-    isCrit,
-    resisted: effectiveMult < 0.75,
-    weakness: effectiveMult > 1.15,
-    target: 'enemy',
-  });
-
-  if (enemy.hp <= 0) {
-    ctx.quest.kills += 1;
-    if (hasPassiveItemEffect(p, 'kill_spirit')) {
-      p.spirit = Math.min(p.maxSpirit, p.spirit + 12);
-      p.sanity = Math.min(p.maxSanity, p.sanity + 4);
-    }
-    // Street encounters pay mostly in local goods. Preserve the first-cycle
-    // exchange economy even on a long detour through all nine districts.
-    const rewardPoints = ctx.city ? Math.ceil(enemyDef.rewardPoints / 5) : enemyDef.rewardPoints;
-    ctx.quest.pointsEarnedInRun += rewardPoints;
-    addGeneCharge(ctx.player, enemyDef.tier === 'boss' ? 30 : 8);
-
-    if (enemyDef.tier === 'boss') {
-      ctx.quest.bossesKilled.push(enemyDef.id);
-    }
-
-    ctx.events.emit('enemy_death', {
-      id: enemy.id,
-      enemyDefId: enemy.defId,
-      name: enemyDef.name,
-      x: enemy.x,
-      z: enemy.z,
-      rewardPoints,
-      isBoss: enemyDef.tier === 'boss',
-    });
-  }
-}
-
-export function applyDamageToPlayer(
-  ctx: CombatContext,
-  rawDamage: number,
-  damageType: DamageType,
-  source: { id: string; name: string; fromAngle?: number },
-  ignoreInvuln = false,
-  attackerEnemy?: EnemyEntity
-): { died: boolean; mitigatedBySubstitute: boolean; parried: boolean } {
-  const player = ctx.player;
-  if (player.hp <= 0) return { died: true, mitigatedBySubstitute: false, parried: false };
-  const sourceLabel = source.name;
-
-  // Melee Perfect Parry window (Right-click timing, enhanced with Vibro Blade)
-  if (!ignoreInvuln && player.parryWindowTimer > 0 && player.isBlocking) {
-    player.parryWindowTimer = 0;
-    addGeneCharge(player, 18);
-    if (hasPassiveItemEffect(player, 'parry_heal')) heal(ctx, 18);
-    if (attackerEnemy) {
-      attackerEnemy.stunTimer = Math.max(attackerEnemy.stunTimer, 1.5);
-      attackerEnemy.state = 'stunned';
-      attackerEnemy.windupTimer = 0;
-    }
-    ctx.events.emit('parry', { x: player.x, z: player.z, reflected: false });
-    ctx.events.emit('toast', {
-      level: 'success',
-      text: `【精准弹反】化解了 ${sourceLabel} 的攻击！潜能 +18%`,
-    });
-    return { died: false, mitigatedBySubstitute: false, parried: true };
-  }
-
-  if (!ignoreInvuln && player.invulnTimer > 0) {
-    return { died: false, mitigatedBySubstitute: false, parried: false };
-  }
-
-  const bloodline = getBloodline(player.bloodlineId);
-  let dmg = rawDamage;
-  if ((damageType === 'physical' || damageType === 'piercing') && bloodline.passiveEffects.includes('stone_skin')) dmg *= .8;
-  if (damageType === 'fire' && hasPassiveItemEffect(player, 'flame_guard')) dmg *= .6;
-  if (damageType === 'fire' && bloodline.passiveEffects.includes('fire_vuln_25')) {
-    dmg *= 1.25;
-  }
-  // Melee Guard reduces incoming non-rule damage by 60%
-  if (!ignoreInvuln && player.isBlocking) {
-    dmg *= 0.4;
-    player.stamina = Math.max(0, player.stamina - 12);
-  }
-  // Tier 2 Gene Lock body hardening reduces all damage by 40%
-  if (player.geneActiveTimer > 0 && player.geneLockTier >= 2) {
-    dmg *= 0.6;
-  }
-  dmg = Math.round(dmg);
-
-  const fromAngle = attackerEnemy
-    ? Math.atan2(attackerEnemy.z - player.z, attackerEnemy.x - player.x)
-    : source.fromAngle;
-  // Energy shield absorbs damage first
-  if (player.shield > 0) {
-    const absorbed = Math.min(player.shield, dmg);
-    player.shield -= absorbed;
-    dmg -= absorbed;
-    if (absorbed > 0) ctx.events.emit('shield_hit', {
-      x: player.x, z: player.z, absorbed, broken: player.shield === 0, fromAngle,
-    });
-  }
-
-  // Tier 2 Gene Lock fatal-blow hardening save (once per activation)
-  if (
-    dmg >= player.hp &&
-    player.geneActiveTimer > 0 &&
-    player.geneLockTier >= 2 &&
-    !player.geneTier2SaveUsed
-  ) {
-    player.geneTier2SaveUsed = true;
-    player.hp = 1;
-    player.invulnTimer = 0.85;
-    ctx.events.emit('toast', {
-      level: 'warning',
-      text: '【二阶基因锁·肉体硬化】强行锁住 1 HP 抗下致命伤！',
-    });
-    return { died: false, mitigatedBySubstitute: false, parried: false };
-  }
-
-  if (dmg >= player.hp && !player.catSaveUsed && bloodline.passiveEffects.includes('nine_lives')) {
-    player.catSaveUsed = true;
-    player.hp = 1;
-    player.invulnTimer = 1.5;
-    ctx.events.emit('novelty', { cue: 'cat' });
-    ctx.events.emit('toast', { level: 'warning', text: '橘座借了你一条命。记得还罐头！' });
-    return { died: false, mitigatedBySubstitute: false, parried: false };
-  }
-
-  // Check passive Paper Substitute death save!
-  if (dmg >= player.hp) {
-    const subIdx = player.consumables.findIndex(
-      (slot) => slot !== null && slot.id === 'paper_substitute' && slot.count > 0
-    );
-    if (subIdx !== -1) {
-      const slot = player.consumables[subIdx]!;
-      slot.count -= 1;
-      if (slot.count <= 0) player.consumables[subIdx] = null;
-      player.invulnTimer = 2.0;
-      player.hp = Math.max(player.hp, Math.round(player.maxHp * 0.25));
-      ctx.events.emit('toast', {
-        level: 'success',
-        text: `【替死纸人】自动碎裂，替你挡下了来自 ${sourceLabel} 的致命一击！（无敌 2 秒）`,
-      });
-      return { died: false, mitigatedBySubstitute: true, parried: false };
-    }
-  }
-
-  player.hp = Math.max(0, player.hp - dmg);
-  if (!player.hp) ctx.quest.fatalHit = { id: source.id, name: sourceLabel, damage: dmg };
-  if (dmg > 0) {
-    // Clustered strikes should leave a short window to escape a doorway.
-    if (!ignoreInvuln) player.invulnTimer = Math.max(player.invulnTimer, 0.32);
-    addGeneCharge(player, (dmg / player.maxHp) * 40);
-    ctx.events.emit('hit', {
-      x: player.x,
-      z: player.z,
-      amount: dmg,
-      damageType,
-      isCrit: false,
-      resisted: false,
-      weakness: false,
-      target: 'player',
-      fromAngle,
-      guarded: !ignoreInvuln && player.isBlocking,
-    });
-
-    if (player.hp > 0 && attackerEnemy && hasPassiveItemEffect(player, 'thorn_coat')) {
-      applyDamageToEnemy(ctx, attackerEnemy, 28, 'mental', 0, 0, false);
-    }
-
-    // Heavy hit > 35% Max HP inflicts Fracture trauma
-    if (!ignoreInvuln && dmg >= player.maxHp * 0.35) {
-      grantTrauma(player, 'fracture', ctx.events);
-    }
-  }
-
-  return { died: player.hp <= 0, mitigatedBySubstitute: false, parried: false };
-}
-
-export function grantTrauma(player: PlayerState, traumaId: TraumaId, events: EventBus): void {
-  if (player.traumas.includes(traumaId)) return;
-  player.traumas.push(traumaId);
-  player.newTraumasThisRun.push(traumaId);
-  const def = TRAUMA_MAP.get(traumaId);
-  events.emit('trauma_gained', { traumaId, name: def?.name ?? traumaId });
-  events.emit('toast', {
-    level: 'danger',
-    text: `触发战后创伤【${def?.name ?? traumaId}】(${def?.penaltySummary ?? ''})，需回主神空间修复！`,
-  });
-}
-
 export function updateCombat(
-  ctx: CombatContext,
+  ctx: RunContext,
   input: InputState,
   playerDt: number,
   worldDt: number
 ): void {
   const { player, events } = ctx;
 
-  updateAbilities(ctx, input, applyDamageToEnemy);
+  updateAbilities(ctx, input);
 
   const activeRuntime = player.weapons[player.activeWeaponSlot] ?? player.weapons[0];
   const weapon = getWeapon(activeRuntime.weaponId);
@@ -484,11 +153,10 @@ export function updateCombat(
 }
 
 export function updateEnemyProjectiles(
-  ctx: CombatContext,
+  ctx: RunContext,
   worldDt: number
-): { playerDied: boolean } {
+): boolean {
   const { player, enemies, nav, events } = ctx;
-  let playerDied = false;
 
   for (let i = ctx.enemyProjectiles.length - 1; i >= 0; i--) {
     const proj = ctx.enemyProjectiles[i]!;
@@ -546,15 +214,15 @@ export function updateEnemyProjectiles(
       const res = applyDamageToPlayer(ctx, proj.damage, proj.damageType, {
         id: 'rival_wolf_k', name: '孤狼 K 的电磁射弹', fromAngle: Math.atan2(-proj.vz, -proj.vx),
       });
-      if (res.died) playerDied = true;
+      if (res.died) return true;
       ctx.enemyProjectiles.splice(i, 1);
     }
   }
 
-  return { playerDied };
+  return false;
 }
 
-function finishReload(runtime: { ammoInMag: number; reserveAmmo: number }, magSize: number): void {
+function finishReload(runtime: WeaponRuntimeState, magSize: number): void {
   const needed = magSize - runtime.ammoInMag;
   const taken = Math.min(needed, runtime.reserveAmmo);
   runtime.ammoInMag += taken;
@@ -562,8 +230,8 @@ function finishReload(runtime: { ammoInMag: number; reserveAmmo: number }, magSi
 }
 
 function performRangedAttack(
-  ctx: CombatContext,
-  runtime: { ammoInMag: number; reserveAmmo: number; weaponId: string },
+  ctx: RunContext,
+  runtime: WeaponRuntimeState,
   weapon: ReturnType<typeof getWeapon>,
   carry: number
 ): void {
@@ -591,8 +259,7 @@ function performRangedAttack(
 
   if (weapon.magazineSize) runtime.ammoInMag -= 1;
   player.fireCooldown = 1 / weapon.fireRate - carry;
-  ctx.onPlayerActionForRules('fire');
-  if (player.hp <= 0) return;
+  if (checkRedCandleActionViolation(ctx)) return;
 
   const spreadFactor = player.isAiming ? 0.35 : 1.0;
   const effectiveRange = player.isAiming ? weapon.range * 1.2 : weapon.range;
@@ -676,7 +343,7 @@ function performRangedAttack(
   ctx.alertEnemiesAt(player.x, player.z, effectiveNoise);
 }
 
-function performMeleeAttack(ctx: CombatContext, weapon: ReturnType<typeof getWeapon>, carry: number): void {
+function performMeleeAttack(ctx: RunContext, weapon: ReturnType<typeof getWeapon>, carry: number): void {
   const { player, events } = ctx;
   const spiritCost = weapon.spiritCost ?? 0;
   if (spiritCost > 0 && player.spirit < spiritCost) {
@@ -689,8 +356,7 @@ function performMeleeAttack(ctx: CombatContext, weapon: ReturnType<typeof getWea
   }
 
   player.fireCooldown = 1 / weapon.fireRate - carry;
-  ctx.onPlayerActionForRules('fire');
-  if (player.hp <= 0) return;
+  if (checkRedCandleActionViolation(ctx)) return;
 
   let hits = 0;
   let interrupted = false;
@@ -753,7 +419,7 @@ function performMeleeAttack(ctx: CombatContext, weapon: ReturnType<typeof getWea
   }
 }
 
-function useConsumableSlot(ctx: CombatContext, slotIndex: 0 | 1 | 2 | 3, input: InputState): void {
+function useConsumableSlot(ctx: RunContext, slotIndex: 0 | 1 | 2 | 3, input: InputState): void {
   const { player, events } = ctx;
   const slot = player.consumables[slotIndex];
   if (!slot || slot.count <= 0) return;
@@ -844,13 +510,13 @@ function useConsumableSlot(ctx: CombatContext, slotIndex: 0 | 1 | 2 | 3, input: 
       break;
     }
     default:
-      if (!useSpecialSupply(ctx, input, def, applyDamageToEnemy)) return;
+      if (!useSpecialSupply(ctx, input, def)) return;
   }
   slot.count--;
   if (slot.count <= 0) player.consumables[slotIndex] = null;
 }
 
-function detonateGrenade(ctx: CombatContext, g: GrenadeEntity): void {
+function detonateGrenade(ctx: RunContext, g: GrenadeEntity): void {
   ctx.events.emit('explosion', { x: g.x, z: g.z, radius: g.radius });
   ctx.events.emit('sound_ripple', {
     x: g.x,
