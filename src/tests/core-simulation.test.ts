@@ -4,6 +4,32 @@ import { GameWorld } from '@/core/GameWorld';
 import { createEmptyInput } from '@/core/InputState';
 
 describe('Headless GameWorld Simulation', () => {
+  it.each([0, 1] as const)('stops slot %i before a fatal candle violation can award a kill', slot => {
+    const world = new GameWorld({ storage: null, seed: 42 });
+    world.save.equippedWeaponIds = ['pistol_9mm', 'fire_axe'];
+    world.save.equippedConsumables.fill(null);
+    startFixture(world, 'huaiyin_manor');
+    const player = world.player!;
+    const enemy = world.enemies[0]!;
+    player.activeWeaponSlot = slot;
+    player.hp = 1;
+    Object.assign(enemy, { x: player.x + 1, z: player.z, hp: 1 });
+    Object.assign(world.rules!.redCandle, { phase: 'active', timer: 2 });
+
+    const input = { ...createEmptyInput(), firePressed: true, aimX: enemy.x, aimZ: enemy.z };
+    const actions: string[] = [];
+    world.events.on('fire', () => actions.push('fire'));
+    world.events.on('melee_swing', () => actions.push('melee'));
+    world.events.on('rule_violation', () => actions.push('violation'));
+    world.tick(0.016, input);
+
+    expect(world.lastRunResult?.outcome).toBe('died');
+    expect(actions).toEqual(['violation']);
+    expect(world.quest!.kills).toBe(0);
+    expect(enemy.hp).toBe(1);
+    expect(input.firePressed).toBe(false);
+  });
+
   it('applies 70% physical resistance vs 150% occult weakness on paper_wraith', () => {
     const world = new GameWorld({ storage: null, seed: 42 });
     world.save.ownedWeaponIds.push('cinnabar_revolver');

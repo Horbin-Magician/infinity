@@ -452,6 +452,7 @@ export function updateCombat(
     } else {
       performRangedAttack(ctx, activeRuntime, weapon, carry);
     }
+    if (player.hp <= 0) return;
   }
 
   // Update active grenades
@@ -591,6 +592,7 @@ function performRangedAttack(
   if (weapon.magazineSize) runtime.ammoInMag -= 1;
   player.fireCooldown = 1 / weapon.fireRate - carry;
   ctx.onPlayerActionForRules('fire');
+  if (player.hp <= 0) return;
 
   const spreadFactor = player.isAiming ? 0.35 : 1.0;
   const effectiveRange = player.isAiming ? weapon.range * 1.2 : weapon.range;
@@ -688,6 +690,7 @@ function performMeleeAttack(ctx: CombatContext, weapon: ReturnType<typeof getWea
 
   player.fireCooldown = 1 / weapon.fireRate - carry;
   ctx.onPlayerActionForRules('fire');
+  if (player.hp <= 0) return;
 
   let hits = 0;
   let interrupted = false;
